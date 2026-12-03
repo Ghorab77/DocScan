@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DocScan</string>
+
+    <!-- Library -->
+    <string name="documents">Documents</string>
+    <string name="on_device_only">On this phone only</string>
+    <string name="search_hint">Search titles and text inside scans</string>
+    <string name="scan">Scan</string>
+    <string name="import_photos">Import photos</string>
+    <string name="settings">Settings</string>
+    <string name="empty_title">No scans yet</string>
+    <string name="empty_body">Tap Scan to capture a document, or import photos.</string>
+    <string name="no_results">No documents match “%1$s”</string>
+    <string name="processing">Processing pages…</string>
+    <string name="scanner_unavailable">The scanner needs Google Play services. Use Import photos instead.</string>
+    <string name="default_title">Scan %1$s</string>
+
+    <!-- Document -->
+    <string name="back">Back</string>
+    <string name="more">More actions</string>
+    <string name="rename">Rename</string>
+    <string name="title">Title</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="delete_document">Delete document</string>
+    <string name="delete_document_q">Delete this document?</string>
+    <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
+    <string name="read_text_again">Read text again</string>
+    <plurals name="page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="text_recognized">Text recognized</string>
+    <string name="reading_text">Reading text…</string>
+    <string name="add_pages">Add pages</string>
+    <string name="reorder">Reorder</string>
+    <string name="text">Text</string>
+    <string name="export">Export</string>
+    <string name="page_n">Page %1$d</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="done">Done</string>
+
+    <!-- Page editor -->
+    <string name="page_x_of_y">Page %1$d of %2$d</string>
+    <string name="rotate">Rotate</string>
+    <string name="filter_original">Original</string>
+    <string name="filter_magic">Magic</string>
+    <string name="filter_gray">Grayscale</string>
+    <string name="filter_bw">B&amp;W</string>
+
+    <!-- Text -->
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="no_text">No text recognized yet.</string>
+    <string name="close">Close</string>
+
+    <!-- Export -->
+    <string name="format_pdf">Searchable PDF</string>
+    <string name="format_pdf_desc">Pages plus a hidden text layer you can search and copy</string>
+    <string name="format_images">Images</string>
+    <string name="format_images_desc">One JPEG per page</string>
+    <string name="format_text">Text only</string>
+    <string name="format_text_desc">All recognized text, page by page</string>
+    <string name="no_watermark">%1$s · no watermark, ever</string>
+    <string name="share">Share</string>
+    <string name="preparing">Preparing…</string>
+    <string name="export_failed">Export failed: %1$s</string>
+
+    <!-- Settings -->
+    <string name="section_scanning">Scanning</string>
+    <string name="default_look">Default look</string>
+    <string name="section_text">Text recognition</string>
+    <string name="auto_ocr">Read text after scanning</string>
+    <string name="ocr_languages">Languages</string>
+    <string name="ocr_languages_value">Arabic, English</string>
+    <string name="section_privacy">Privacy</string>
+    <string name="app_lock">Lock with fingerprint or screen lock</string>
+    <string name="network_access">Network access</string>
+    <string name="network_never">Never used</string>
+    <string name="section_app">App</string>
+    <string name="language">Language</string>
+    <string name="version">Version</string>
+    <string name="privacy_footer">No account, ads or trackers. Scans, text and exports stay on this phone unless you share them.</string>
+
+    <!-- Lock -->
+    <string name="locked">DocScan is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_reason">Unlock your documents</string>
+</resources>

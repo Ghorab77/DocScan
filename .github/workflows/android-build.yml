@@ -1,0 +1,70 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Download OCR models and fonts
+        run: |
+          pip install pyyaml
+          python android/scripts/fetch_models.py
+
+      - name: Build APK
+        run: gradle -p android assembleRelease --stacktrace
+
+      - name: Check the APK has no network permission
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
+          "$AAPT2" dump permissions "$APK" | tee permissions.txt
+          if grep -q "android.permission.INTERNET" permissions.txt; then
+            echo "::error::INTERNET permission found in the APK"; exit 1
+          fi
+          cp "$APK" DocScan.apk
+          ls -l DocScan.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocScan-apk
+          path: DocScan.apk
+
+      - name: Publish to the "android-latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --cleanup-tag -y || true
+          gh release create android-latest DocScan.apk \
+            --title "DocScan for Android (build ${{ github.run_number }})" \
+            --target "${{ github.sha }}" \
+            --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. Offline: the app has no internet permission. The scanner camera needs Google Play services."

@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# Downloaded at build time by scripts/fetch_models.py
+app/src/main/assets/ocr/
+app/src/main/assets/fonts/

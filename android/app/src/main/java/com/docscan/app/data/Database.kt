@@ -1,0 +1,101 @@
+package com.docscan.app.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+/** Look applied when a page is rendered. The captured photo itself is never changed. */
+enum class ScanFilter { ORIGINAL, MAGIC, GRAY, BW }
+
+@Entity(tableName = "documents")
+data class DocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "pages",
+    foreignKeys = [ForeignKey(
+        entity = DocumentEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["documentId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("documentId")],
+)
+data class PageEntity(
+    @PrimaryKey val id: String,
+    val documentId: Long,
+    val position: Int,
+    val filter: String = ScanFilter.MAGIC.name,
+    val rotation: Int = 0,          // quarter turns clockwise
+    val ocrText: String = "",
+    val ocrJson: String? = null,    // null = not read yet
+    val version: Int = 0,           // bumped when the rendered image changes
+) {
+    val scanFilter: ScanFilter get() = runCatching { ScanFilter.valueOf(filter) }.getOrDefault(ScanFilter.ORIGINAL)
+}
+
+data class DocumentWithPages(
+    @Embedded val document: DocumentEntity,
+    @Relation(parentColumn = "id", entityColumn = "documentId")
+    val pages: List<PageEntity>,
+) {
+    val orderedPages: List<PageEntity> get() = pages.sortedBy { it.position }
+    val allText: String
+        get() = orderedPages.map { it.ocrText }.filter { it.isNotBlank() }.joinToString("\n\n")
+}
+
+@Dao
+interface DocDao {
+    @Transaction
+    @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
+    fun observeDocuments(): Flow<List<DocumentWithPages>>
+
+    @Transaction
+    @Query("SELECT * FROM documents WHERE id = :id")
+    suspend fun document(id: Long): DocumentWithPages?
+
+    @Query("SELECT * FROM pages WHERE id = :id")
+    suspend fun page(id: String): PageEntity?
+
+    @Insert suspend fun insertDocument(doc: DocumentEntity): Long
+    @Update suspend fun updateDocument(doc: DocumentEntity)
+    @Query("DELETE FROM documents WHERE id = :id") suspend fun deleteDocument(id: Long)
+
+    @Insert suspend fun insertPages(pages: List<PageEntity>)
+    @Update suspend fun updatePage(page: PageEntity)
+    @Update suspend fun updatePages(pages: List<PageEntity>)
+    @Query("DELETE FROM pages WHERE id = :id") suspend fun deletePage(id: String)
+
+    @Query("UPDATE documents SET updatedAt = :time WHERE id = :id")
+    suspend fun touch(id: Long, time: Long = System.currentTimeMillis())
+}
+
+@Database(entities = [DocumentEntity::class, PageEntity::class], version = 1, exportSchema = false)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): DocDao
+
+    companion object {
+        @Volatile private var instance: AppDatabase? = null
+        fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "docscan.db")
+                .build().also { instance = it }
+        }
+    }
+}

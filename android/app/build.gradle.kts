@@ -1,0 +1,91 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+android {
+    namespace = "com.docscan.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.docscan.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    signingConfigs {
+        // Test-build key kept in the repository so every build can update the
+        // installed app without uninstalling it. Use a private key for store releases.
+        create("dev") {
+            storeFile = file("dev-keystore.p12")
+            storePassword = "docscan-dev"
+            keyAlias = "docscan-dev"
+            keyPassword = "docscan-dev"
+            storeType = "pkcs12"
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("dev")
+        }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("dev")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    androidResources {
+        noCompress += listOf("onnx")
+        generateLocaleConfig = true
+    }
+
+    packaging {
+        resources.excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES")
+    }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+
+    // Scanner UI with edge detection and auto-capture (runs inside Google Play services).
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // On-device OCR runtime for PaddleOCR PP-OCRv5 (Arabic + English).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // Searchable PDF writer (invisible text layer).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+}

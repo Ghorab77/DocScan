@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DocScan</string>
+
+    <!-- Library -->
+    <string name="documents">المستندات</string>
+    <string name="on_device_only">على هذا الهاتف فقط</string>
+    <string name="search_hint">ابحث في العناوين والنص داخل المستندات</string>
+    <string name="scan">مسح</string>
+    <string name="import_photos">استيراد صور</string>
+    <string name="settings">الإعدادات</string>
+    <string name="empty_title">لا توجد مستندات بعد</string>
+    <string name="empty_body">اضغط مسح لتصوير مستند، أو استورد صورًا.</string>
+    <string name="no_results">لا توجد مستندات تطابق «%1$s»</string>
+    <string name="processing">جارٍ تجهيز الصفحات…</string>
+    <string name="scanner_unavailable">الماسح يحتاج خدمات Google Play. استخدم استيراد صور بدلًا منه.</string>
+    <string name="default_title">مسح %1$s</string>
+
+    <!-- Document -->
+    <string name="back">رجوع</string>
+    <string name="more">إجراءات أخرى</string>
+    <string name="rename">إعادة تسمية</string>
+    <string name="title">العنوان</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="delete_document">حذف المستند</string>
+    <string name="delete_document_q">حذف هذا المستند؟</string>
+    <string name="delete_document_body">ستُحذف صفحاته من هذا الهاتف. لا يمكن التراجع عن ذلك.</string>
+    <string name="read_text_again">قراءة النص مرة أخرى</string>
+    <plurals name="page_count">
+        <item quantity="zero">لا صفحات</item>
+        <item quantity="one">صفحة واحدة</item>
+        <item quantity="two">صفحتان</item>
+        <item quantity="few">%d صفحات</item>
+        <item quantity="many">%d صفحة</item>
+        <item quantity="other">%d صفحة</item>
+    </plurals>
+    <string name="text_recognized">تم التعرف على النص</string>
+    <string name="reading_text">جارٍ قراءة النص…</string>
+    <string name="add_pages">إضافة صفحات</string>
+    <string name="reorder">ترتيب</string>
+    <string name="text">النص</string>
+    <string name="export">تصدير</string>
+    <string name="page_n">صفحة %1$d</string>
+    <string name="move_up">تحريك لأعلى</string>
+    <string name="move_down">تحريك لأسفل</string>
+    <string name="done">تم</string>
+
+    <!-- Page editor -->
+    <string name="page_x_of_y">صفحة %1$d من %2$d</string>
+    <string name="rotate">تدوير</string>
+    <string name="filter_original">الأصل</string>
+    <string name="filter_magic">سحري</string>
+    <string name="filter_gray">رمادي</string>
+    <string name="filter_bw">أبيض وأسود</string>
+
+    <!-- Text -->
+    <string name="copy">نسخ</string>
+    <string name="copied">تم النسخ</string>
+    <string name="no_text">لم يُتعرف على نص بعد.</string>
+    <string name="close">إغلاق</string>
+
+    <!-- Export -->
+    <string name="format_pdf">PDF قابل للبحث</string>
+    <string name="format_pdf_desc">الصفحات مع طبقة نص مخفية يمكنك البحث فيها ونسخها</string>
+    <string name="format_images">صور</string>
+    <string name="format_images_desc">صورة JPEG لكل صفحة</string>
+    <string name="format_text">نص فقط</string>
+    <string name="format_text_desc">كل النص المقروء، صفحة بصفحة</string>
+    <string name="no_watermark">%1$s · بدون علامة مائية أبدًا</string>
+    <string name="share">مشاركة</string>
+    <string name="preparing">جارٍ التجهيز…</string>
+    <string name="export_failed">فشل التصدير: %1$s</string>
+
+    <!-- Settings -->
+    <string name="section_scanning">المسح</string>
+    <string name="default_look">المظهر الافتراضي</string>
+    <string name="section_text">قراءة النص</string>
+    <string name="auto_ocr">قراءة النص بعد المسح</string>
+    <string name="ocr_languages">اللغات</string>
+    <string name="ocr_languages_value">العربية، الإنجليزية</string>
+    <string name="section_privacy">الخصوصية</string>
+    <string name="app_lock">القفل بالبصمة أو قفل الشاشة</string>
+    <string name="network_access">الوصول إلى الإنترنت</string>
+    <string name="network_never">لا يُستخدم أبدًا</string>
+    <string name="section_app">التطبيق</string>
+    <string name="language">اللغة</string>
+    <string name="version">الإصدار</string>
+    <string name="privacy_footer">بدون حساب أو إعلانات أو تتبع. المستندات والنصوص والملفات المصدّرة تبقى على هذا الهاتف إلا إذا شاركتها.</string>
+
+    <!-- Lock -->
+    <string name="locked">DocScan مقفل</string>
+    <string name="unlock">فتح</string>
+    <string name="unlock_reason">افتح مستنداتك</string>
+</resources>
