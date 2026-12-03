@@ -146,7 +146,7 @@ jobs:
           gcloud firebase test android run             --type robo             --app DocScan.apk             --timeout 5m             --results-dir "robo-${{ github.run_id }}"             --client-details matrixLabel="DocScan robo ${{ github.run_number }}"             "${ARGS[@]}" 2>&1 | tee robo.log
 
       - name: Report results
-        if: always()
+        if: always() && env.READY == 'true'
         run: |
           # Test Lab keeps the JUnit results in a storage bucket; fetch them for the failure messages.
           BUCKET=$(grep -oE "storage/browser/[^/]+" tests.log | head -1 | cut -d/ -f3)
