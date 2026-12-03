@@ -1,6 +1,30 @@
-# DocScan (iOS)
+# DocScan
 
-An offline document scanner for iPhone. No account, no ads, no watermarks, no network code.
+An offline document scanner for Android and iPhone. No account, no ads, no watermarks, no network code.
+
+## Android: install on your phone (no computer needed)
+
+1. On the Android phone, open **https://github.com/Ghorab77/DocScan/releases/tag/android-latest** and tap **DocScan.apk**.
+2. When Android asks, allow your browser to **install unknown apps**, then tap **Install**.
+3. Newer builds go to the same page; installing one updates the app and keeps your documents.
+
+The Android app (`android/`) is Kotlin + Jetpack Compose:
+
+| Feature | How |
+| :--- | :--- |
+| Camera with edge detection, auto-capture, cleanup | ML Kit Document Scanner (runs inside Google Play services) |
+| Import photos | Android photo picker |
+| Magic / Grayscale / B&W filters, shadow removal | Own image code (`image/ImageProcessor.kt`) |
+| Arabic + English text recognition | PaddleOCR PP-OCRv5 mobile models on ONNX Runtime, on the phone |
+| Searchable PDF, images, text export | PdfBox-Android, Android share sheet |
+| Fingerprint / screen-lock app lock | AndroidX Biometric |
+| English and Arabic (RTL) interface | Follows the phone language, or per-app language on Android 13+ |
+
+The APK has no internet permission; CI fails the build if one appears. The scanner camera needs Google Play services (Play services fetches its scanner module once); without it, use **Import photos**. The OCR models are downloaded at build time by `android/scripts/fetch_models.py` and checked against fixed SHA-256 hashes.
+
+The APK is signed with a test key kept in the repository (`android/app/dev-keystore.p12`) so every build installs over the last one. Use a private key before publishing to Google Play.
+
+## iOS
 
 Built with Apple's own frameworks, so nothing extra is bundled:
 

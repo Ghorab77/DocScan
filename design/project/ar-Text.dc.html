@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>النص المقروء</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Noto+Sans+Arabic:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B59FF}a:hover{color:#1C3FD1}
+</style>
+</helmet>
+<div dir="rtl" style="width: 390px; height: 844px; box-sizing: border-box; background: #0F1115; font-family: 'IBM Plex Sans Arabic', Inter, system-ui, sans-serif; color: #0F1115; position: relative; overflow: hidden">
+  <div style="position: absolute; left: 0; right: 0; top: 0; height: 120px; background: #2A2E36"></div>
+  <div style="position: absolute; left: 0; right: 0; top: 54px; bottom: 0; background: #FFFFFF; border-radius: 14px 14px 0 0; display: flex; flex-direction: column">
+    <div style="width: 40px; height: 5px; border-radius: 3px; background: #C9CDD5; margin: 8px auto 0"></div>
+    <div style="padding: 8px 12px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center">
+      <a href="ar-Page.dc.html" style="height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 17px; text-decoration: none; color: {{accent}}">إغلاق</a>
+      <div style="text-align: center; font-size: 15px; font-weight: 600">صفحة 2</div>
+      <div style="display: flex; justify-content: flex-end">
+        <button style="height: 44px; padding: 0 8px; border: 0; background: transparent; font: inherit; font-size: 17px; color: {{accent}}; cursor: pointer">نسخ</button>
+      </div>
+    </div>
+
+    <div style="padding: 6px 20px 0; display: flex; flex-direction: column; gap: 12px">
+      <div role="tablist" aria-label="عرض" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; border-radius: 10px; background: #ECEEF1">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+          <button role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+        </sc-for>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5B616E">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>
+        اللغات: العربية، الإنجليزية · قُرئ على هذا الهاتف
+      </div>
+    </div>
+
+    <sc-if value="{{showText}}" hint-placeholder-val="{{ true }}">
+      <div style="flex: 1; overflow: hidden; padding: 16px 20px 0; display: flex; flex-direction: column; gap: 14px; font-size: 16px; line-height: 1.55">
+        <p lang="ar" dir="rtl" style="margin: 0; font-family: 'Noto Sans Arabic', Inter, sans-serif; font-size: 20px; font-weight: 600; text-align: right">عقد إيجار سكني</p>
+        <p lang="ar" dir="rtl" style="margin: 0; font-family: 'Noto Sans Arabic', Inter, sans-serif; text-align: right">يتفق الطرفان على أن تكون مدة هذا العقد سنة واحدة، تبدأ في 1 يناير 2027 وتنتهي في 31 ديسمبر 2027.</p>
+        <p lang="ar" dir="rtl" style="margin: 0; font-family: 'Noto Sans Arabic', Inter, sans-serif; text-align: right">رقم الوحدة: 14B — الدور الثالث</p>
+        <div style="height: 1px; background: #E3E5EA"></div>
+        <p style="margin: 0">عقد إيجار سكني</p>
+        <p style="margin: 0">المدة: 12 شهرًا، من 1 يناير 2027 إلى 31 ديسمبر 2027. الوحدة 14B، الدور الثالث.</p>
+        <p style="margin: 0; color: #5B616E">الإيجار الشهري: [AMOUNT] · التأمين: [AMOUNT]</p>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{showTable}}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1; overflow: hidden; padding: 16px 20px 0">
+        <div style="border: 1px solid #E3E5EA; border-radius: 12px; overflow: hidden; font-size: 14px">
+          <div lang="ar" dir="rtl" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #F3F4F6; font-weight: 600; font-family: 'Noto Sans Arabic', Inter, sans-serif">
+            <div style="padding: 12px">البند</div><div style="padding: 12px">الشهر</div><div style="padding: 12px">المبلغ</div>
+          </div>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+            <div lang="ar" dir="rtl" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #E3E5EA; font-family: 'Noto Sans Arabic', Inter, sans-serif">
+              <div style="padding: 12px">{{r.a}}</div><div style="padding: 12px">{{r.b}}</div><div style="padding: 12px; color: #5B616E">{{r.c}}</div>
+            </div>
+          </sc-for>
+        </div>
+        <p style="margin: 12px 0 0; font-size: 12px; color: #5B616E">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</p>
+      </div>
+    </sc-if>
+
+    <div style="padding: 16px 20px 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <button style="height: 52px; border-radius: 14px; border: 1px solid #E3E5EA; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #0F1115; cursor: pointer">قراءة النص مرة أخرى</button>
+      <a href="ar-Export.dc.html" style="height: 52px; border-radius: 14px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; text-decoration: none">{{exportLabel}}</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const tab = (this.state && this.state.tab) || 'النص';
+    const tabs = ['النص', 'جدول'].map((label) => ({
+      label,
+      selected: label === tab ? 'true' : 'false',
+      pick: () => this.setState({ tab: label }),
+      style: 'height: 34px; border-radius: 8px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ' +
+        (label === tab ? 'background: #FFFFFF; color: #0F1115; box-shadow: 0 1px 3px rgba(15,17,21,0.15)' : 'background: transparent; color: #3D4350')
+    }));
+    const rows = [
+      { a: 'الإيجار', b: 'يناير', c: '[AMOUNT]' },
+      { a: 'الإيجار', b: 'فبراير', c: '[AMOUNT]' },
+      { a: 'التأمين', b: 'يناير', c: '[AMOUNT]' },
+      { a: 'الصيانة', b: 'مارس', c: '[AMOUNT]' }
+    ];
+    return {
+      accent,
+      tabs,
+      rows,
+      showText: tab === 'النص',
+      showTable: tab === 'جدول',
+      exportLabel: tab === 'جدول' ? 'تصدير إلى Excel' : 'مشاركة النص'
+    };
+  }
+}
+</script>
+</body>
+</html>
