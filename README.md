@@ -24,6 +24,18 @@ The APK has no internet permission; CI fails the build if one appears. The scann
 
 The APK is signed with a test key kept in the repository (`android/app/dev-keystore.p12`) so every build installs over the last one. Use a private key before publishing to Google Play.
 
+### Testing on Firebase Test Lab
+
+Every Android build can also run a Robo test (the app is opened and explored automatically) on Firebase Test Lab phones, in English and in Arabic. The free Spark plan allows 10 virtual-device tests a day. To turn it on:
+
+1. Create a free project at console.firebase.google.com.
+2. In Google Cloud console for that project, enable **Cloud Testing API** and **Cloud Tool Results API**.
+3. IAM & Admin → Service accounts → create one with the **Editor** role → Keys → Add key → JSON.
+4. In GitHub: Settings → Secrets and variables → Actions:
+   - **Secrets** → New: `GCP_SA_KEY` = the whole JSON file's content.
+   - **Variables** → New: `FIREBASE_PROJECT_ID` = your Firebase project id.
+5. Actions → **Android APK** → Run workflow. Results and videos appear in the Firebase console under Test Lab.
+
 ## iOS
 
 Built with Apple's own frameworks, so nothing extra is bundled:
