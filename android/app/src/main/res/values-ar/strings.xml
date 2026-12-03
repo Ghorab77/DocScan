@@ -13,8 +13,43 @@
     <string name="empty_body">اضغط مسح لتصوير مستند، أو استورد صورًا.</string>
     <string name="no_results">لا توجد مستندات تطابق «%1$s»</string>
     <string name="processing">جارٍ تجهيز الصفحات…</string>
-    <string name="scanner_unavailable">الماسح يحتاج خدمات Google Play. استخدم استيراد صور بدلًا منه.</string>
     <string name="default_title">مسح %1$s</string>
+    <string name="tag_all">الكل</string>
+    <string name="tag_receipts">إيصالات</string>
+    <string name="tag_ids">هويات</string>
+    <string name="tag_books">كتب</string>
+    <string name="tag_contracts">عقود</string>
+    <string name="today">اليوم</string>
+    <string name="yesterday">أمس</string>
+
+    <!-- Camera -->
+    <string name="cancel">إلغاء</string>
+    <string name="flash">الفلاش</string>
+    <string name="auto">تلقائي</string>
+    <string name="manual">يدوي</string>
+    <string name="mode_document">مستند</string>
+    <string name="mode_book">كتاب</string>
+    <string name="mode_id">بطاقة هوية</string>
+    <string name="mode_qr">رمز QR</string>
+    <string name="mode_long">صفحة طويلة</string>
+    <string name="help_document">تم العثور على الحواف تلقائيًا. ثبّت الهاتف للالتقاط.</string>
+    <string name="help_book">صفحتان متقابلتان تُقسمان إلى صفحتين. اسحب منتصف الحواف لتسطيح الانحناء.</string>
+    <string name="help_id">الوجه والظهر في صفحة واحدة.</string>
+    <string name="help_qr">يقرأ رموز QR والباركود على الهاتف.</string>
+    <string name="help_long">تحرّك للأسفل ببطء، وتُدمج اللقطات معًا.</string>
+    <string name="hint_capturing">تم العثور على الصفحة · جارٍ الالتقاط</string>
+    <string name="hint_tap">تم العثور على الصفحة · اضغط للالتقاط</string>
+    <string name="hint_searching">جارٍ البحث عن صفحة…</string>
+    <string name="hint_id_front">الوجه الأمامي للبطاقة</string>
+    <string name="hint_id_back">الوجه الخلفي، أو «تم» للتخطي</string>
+    <string name="hint_long">اللقطة %1$d · اجعلها تتداخل قليلًا مع السابقة</string>
+    <string name="hint_qr">وجّه الكاميرا نحو رمز</string>
+    <string name="capture_page">التقاط الصفحة</string>
+    <string name="captured_review">تم التقاط %1$d صفحات، راجعها</string>
+    <string name="camera_permission">يحتاج DocScan إلى الكاميرا للمسح. الصور تبقى على هذا الهاتف.</string>
+    <string name="allow_camera">السماح بالكاميرا</string>
+    <string name="code_found">تم العثور على رمز</string>
+    <string name="scan_another">مسح رمز آخر</string>
 
     <!-- Document -->
     <string name="back">رجوع</string>
@@ -22,11 +57,11 @@
     <string name="rename">إعادة تسمية</string>
     <string name="title">العنوان</string>
     <string name="save">حفظ</string>
-    <string name="cancel">إلغاء</string>
     <string name="delete">حذف</string>
     <string name="delete_document">حذف المستند</string>
     <string name="delete_document_q">حذف هذا المستند؟</string>
     <string name="delete_document_body">ستُحذف صفحاته من هذا الهاتف. لا يمكن التراجع عن ذلك.</string>
+    <string name="delete_page_q">حذف هذه الصفحة؟</string>
     <string name="read_text_again">قراءة النص مرة أخرى</string>
     <plurals name="page_count">
         <item quantity="zero">لا صفحات</item>
@@ -41,7 +76,12 @@
     <string name="add_pages">إضافة صفحات</string>
     <string name="reorder">ترتيب</string>
     <string name="text">النص</string>
+    <string name="sign">توقيع</string>
     <string name="export">تصدير</string>
+    <string name="add_tag">+ وسم</string>
+    <string name="tags">الوسوم</string>
+    <string name="new_tag">وسم جديد</string>
+    <string name="add">إضافة</string>
     <string name="page_n">صفحة %1$d</string>
     <string name="move_up">تحريك لأعلى</string>
     <string name="move_down">تحريك لأسفل</string>
@@ -49,33 +89,79 @@
 
     <!-- Page editor -->
     <string name="page_x_of_y">صفحة %1$d من %2$d</string>
+    <string name="crop">قص</string>
     <string name="rotate">تدوير</string>
+    <string name="redact">إخفاء</string>
     <string name="filter_original">الأصل</string>
     <string name="filter_magic">سحري</string>
     <string name="filter_gray">رمادي</string>
     <string name="filter_bw">أبيض وأسود</string>
 
+    <!-- Crop -->
+    <string name="adjust_corners">ضبط الزوايا</string>
+    <string name="apply">تطبيق</string>
+    <string name="full_page">الصفحة كاملة</string>
+    <string name="flatten">تسطيح</string>
+    <string name="crop_help">اسحب أي زاوية. صورتك الأصلية محفوظة، فيمكنك تغيير ذلك لاحقًا.</string>
+    <string name="flatten_help">اسحب النقاط الوسطى إلى حواف الصفحة المنحنية.</string>
+    <string name="no_page_found">لم يُعثر على صفحة. اسحب الزوايا يدويًا.</string>
+
+    <!-- Redact and sign -->
+    <string name="redact_help">اسحب فوق أي جزء لإخفائه بالأسود. اضغط على المربع لإزالته.</string>
+    <string name="sign_help">اسحب التوقيع إلى مكانه. اسحب زاويته لتغيير الحجم.</string>
+    <string name="signatures">التواقيع</string>
+    <string name="new_signature">توقيع جديد</string>
+    <string name="sign_here">وقّع هنا</string>
+    <string name="clear">مسح</string>
+    <string name="previous_page">الصفحة السابقة</string>
+    <string name="next_page">الصفحة التالية</string>
+
     <!-- Text -->
     <string name="copy">نسخ</string>
     <string name="copied">تم النسخ</string>
+    <string name="share">مشاركة</string>
     <string name="no_text">لم يُتعرف على نص بعد.</string>
+    <string name="no_table">لم يُعثر على جدول في هذه الصفحة.</string>
     <string name="close">إغلاق</string>
+    <string name="tab_text">النص</string>
+    <string name="tab_table">جدول</string>
+    <string name="detected">اللغات: العربية، الإنجليزية · قُرئ على هذا الهاتف</string>
+    <string name="table_note">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</string>
+    <string name="scan_text_again">قراءة النص مرة أخرى</string>
+    <string name="share_text">مشاركة النص</string>
+    <string name="export_excel">تصدير إلى Excel</string>
+    <string name="all_pages">كل الصفحات</string>
 
     <!-- Export -->
     <string name="format_pdf">PDF قابل للبحث</string>
     <string name="format_pdf_desc">الصفحات مع طبقة نص مخفية يمكنك البحث فيها ونسخها</string>
     <string name="format_images">صور</string>
-    <string name="format_images_desc">صورة JPEG لكل صفحة</string>
+    <string name="format_images_desc">صورة لكل صفحة</string>
     <string name="format_text">نص فقط</string>
     <string name="format_text_desc">كل النص المقروء، صفحة بصفحة</string>
+    <string name="format_excel">جدول Excel</string>
+    <string name="format_excel_desc">الجداول الموجودة في الصفحات، مع الحفاظ على الاتجاه من اليمين لليسار</string>
+    <string name="format_word">مستند Word</string>
+    <string name="format_word_desc">نص قابل للتحرير مع العناوين</string>
     <string name="no_watermark">%1$s · بدون علامة مائية أبدًا</string>
-    <string name="share">مشاركة</string>
+    <string name="quality">الجودة</string>
+    <string name="quality_small">صغير</string>
+    <string name="quality_balanced">متوازن</string>
+    <string name="quality_best">أفضل</string>
+    <string name="password_protect">حماية بكلمة مرور</string>
+    <string name="password">كلمة المرور</string>
+    <string name="share_pdf">مشاركة PDF</string>
+    <string name="share_images">مشاركة الصور</string>
+    <string name="share_excel">مشاركة ملف Excel</string>
+    <string name="share_word">مشاركة ملف Word</string>
     <string name="preparing">جارٍ التجهيز…</string>
     <string name="export_failed">فشل التصدير: %1$s</string>
 
     <!-- Settings -->
     <string name="section_scanning">المسح</string>
     <string name="default_look">المظهر الافتراضي</string>
+    <string name="auto_crop">قص الصور المستوردة تلقائيًا</string>
+    <string name="auto_capture">الالتقاط تلقائيًا</string>
     <string name="section_text">قراءة النص</string>
     <string name="auto_ocr">قراءة النص بعد المسح</string>
     <string name="ocr_languages">اللغات</string>
@@ -84,10 +170,23 @@
     <string name="app_lock">القفل بالبصمة أو قفل الشاشة</string>
     <string name="network_access">الوصول إلى الإنترنت</string>
     <string name="network_never">لا يُستخدم أبدًا</string>
+    <string name="section_backup">النسخ الاحتياطي</string>
+    <string name="backup_export">تصدير نسخة احتياطية مشفّرة</string>
+    <string name="backup_restore">الاستعادة من ملف نسخة احتياطية</string>
+    <string name="backup_password_title">كلمة مرور النسخة الاحتياطية</string>
+    <string name="backup_password_body">ستحتاج هذه الكلمة لاستعادة النسخة. لا يمكن استرجاعها إذا نسيتها.</string>
+    <string name="restore_password_body">أدخل كلمة المرور التي استُخدمت عند إنشاء هذه النسخة.</string>
+    <string name="password_repeat">أعد كتابة كلمة المرور</string>
+    <string name="passwords_differ">كلمتا المرور غير متطابقتين</string>
+    <string name="password_short">استخدم 6 أحرف على الأقل</string>
+    <string name="backup_done">تم حفظ النسخة: %1$d مستندات</string>
+    <string name="restore_done">تمت استعادة %1$d مستندات</string>
+    <string name="wrong_password">كلمة المرور خاطئة، أو الملف ليس نسخة احتياطية من DocScan.</string>
+    <string name="working">جارٍ العمل…</string>
     <string name="section_app">التطبيق</string>
     <string name="language">اللغة</string>
     <string name="version">الإصدار</string>
-    <string name="privacy_footer">بدون حساب أو إعلانات أو تتبع. المستندات والنصوص والملفات المصدّرة تبقى على هذا الهاتف إلا إذا شاركتها.</string>
+    <string name="privacy_footer">بدون حساب أو إعلانات أو تتبع. المستندات والنصوص والنسخ الاحتياطية تبقى على هذا الهاتف إلا إذا شاركتها.</string>
 
     <!-- Lock -->
     <string name="locked">DocScan مقفل</string>

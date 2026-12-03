@@ -1,10 +1,14 @@
 package com.docscan.app.data
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
+import com.docscan.app.image.Mark
 import com.docscan.app.image.PageStore
+import com.docscan.app.image.Quad
 import com.docscan.app.ocr.OcrEngine
 import com.docscan.app.ocr.toJson
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,13 +39,23 @@ class AppSettings(context: Context) {
     var appLock: Boolean
         get() = prefs.getBoolean("app_lock", false)
         set(v) = prefs.edit().putBoolean("app_lock", v).apply()
+    var autoCrop: Boolean
+        get() = prefs.getBoolean("auto_crop", true)
+        set(v) = prefs.edit().putBoolean("auto_crop", v).apply()
+    var autoCapture: Boolean
+        get() = prefs.getBoolean("auto_capture", true)
+        set(v) = prefs.edit().putBoolean("auto_capture", v).apply()
 }
+
+/** A page ready to be added: a photo file (never changed later) and where the page is on it. */
+data class NewPage(val photo: File, val quad: Quad?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Repository private constructor(private val context: Context) {
     private val dao = AppDatabase.get(context).dao()
     val store = PageStore(context)
     val settings = AppSettings(context)
+    private val backup = Backup(context, dao, store)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ocrDispatcher = Dispatchers.Default.limitedParallelism(1)
 
@@ -51,41 +67,59 @@ class Repository private constructor(private val context: Context) {
 
     suspend fun document(id: Long) = dao.document(id)
 
-    suspend fun createDocument(uris: List<Uri>): Long? = withContext(Dispatchers.IO) {
+    /** Folder for photos taken by the camera before they become pages. */
+    fun captureDir(): File = File(context.cacheDir, "captures").apply { mkdirs() }
+
+    fun saveCapture(bitmap: Bitmap): File =
+        File(captureDir(), UUID.randomUUID().toString() + ".jpg").also { ImageProcessor.save(bitmap, it, 92) }
+
+    /** Adds pages to [docId], or to a new document when it is null. Returns the document id. */
+    suspend fun addPages(docId: Long?, pages: List<NewPage>, tags: List<String> = emptyList()): Long? = withContext(Dispatchers.IO) {
+        if (pages.isEmpty()) return@withContext docId
         val now = System.currentTimeMillis()
-        val title = context.getString(
-            com.docscan.app.R.string.default_title,
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(now)),
+        val id = docId ?: dao.insertDocument(
+            DocumentEntity(
+                title = context.getString(
+                    com.docscan.app.R.string.default_title,
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(now)),
+                ),
+                createdAt = now, updatedAt = now, tags = Tags.join(tags),
+            )
         )
-        val docId = dao.insertDocument(DocumentEntity(title = title, createdAt = now, updatedAt = now))
-        val pages = importPages(docId, uris, 0)
-        if (pages.isEmpty()) {
-            dao.deleteDocument(docId)
+        val start = dao.document(id)?.pages?.maxOfOrNull { it.position + 1 } ?: 0
+        val filter = settings.defaultFilter
+        val entities = pages.mapIndexedNotNull { i, p ->
+            runCatching {
+                val pageId = UUID.randomUUID().toString()
+                p.photo.copyTo(store.source(pageId), overwrite = true)
+                val entity = PageEntity(id = pageId, documentId = id, position = start + i, filter = filter.name, quad = p.quad?.toJson())
+                ImageProcessor.renderFiles(store, entity)
+                entity
+            }.onFailure { Log.w("DocScan", "page failed", it) }.getOrNull()
+        }
+        pages.forEach { if (it.photo.parentFile == captureDir()) it.photo.delete() }
+        if (entities.isEmpty() && docId == null) {
+            dao.deleteDocument(id)
             return@withContext null
         }
-        docId
-    }
-
-    suspend fun addPages(docId: Long, uris: List<Uri>) = withContext(Dispatchers.IO) {
-        val start = dao.document(docId)?.pages?.maxOfOrNull { it.position + 1 } ?: 0
-        importPages(docId, uris, start)
-        dao.touch(docId)
-    }
-
-    private suspend fun importPages(docId: Long, uris: List<Uri>, start: Int): List<PageEntity> {
-        val filter = settings.defaultFilter
-        val pages = uris.mapIndexedNotNull { i, uri ->
-            runCatching {
-                val id = UUID.randomUUID().toString()
-                val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
-                ImageProcessor.save(bitmap, store.source(id), 92)
-                ImageProcessor.renderFiles(store, id, filter, 0)
-                PageEntity(id = id, documentId = docId, position = start + i, filter = filter.name)
-            }.onFailure { Log.w("DocScan", "import failed", it) }.getOrNull()
+        dao.insertPages(entities)
+        if (docId != null) {
+            if (tags.isNotEmpty()) addTags(docId, tags)
+            dao.touch(docId)
         }
-        dao.insertPages(pages)
-        if (settings.autoOcr) pages.forEach { enqueueOcr(it.id) }
-        return pages
+        if (settings.autoOcr) entities.forEach { enqueueOcr(it.id) }
+        id
+    }
+
+    /** Photos from the gallery: upright, page found automatically when Auto-crop is on. */
+    suspend fun importPhotos(docId: Long?, uris: List<Uri>): Long? = withContext(Dispatchers.IO) {
+        val pages = uris.mapNotNull { uri ->
+            runCatching {
+                val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
+                NewPage(saveCapture(bitmap), if (settings.autoCrop) Geometry.detect(bitmap) else null)
+            }.getOrNull()
+        }
+        addPages(docId, pages)
     }
 
     fun enqueueOcr(pageId: String) {
@@ -96,7 +130,9 @@ class Repository private constructor(private val context: Context) {
                 val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
                 val lines = OcrEngine.get(context).recognize(bitmap)
                 val page = dao.page(pageId) ?: return@launch
-                dao.updatePage(page.copy(ocrText = lines.joinToString("\n") { it.text }, ocrJson = lines.toJson()))
+                val text = lines.joinToString("\n") { it.text }
+                dao.updatePage(page.copy(ocrText = text, ocrJson = lines.toJson()))
+                autoTag(page.documentId, text)
             } catch (t: Throwable) {
                 Log.e("DocScan", "OCR failed", t)
             } finally {
@@ -105,22 +141,71 @@ class Repository private constructor(private val context: Context) {
         }
     }
 
+    private val receiptWords = listOf("total", "subtotal", "receipt", "invoice", "vat", "cash", "الإجمالي", "المجموع", "ضريبة", "فاتورة", "إيصال", "نقدا")
+    private val contractWords = listOf("agreement", "contract", "the parties", "party", "عقد", "اتفاقية", "الطرف", "الطرفان")
+
+    private suspend fun autoTag(docId: Long, text: String) {
+        val t = text.lowercase()
+        val add = buildList {
+            if (receiptWords.count { it in t } >= 2) add(Tags.RECEIPTS)
+            if (contractWords.count { it in t } >= 2) add(Tags.CONTRACTS)
+        }
+        if (add.isNotEmpty()) addTags(docId, add)
+    }
+
+    suspend fun addTags(docId: Long, tags: List<String>) {
+        val doc = dao.document(docId)?.document ?: return
+        val merged = Tags.join(doc.tagList + tags)
+        if (merged != doc.tags) dao.updateDocument(doc.copy(tags = merged))
+    }
+
+    suspend fun setTags(docId: Long, tags: List<String>) = withContext(Dispatchers.IO) {
+        val doc = dao.document(docId)?.document ?: return@withContext
+        dao.updateDocument(doc.copy(tags = Tags.join(tags)))
+    }
+
     fun readDocumentAgain(doc: DocumentWithPages) = doc.orderedPages.forEach { enqueueOcr(it.id) }
 
-    suspend fun setFilter(page: PageEntity, filter: ScanFilter) = withContext(Dispatchers.Default) {
-        ImageProcessor.renderFiles(store, page.id, filter, page.rotation)
-        dao.updatePage(page.copy(filter = filter.name, version = page.version + 1))
+    private suspend fun rerender(page: PageEntity, readText: Boolean) {
+        val updated = page.copy(version = page.version + 1)
+        ImageProcessor.renderFiles(store, updated)
+        dao.updatePage(updated)
         dao.touch(page.documentId)
+        if (readText && (page.ocrJson != null || settings.autoOcr)) enqueueOcr(page.id)
+    }
+
+    suspend fun setFilter(page: PageEntity, filter: ScanFilter) = withContext(Dispatchers.Default) {
+        rerender(page.copy(filter = filter.name), readText = false)
     }
 
     suspend fun rotate(page: PageEntity) = withContext(Dispatchers.Default) {
-        val turns = (page.rotation + 1) % 4
-        ImageProcessor.renderFiles(store, page.id, page.scanFilter, turns)
-        dao.updatePage(page.copy(rotation = turns, version = page.version + 1))
-        dao.touch(page.documentId)
-        // Text boxes belong to the old orientation; read again if text was read before.
-        if (page.ocrJson != null || settings.autoOcr) enqueueOcr(page.id)
+        val marks = Mark.listFromJson(page.markup).map { it.rotatedClockwise() }
+        rerender(page.copy(rotation = (page.rotation + 1) % 4, markup = Mark.listToJson(marks)), readText = true)
     }
+
+    suspend fun setQuad(page: PageEntity, quad: Quad?) = withContext(Dispatchers.Default) {
+        rerender(page.copy(quad = quad?.toJson()), readText = true)
+    }
+
+    /** Redactions also remove the hidden text under them: the page is read again from the blacked-out image. */
+    suspend fun setMarks(page: PageEntity, marks: List<Mark>) = withContext(Dispatchers.Default) {
+        val hadRedactions = Mark.listFromJson(page.markup).any { it.kind == Mark.Kind.REDACT }
+        val hasRedactions = marks.any { it.kind == Mark.Kind.REDACT }
+        val updated = page.copy(markup = Mark.listToJson(marks))
+        if (hasRedactions || hadRedactions) {
+            // Drop old text right away so nothing under a black box is exported before it is read again.
+            rerender(updated.copy(ocrText = "", ocrJson = null), readText = false)
+            enqueueOcr(page.id)
+        } else rerender(updated, readText = false)
+    }
+
+    suspend fun saveSignature(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        FileOutputStream(store.signature(id)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        id
+    }
+
+    fun deleteSignature(id: String) { store.signature(id).delete() }
 
     suspend fun deletePage(page: PageEntity) = withContext(Dispatchers.IO) {
         dao.deletePage(page.id)
@@ -148,6 +233,10 @@ class Repository private constructor(private val context: Context) {
         dao.document(docId)?.pages?.forEach { store.delete(it.id) }
         dao.deleteDocument(docId)
     }
+
+    suspend fun exportBackup(password: String, target: Uri) = withContext(Dispatchers.IO) { backup.export(password, target) }
+
+    suspend fun restoreBackup(password: String, source: Uri) = withContext(Dispatchers.IO) { backup.restore(password, source) }
 
     companion object {
         @Volatile private var instance: Repository? = null

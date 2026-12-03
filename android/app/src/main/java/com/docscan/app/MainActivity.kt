@@ -1,6 +1,5 @@
 package com.docscan.app
 
-import android.app.Activity
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -8,10 +7,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,35 +19,42 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.docscan.app.data.AppSettings
+import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.ui.Accent
 import com.docscan.app.ui.AppViewModel
+import com.docscan.app.ui.CameraScreen
+import com.docscan.app.ui.CropScreen
 import com.docscan.app.ui.DocScanTheme
 import com.docscan.app.ui.DocumentScreen
+import com.docscan.app.ui.ExportScreen
+import com.docscan.app.ui.Ground
 import com.docscan.app.ui.LOCK_AUTHENTICATORS
 import com.docscan.app.ui.LibraryScreen
+import com.docscan.app.ui.MarkupScreen
 import com.docscan.app.ui.PageViewerScreen
+import com.docscan.app.ui.PrimaryButton
 import com.docscan.app.ui.Screen
 import com.docscan.app.ui.SettingsScreen
-import com.docscan.app.data.AppSettings
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.docscan.app.ui.TextScreen
+import com.docscan.app.ui.txt
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
@@ -63,9 +69,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             DocScanTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (locked) LockScreen() else App()
-                }
+                if (locked) LockScreen() else App()
             }
         }
     }
@@ -82,7 +86,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Lock again after 60 s away (short trips to the scanner or share sheet don't count).
+        // Lock again after 60 s away (short trips to the share sheet don't count).
         if (settings.appLock && stoppedAt != 0L && SystemClock.elapsedRealtime() - stoppedAt > 60_000) locked = true
     }
 
@@ -97,74 +101,83 @@ class MainActivity : FragmentActivity() {
         prompt.authenticate(info)
     }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun LockScreen() {
         LaunchedEffect(Unit) { unlock() }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Outlined.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(
+            Modifier.fillMaxSize().background(Ground),
+            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Outlined.Lock, null, Modifier.size(48.dp), tint = Accent)
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.locked), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.locked), style = txt(18, FontWeight.SemiBold))
             Spacer(Modifier.height(20.dp))
-            Button(onClick = { unlock() }) { Text(stringResource(R.string.unlock)) }
+            PrimaryButton(stringResource(R.string.unlock)) { unlock() }
         }
     }
 
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun App() {
         val vm: AppViewModel = viewModel()
         val documents by vm.documents.collectAsStateWithLifecycle()
         val ocrQueue by vm.ocrQueue.collectAsStateWithLifecycle()
 
-        val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                val pages = GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages.orEmpty()
-                vm.receivePages(pages.map { it.imageUri })
-            }
-        }
+        var importTarget by remember { mutableStateOf<Long?>(null) }
         val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
-            vm.receivePages(uris)
-        }
-        fun scan(target: Long?) {
-            vm.addTarget = target
-            val options = GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(true)
-                .setPageLimit(50)
-                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-                .build()
-            GmsDocumentScanning.getClient(options).getStartScanIntent(this)
-                .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
-                .addOnFailureListener {
-                    Toast.makeText(this, R.string.scanner_unavailable, Toast.LENGTH_LONG).show()
-                }
+            vm.importPhotos(importTarget, uris)
         }
         fun importPhotos(target: Long?) {
-            vm.addTarget = target
+            importTarget = target
             pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
 
-        BackHandler(enabled = vm.stack.size > 1) { vm.back() }
+        LaunchedEffect(vm.message) {
+            vm.message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.message = null }
+        }
+
+        // The camera handles Back itself (to drop unsaved shots).
+        BackHandler(enabled = vm.stack.size > 1 && vm.screen !is Screen.Camera) { vm.back() }
 
         when (val s = vm.screen) {
             Screen.Library -> LibraryScreen(
                 documents = documents,
                 busy = vm.busy,
                 onOpen = { vm.open(Screen.Document(it)) },
-                onScan = { scan(null) },
+                onScan = { vm.open(Screen.Camera(null)) },
                 onImport = { importPhotos(null) },
                 onSettings = { vm.open(Screen.Settings) },
             )
-            is Screen.Document -> {
-                val doc = documents?.find { it.document.id == s.id }
-                if (doc == null) LaunchedEffect(documents) { if (documents != null) vm.back() }
-                else DocumentScreen(doc, ocrQueue, vm, onAddPages = { scan(doc.document.id) })
+            is Screen.Camera -> CameraScreen(s.docId, vm)
+            is Screen.Document -> WithDoc(documents, vm, s.id) { doc ->
+                DocumentScreen(
+                    doc, ocrQueue, vm,
+                    onAddPages = { vm.open(Screen.Camera(doc.document.id)) },
+                    onImport = { importPhotos(doc.document.id) },
+                )
             }
-            is Screen.Page -> {
-                val doc = documents?.find { it.document.id == s.docId }
-                if (doc == null || doc.pages.isEmpty()) LaunchedEffect(documents) { if (documents != null) vm.back() }
-                else PageViewerScreen(doc, s.index, ocrQueue, vm)
+            is Screen.Page -> WithDoc(documents, vm, s.docId) { doc ->
+                if (doc.pages.isEmpty()) LaunchedEffect(Unit) { vm.back() }
+                else PageViewerScreen(doc, s.index.coerceIn(0, doc.pages.lastIndex), ocrQueue, vm)
             }
-            Screen.Settings -> SettingsScreen(settings) { vm.back() }
+            is Screen.Crop -> WithDoc(documents, vm, s.docId) { doc ->
+                val page = doc.pages.find { it.id == s.pageId }
+                if (page == null) LaunchedEffect(Unit) { vm.back() } else CropScreen(page, vm)
+            }
+            is Screen.Markup -> WithDoc(documents, vm, s.docId) { doc ->
+                if (doc.pages.isEmpty()) LaunchedEffect(Unit) { vm.back() }
+                else MarkupScreen(doc, s.index.coerceIn(0, doc.pages.lastIndex), s.sign, s.signature, vm)
+            }
+            is Screen.Text -> WithDoc(documents, vm, s.docId) { doc -> TextScreen(doc, s.index, ocrQueue, vm) }
+            is Screen.Export -> WithDoc(documents, vm, s.docId) { doc -> ExportScreen(doc, vm) }
+            Screen.Settings -> SettingsScreen(settings, vm)
         }
     }
+}
+
+/** Show [content] for a document, or leave the screen once the document is gone. */
+@Composable
+private fun WithDoc(documents: List<DocumentWithPages>?, vm: AppViewModel, id: Long, content: @Composable (DocumentWithPages) -> Unit) {
+    val doc = documents?.find { it.document.id == id }
+    if (doc == null) LaunchedEffect(documents) { if (documents != null) vm.back() }
+    else content(doc)
 }

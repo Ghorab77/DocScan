@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import com.docscan.app.data.PageEntity
 import com.docscan.app.data.ScanFilter
 import java.io.File
 import java.io.FileOutputStream
@@ -21,6 +22,11 @@ class PageStore(context: Context) {
     fun rendered(id: String) = File(folder(id), "rendered.jpg")
     fun thumb(id: String) = File(folder(id), "thumb.jpg")
     fun delete(id: String) { File(root, id).deleteRecursively() }
+
+    private val signatures = File(context.filesDir, "signatures").apply { mkdirs() }
+    fun signature(id: String) = File(signatures, "$id.png")
+    fun signatureIds(): List<String> =
+        signatures.listFiles()?.sortedByDescending { it.lastModified() }?.map { it.nameWithoutExtension } ?: emptyList()
 }
 
 object ImageProcessor {
@@ -55,18 +61,31 @@ object ImageProcessor {
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
     }
 
-    /** source -> rotation -> filter, written to rendered.jpg and thumb.jpg. */
-    fun renderFiles(store: PageStore, id: String, filter: ScanFilter, quarterTurns: Int) {
-        val source = decodeFile(store.source(id)) ?: return
-        val rotated = rotate(source, quarterTurns * 90f)
-        val output = apply(filter, rotated)
-        save(output, store.rendered(id))
+    /** source -> crop -> rotation -> filter -> redactions/signatures, written to rendered.jpg and thumb.jpg. */
+    fun renderFiles(store: PageStore, page: PageEntity) {
+        val source = decodeFile(store.source(page.id)) ?: return
+        val cropped = Geometry.warp(source, Quad.fromJson(page.quad))
+        val rotated = rotate(cropped, page.rotation * 90f)
+        val filtered = apply(page.scanFilter, rotated)
+        val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store)
+        save(output, store.rendered(page.id))
         val scale = 480f / max(output.width, output.height)
         val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
             output, (output.width * scale).roundToInt(), (output.height * scale).roundToInt(), true
         ) else output
-        save(thumb, store.thumb(id), 80)
+        save(thumb, store.thumb(page.id), 80)
     }
+
+    /** The finished page without redactions and signatures (for editing them), longest side capped. */
+    fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800): Bitmap? {
+        val source = decodeFile(store.source(page.id)) ?: return null
+        val cropped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
+        return apply(page.scanFilter, rotate(cropped, page.rotation * 90f))
+    }
+
+    /** Source photo for the corner editor, longest side capped. */
+    fun sourcePreview(store: PageStore, id: String, maxSide: Int = 1600): Bitmap? =
+        decodeFile(store.source(id))?.let { capSize(it, maxSide) }
 
     fun rotate(bitmap: Bitmap, degrees: Float): Bitmap {
         if (degrees % 360f == 0f) return bitmap
@@ -74,7 +93,7 @@ object ImageProcessor {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
     }
 
-    private fun capSize(bitmap: Bitmap, maxSide: Int): Bitmap {
+    fun capSize(bitmap: Bitmap, maxSide: Int): Bitmap {
         val longest = max(bitmap.width, bitmap.height)
         if (longest <= maxSide) return bitmap
         val s = maxSide.toFloat() / longest

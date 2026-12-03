@@ -3,9 +3,12 @@ package com.docscan.app.export
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.data.PageEntity
+import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageStore
 import com.docscan.app.ocr.OcrLine
 import com.docscan.app.ocr.ocrLinesFromJson
@@ -14,6 +17,8 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
@@ -22,33 +27,71 @@ import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.FileInputStream
 
-enum class ExportFormat { PDF, IMAGES, TEXT }
+enum class ExportFormat(val mime: String, val ext: String) {
+    PDF("application/pdf", "pdf"),
+    IMAGES("image/jpeg", "jpg"),
+    TEXT("text/plain", "txt"),
+    XLSX("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    DOCX("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+}
+
+enum class Quality(val maxSide: Int, val jpeg: Int) { SMALL(1400, 68), BALANCED(2000, 80), BEST(0, 0) }
+
+data class ExportOptions(val quality: Quality = Quality.BALANCED, val password: String? = null)
 
 /** Writes export files into cache/exports and builds share intents for them. */
 class Exporter(private val context: Context) {
     private val store = PageStore(context)
     private val dir get() = File(context.cacheDir, "exports").apply { mkdirs() }
 
-    fun export(doc: DocumentWithPages, format: ExportFormat): Intent {
+    fun export(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): Intent {
         dir.listFiles()?.forEach { it.deleteRecursively() }
         val name = safeName(doc.document.title)
+        val pages = doc.orderedPages
         return when (format) {
-            ExportFormat.PDF -> share(listOf(writePdf(doc, File(dir, "$name.pdf"))), "application/pdf")
+            ExportFormat.PDF -> share(listOf(writePdf(doc, File(dir, "$name.pdf"), options)), format.mime)
             ExportFormat.IMAGES -> share(
-                doc.orderedPages.mapIndexed { i, page ->
-                    File(dir, "${name}_${i + 1}.jpg").also { store.rendered(page.id).copyTo(it, overwrite = true) }
-                },
-                "image/jpeg",
+                pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg")) },
+                format.mime,
             )
             ExportFormat.TEXT -> {
-                val text = doc.orderedPages.mapIndexed { i, p -> "— ${i + 1} —\n${p.ocrText}" }.joinToString("\n\n")
-                val file = File(dir, "$name.txt").apply { writeText(text) }
-                share(listOf(file), "text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                val text = pages.mapIndexed { i, p -> "— ${pageLabel(i + 1)} —\n${p.ocrText}" }.joinToString("\n\n")
+                share(listOf(File(dir, "$name.txt").apply { writeText(text) }), format.mime, text)
+            }
+            ExportFormat.XLSX -> {
+                val sheets = pages.mapIndexed { i, p ->
+                    val lines = ocrLinesFromJson(p.ocrJson)
+                    val table = TableExtractor.extract(lines)
+                        ?: Table(lines.map { listOf(it.text) }, isRtl(p.ocrText))
+                    pageLabel(i + 1) to table
+                }
+                val file = File(dir, "$name.xlsx")
+                XlsxWriter.write(file, sheets)
+                share(listOf(file), format.mime)
+            }
+            ExportFormat.DOCX -> {
+                val file = File(dir, "$name.docx")
+                DocxWriter.write(file, doc.document.title, pages.mapIndexed { i, p ->
+                    pageLabel(i + 1) to p.ocrText.lines().filter { it.isNotBlank() }
+                })
+                share(listOf(file), format.mime)
             }
         }
     }
 
-    private fun share(files: List<File>, mime: String): Intent {
+    /** The page as JPEG: the rendered file itself at Best, otherwise scaled and re-compressed. */
+    private fun pageJpeg(page: PageEntity, quality: Quality, out: File): File {
+        val src = store.rendered(page.id)
+        if (quality == Quality.BEST) return src.copyTo(out, overwrite = true)
+        val bitmap = BitmapFactory.decodeFile(src.path) ?: return src.copyTo(out, overwrite = true)
+        val scaled = ImageProcessor.capSize(bitmap, quality.maxSide)
+        ImageProcessor.save(scaled, out, quality.jpeg)
+        return out
+    }
+
+    fun shareFile(file: File, mime: String): Intent = share(listOf(file), mime)
+
+    private fun share(files: List<File>, mime: String, text: String? = null): Intent {
         val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) }
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
@@ -56,20 +99,22 @@ class Exporter(private val context: Context) {
             Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
         }
         send.type = mime
+        if (text != null) send.putExtra(Intent.EXTRA_TEXT, text)
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return Intent.createChooser(send, null)
     }
 
-    /** Page images as-is (JPEG pass-through) with an invisible, selectable text layer on top. */
-    private fun writePdf(doc: DocumentWithPages, out: File): File {
+    /** Page images with an invisible, selectable text layer on top; optionally password protected (AES-256). */
+    private fun writePdf(doc: DocumentWithPages, out: File, options: ExportOptions): File {
         PDFBoxResourceLoader.init(context.applicationContext)
         PDDocument().use { pdf ->
             val arabic = PDType0Font.load(pdf, context.assets.open("fonts/NotoSansArabic-Regular.ttf"))
             val latin = PDType0Font.load(pdf, context.assets.open("fonts/NotoSans-Regular.ttf"))
+            val tmp = File(dir, "page.jpg")
             for (page in doc.orderedPages) {
-                val image = FileInputStream(store.rendered(page.id)).use { JPEGFactory.createFromStream(pdf, it) }
-                // A4 width; height follows the page's own aspect ratio.
+                val jpeg = pageJpeg(page, options.quality, tmp)
+                val image = FileInputStream(jpeg).use { JPEGFactory.createFromStream(pdf, it) }
                 val pw = PDRectangle.A4.width
                 val ph = pw * image.height / image.width
                 val pdPage = PDPage(PDRectangle(pw, ph))
@@ -83,6 +128,12 @@ class Exporter(private val context: Context) {
             }
             pdf.documentInformation.title = doc.document.title
             pdf.documentInformation.producer = "DocScan"
+            val password = options.password
+            if (!password.isNullOrEmpty()) {
+                val policy = StandardProtectionPolicy(password, password, AccessPermission())
+                policy.encryptionKeyLength = 256
+                pdf.protect(policy)
+            }
             pdf.save(out)
         }
         return out
@@ -107,7 +158,6 @@ class Exporter(private val context: Context) {
         cs.endText()
     }
 
-    /** Splits text into runs drawable with one font each; characters neither font has are dropped. */
     private fun splitByFont(text: String, arabic: PDFont, latin: PDFont): List<Pair<PDFont, String>> {
         val runs = ArrayList<Pair<PDFont, String>>()
         var i = 0
@@ -133,6 +183,6 @@ class Exporter(private val context: Context) {
         false
     }
 
-    private fun safeName(title: String): String =
+    fun safeName(title: String): String =
         title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().ifEmpty { "DocScan" }.take(80)
 }

@@ -3,42 +3,106 @@ package com.docscan.app.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.docscan.app.R
 import com.docscan.app.data.ScanFilter
+import com.docscan.app.data.Tags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+// Design tokens (design/project/*.dc.html)
 val Accent = Color(0xFF2B59FF)
 val Ground = Color(0xFFF3F4F6)
+val Ink = Color(0xFF0F1115)
+val Sub = Color(0xFF5B616E)
+val Muted = Color(0xFF3D4350)
+val Line = Color(0xFFE3E5EA)
+val Divider = Color(0xFFECEEF1)
+val Field = Color(0xFFE6E8EC)
+val Green = Color(0xFF1F7A45)
 val Night = Color(0xFF0F1115)
+val Dark = Color(0xFF16181D)
+val DarkTile = Color(0xFF22262D)
+val DarkLine = Color(0xFF262A31)
+val OnDark = Color(0xFFE6E8EC)
+val Faint = Color(0xFFA3A9B5)
+val Danger = Color(0xFFFF8A80)
+
+val Plex = FontFamily(
+    Font(R.font.plex_regular, FontWeight.Normal),
+    Font(R.font.plex_medium, FontWeight.Medium),
+    Font(R.font.plex_semibold, FontWeight.SemiBold),
+    Font(R.font.plex_bold, FontWeight.Bold),
+)
 
 @Composable
 fun DocScanTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = Color(0xFF7D9BFF), onPrimary = Color.White, background = Night, surface = Color(0xFF181B21),
-        surfaceVariant = Color(0xFF22262E), surfaceContainer = Color(0xFF181B21),
-    ) else lightColorScheme(
-        primary = Accent, onPrimary = Color.White, background = Ground, surface = Color.White,
-        surfaceVariant = Color(0xFFE6E8EC), surfaceContainer = Color.White,
+    val base = Typography()
+    fun TextStyle.plex() = copy(fontFamily = Plex)
+    val type = Typography(
+        displayLarge = base.displayLarge.plex(), displayMedium = base.displayMedium.plex(), displaySmall = base.displaySmall.plex(),
+        headlineLarge = base.headlineLarge.plex(), headlineMedium = base.headlineMedium.plex(), headlineSmall = base.headlineSmall.plex(),
+        titleLarge = base.titleLarge.plex(), titleMedium = base.titleMedium.plex(), titleSmall = base.titleSmall.plex(),
+        bodyLarge = base.bodyLarge.plex(), bodyMedium = base.bodyMedium.plex(), bodySmall = base.bodySmall.plex(),
+        labelLarge = base.labelLarge.plex(), labelMedium = base.labelMedium.plex(), labelSmall = base.labelSmall.plex(),
     )
-    MaterialTheme(colorScheme = colors, content = content)
+    val colors = lightColorScheme(
+        primary = Accent, onPrimary = Color.White, background = Ground, onBackground = Ink,
+        surface = Color.White, onSurface = Ink, surfaceVariant = Field, onSurfaceVariant = Sub,
+        surfaceContainer = Color.White, surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
+        outline = Line, outlineVariant = Divider, error = Color(0xFFD92D20),
+    )
+    MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
+
+fun txt(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink) =
+    TextStyle(fontFamily = Plex, fontSize = size.sp, fontWeight = weight, color = color)
 
 private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -55,7 +119,15 @@ fun FileImage(file: File, version: Int, modifier: Modifier = Modifier, contentSc
     }
     val b = bitmap
     if (b != null) Image(b.asImageBitmap(), null, modifier, contentScale = contentScale)
-    else Box(modifier.background(Color(0x14000000)))
+    else Box(modifier.background(Color(0x0F000000)))
+}
+
+/** A page thumbnail as a sheet of paper: white, soft shadow. */
+@Composable
+fun Paper(file: File, version: Int, modifier: Modifier = Modifier, radius: Dp = 6.dp) {
+    Box(modifier.shadow(5.dp, RoundedCornerShape(radius), ambientColor = Color(0x22000000)).clip(RoundedCornerShape(radius)).background(Color.White)) {
+        FileImage(file, version, Modifier.matchParentSize())
+    }
 }
 
 @Composable
@@ -67,3 +139,129 @@ fun filterLabel(f: ScanFilter) = stringResource(
         ScanFilter.BW -> R.string.filter_bw
     }
 )
+
+@Composable
+fun tagLabel(tag: String) = when (tag) {
+    Tags.RECEIPTS -> stringResource(R.string.tag_receipts)
+    Tags.IDS -> stringResource(R.string.tag_ids)
+    Tags.BOOKS -> stringResource(R.string.tag_books)
+    Tags.CONTRACTS -> stringResource(R.string.tag_contracts)
+    else -> tag
+}
+
+/** 44 dp round white button with a hairline border (library header). */
+@Composable
+fun CircleButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(Color.White).border(1.dp, Line, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(20.dp), tint = Ink) }
+}
+
+/** Three-column header: start action, centred title, end action. */
+@Composable
+fun Header(
+    title: String,
+    dark: Boolean = false,
+    start: @Composable () -> Unit = {},
+    end: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 10.dp).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { start() }
+        Text(title, style = txt(15, FontWeight.SemiBold, if (dark) Color.White else Ink), textAlign = TextAlign.Center, maxLines = 1)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { end() }
+    }
+}
+
+/** Text button in the accent colour (Cancel, Close, Copy, Done). */
+@Composable
+fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onClick: () -> Unit) {
+    Text(
+        text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color),
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
+    )
+}
+
+/** Back link with a chevron that points the right way in Arabic. */
+@Composable
+fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(28.dp), tint = color)
+        Text(text, style = txt(17, color = color))
+    }
+}
+
+/** Small accent pill (Done / Apply in dark headers). */
+@Composable
+fun PillButton(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = txt(15, FontWeight.SemiBold, Color.White)) }
+}
+
+@Composable
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        modifier.height(56.dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
+            .clickable(enabled = enabled, onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = Color.White); Box(Modifier.size(8.dp)) }
+        Text(text, style = txt(17, FontWeight.SemiBold, Color.White))
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(14.dp),
+        color = Color.White, border = BorderStroke(1.dp, Line),
+    ) {
+        Box(contentAlignment = Alignment.Center) { Text(text, style = txt(15, FontWeight.SemiBold)) }
+    }
+}
+
+/** iOS-style segmented control. */
+@Composable
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, fill: Boolean = false, onSelect: (T) -> Unit) {
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Divider).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((value, label) in options) {
+            val on = value == selected
+            Box(
+                (if (fill) Modifier.weight(1f) else Modifier)
+                    .height(32.dp).clip(RoundedCornerShape(8.dp))
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable { onSelect(value) }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1) }
+        }
+    }
+}
+
+/** Bottom navigation item: icon above a small label. */
+@Composable
+fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = color)
+        Text(label, style = txt(11, FontWeight.Medium, color), maxLines = 1)
+    }
+}
+
+/** White rounded group with hairline border (settings, export options). */
+@Composable
+fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Line, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp)
+    ) { content() }
+}

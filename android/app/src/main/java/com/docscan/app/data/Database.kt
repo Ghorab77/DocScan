@@ -15,10 +15,23 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Look applied when a page is rendered. The captured photo itself is never changed. */
 enum class ScanFilter { ORIGINAL, MAGIC, GRAY, BW }
+
+/** Built-in tags shown as library chips; users can add their own too. */
+object Tags {
+    const val RECEIPTS = "receipts"
+    const val IDS = "ids"
+    const val BOOKS = "books"
+    const val CONTRACTS = "contracts"
+    val builtIn = listOf(RECEIPTS, IDS, BOOKS, CONTRACTS)
+    fun parse(s: String): List<String> = s.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    fun join(list: List<String>): String = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+}
 
 @Entity(tableName = "documents")
 data class DocumentEntity(
@@ -26,7 +39,10 @@ data class DocumentEntity(
     val title: String,
     val createdAt: Long,
     val updatedAt: Long,
-)
+    val tags: String = "",          // newline separated
+) {
+    val tagList: List<String> get() = Tags.parse(tags)
+}
 
 @Entity(
     tableName = "pages",
@@ -47,6 +63,8 @@ data class PageEntity(
     val ocrText: String = "",
     val ocrJson: String? = null,    // null = not read yet
     val version: Int = 0,           // bumped when the rendered image changes
+    val quad: String? = null,       // crop corners on the source photo (JSON), null = whole photo
+    val markup: String? = null,     // redactions and signatures (JSON), on the final page
 ) {
     val scanFilter: ScanFilter get() = runCatching { ScanFilter.valueOf(filter) }.getOrDefault(ScanFilter.ORIGINAL)
 }
@@ -68,6 +86,10 @@ interface DocDao {
     fun observeDocuments(): Flow<List<DocumentWithPages>>
 
     @Transaction
+    @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
+    suspend fun allDocuments(): List<DocumentWithPages>
+
+    @Transaction
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun document(id: Long): DocumentWithPages?
 
@@ -87,7 +109,15 @@ interface DocDao {
     suspend fun touch(id: Long, time: Long = System.currentTimeMillis())
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 1, exportSchema = false)
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE documents ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE pages ADD COLUMN quad TEXT")
+        db.execSQL("ALTER TABLE pages ADD COLUMN markup TEXT")
+    }
+}
+
+@Database(entities = [DocumentEntity::class, PageEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DocDao
 
@@ -95,6 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "docscan.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

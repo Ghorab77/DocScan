@@ -87,7 +87,8 @@ jobs:
     steps:
       - name: Check Firebase setup
         if: env.HAS_KEY != 'true' || vars.FIREBASE_PROJECT_ID == ''
-        run: echo "::notice::Firebase Test Lab skipped - add the GCP_SA_KEY secret and FIREBASE_PROJECT_ID variable to enable it."
+        run: |
+          echo "::warning::Firebase Test Lab skipped. Repository secret GCP_SA_KEY found: ${{ env.HAS_KEY }}. Repository variable FIREBASE_PROJECT_ID found: ${{ vars.FIREBASE_PROJECT_ID != '' }}. Add both under Settings > Secrets and variables > Actions (secret on the Secrets tab, variable on the Variables tab)."
 
       - uses: actions/download-artifact@v5
         if: env.HAS_KEY == 'true' && vars.FIREBASE_PROJECT_ID != ''

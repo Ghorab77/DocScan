@@ -1,7 +1,7 @@
 """Downloads the OCR models and PDF fonts bundled into the APK.
 
 Models: PaddleOCR PP-OCRv5 mobile (Apache-2.0), official ONNX exports on Hugging Face.
-Fonts:  Noto Sans + Noto Sans Arabic (SIL Open Font License).
+Fonts:  Noto Sans + Noto Sans Arabic for PDFs, IBM Plex Sans Arabic for the interface (SIL Open Font License).
 
 Run from anywhere:  python android/scripts/fetch_models.py
 """
@@ -24,6 +24,10 @@ MODELS = {
 }
 REC_CONFIG = HF.format("arabic_PP-OCRv5_mobile_rec_onnx", "inference.yml")
 FONTS = ["NotoSans", "NotoSansArabic"]
+# Interface font (Arabic + Latin), SIL Open Font License. Android resource names must be lowercase.
+PLEX = "https://github.com/google/fonts/raw/main/ofl/ibmplexsansarabic/IBMPlexSansArabic-{}.ttf"
+UI_FONTS = {"Regular": "plex_regular", "Medium": "plex_medium", "SemiBold": "plex_semibold", "Bold": "plex_bold"}
+RES_FONT = ASSETS.parent / "res" / "font"
 
 
 def get(url: str) -> bytes:
@@ -60,6 +64,13 @@ def main() -> None:
         if not target.exists():
             target.write_bytes(get(NOTO.format(font)))
         print("font", target.name)
+
+    RES_FONT.mkdir(parents=True, exist_ok=True)
+    for weight, name in UI_FONTS.items():
+        target = RES_FONT / f"{name}.ttf"
+        if not target.exists():
+            target.write_bytes(get(PLEX.format(weight)))
+        print("ui font", target.name)
 
 
 if __name__ == "__main__":

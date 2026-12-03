@@ -4,136 +4,211 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.docscan.app.BuildConfig
 import com.docscan.app.R
 import com.docscan.app.data.AppSettings
 import com.docscan.app.data.ScanFilter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 const val LOCK_AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: AppSettings, onBack: () -> Unit) {
+fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf(settings.defaultFilter) }
+    var autoCrop by remember { mutableStateOf(settings.autoCrop) }
+    var autoCapture by remember { mutableStateOf(settings.autoCapture) }
     var autoOcr by remember { mutableStateOf(settings.autoOcr) }
     var lock by remember { mutableStateOf(settings.appLock) }
     var filterMenu by remember { mutableStateOf(false) }
     val canLock = remember { BiometricManager.from(context).canAuthenticate(LOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    // Backup: ask for a password, then where to save / which file to read.
+    var askPassword by remember { mutableStateOf<Boolean?>(null) } // true = export, false = restore
+    var pendingPassword by remember { mutableStateOf("") }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) vm.exportBackup(pendingPassword, uri)
+        pendingPassword = ""
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { restoreUri = uri; askPassword = false }
+    }
+
+    Column(Modifier.fillMaxSize().background(Ground)) {
+        Header(stringResource(R.string.settings), end = { LinkButton(stringResource(R.string.done), bold = true) { vm.back() } })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
             Section(stringResource(R.string.section_scanning)) {
-                ListItem(
-                    modifier = Modifier.clickable { filterMenu = true },
-                    headlineContent = { Text(stringResource(R.string.default_look)) },
-                    trailingContent = {
-                        Text(filterLabel(filter), color = MaterialTheme.colorScheme.primary)
-                        DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
-                            for (f in ScanFilter.entries) DropdownMenuItem(
-                                text = { Text(filterLabel(f)) },
-                                onClick = { filter = f; settings.defaultFilter = f; filterMenu = false },
-                            )
-                        }
-                    },
-                )
+                Box {
+                    ValueRow(stringResource(R.string.default_look), filterLabel(filter)) { filterMenu = true }
+                    DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                        for (f in ScanFilter.entries) DropdownMenuItem(text = { Text(filterLabel(f)) }, onClick = {
+                            filter = f; settings.defaultFilter = f; filterMenu = false
+                        })
+                    }
+                }
+                Sep()
+                ToggleRow(stringResource(R.string.auto_crop), autoCrop) { autoCrop = it; settings.autoCrop = it }
+                Sep()
+                ToggleRow(stringResource(R.string.auto_capture), autoCapture) { autoCapture = it; settings.autoCapture = it }
             }
             Section(stringResource(R.string.section_text)) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.auto_ocr)) },
-                    trailingContent = { Switch(autoOcr, { autoOcr = it; settings.autoOcr = it }) },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.ocr_languages)) },
-                    trailingContent = { Text(stringResource(R.string.ocr_languages_value), color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                )
+                ValueRow(stringResource(R.string.ocr_languages), stringResource(R.string.ocr_languages_value), chevron = false)
+                Sep()
+                ToggleRow(stringResource(R.string.auto_ocr), autoOcr) { autoOcr = it; settings.autoOcr = it }
             }
             Section(stringResource(R.string.section_privacy)) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.app_lock)) },
-                    trailingContent = { Switch(lock, { lock = it; settings.appLock = it }, enabled = canLock || lock) },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.network_access)) },
-                    trailingContent = { Text(stringResource(R.string.network_never), color = Color(0xFF16A34A)) },
-                )
+                ToggleRow(stringResource(R.string.app_lock), lock, enabled = canLock || lock) { lock = it; settings.appLock = it }
+                Sep()
+                ValueRow(stringResource(R.string.network_access), stringResource(R.string.network_never), chevron = false, valueColor = Green)
+            }
+            Section(stringResource(R.string.section_backup)) {
+                ValueRow(stringResource(R.string.backup_export), "") { askPassword = true }
+                Sep()
+                ValueRow(stringResource(R.string.backup_restore), "") { openFile.launch(arrayOf("*/*")) }
             }
             Section(stringResource(R.string.section_app)) {
-                if (Build.VERSION.SDK_INT >= 33) ListItem(
-                    modifier = Modifier.clickable {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        )
-                    },
-                    headlineContent = { Text(stringResource(R.string.language)) },
-                    trailingContent = { Text(java.util.Locale.getDefault().displayLanguage, color = MaterialTheme.colorScheme.primary) },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.version)) },
-                    trailingContent = { Text(BuildConfig.VERSION_NAME, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                )
+                if (Build.VERSION.SDK_INT >= 33) {
+                    ValueRow(stringResource(R.string.language), Locale.getDefault().displayLanguage) {
+                        context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    }
+                    Sep()
+                }
+                ValueRow(stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false)
             }
-            Text(
-                stringResource(R.string.privacy_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
+            if (vm.busy) Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
+                Box(Modifier.width(8.dp))
+                Text(stringResource(R.string.working), style = txt(13, color = Sub))
+            }
         }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = Sub)
+            Text(stringResource(R.string.privacy_footer), style = txt(12, color = Sub))
+        }
+    }
+
+    when (askPassword) {
+        true -> PasswordDialog(confirm = true, body = stringResource(R.string.backup_password_body), onDismiss = { askPassword = null }) { pw ->
+            askPassword = null
+            pendingPassword = pw
+            createFile.launch("DocScan-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".docscan")
+        }
+        false -> PasswordDialog(confirm = false, body = stringResource(R.string.restore_password_body), onDismiss = { askPassword = null }) { pw ->
+            askPassword = null
+            restoreUri?.let { vm.restoreBackup(pw, it) }
+        }
+        null -> Unit
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
+private fun PasswordDialog(confirm: Boolean, body: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    val error = when {
+        confirm && a.isNotEmpty() && a.length < 6 -> stringResource(R.string.password_short)
+        confirm && b.isNotEmpty() && a != b -> stringResource(R.string.passwords_differ)
+        else -> null
+    }
+    val ok = if (confirm) a.length >= 6 && a == b else a.isNotEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.backup_password_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(body, style = txt(14, color = Sub))
+                OutlinedTextField(a, { a = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (error != null) Text(error, style = txt(13, color = Color(0xFFD92D20)))
+            }
+        },
+        confirmButton = { TextButton(enabled = ok, onClick = { onOk(a) }) { Text(stringResource(R.string.done)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
-    Surface(shape = RoundedCornerShape(14.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
-        Column { content() }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title.uppercase(), style = txt(12, FontWeight.SemiBold, Sub), modifier = Modifier.padding(horizontal = 4.dp))
+        Group { content() }
+    }
+}
+
+@Composable
+private fun Sep() = Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
+
+@Composable
+private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = txt(15), modifier = Modifier.weight(1f))
+        Switch(value, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Color(0xFFD5D8DE), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
+    }
+}
+
+@Composable
+private fun ValueRow(label: String, value: String, chevron: Boolean = true, valueColor: Color = Sub, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = txt(15), modifier = Modifier.weight(1f))
+        Text(value, style = txt(15, color = valueColor))
+        if (chevron && onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Faint)
     }
 }

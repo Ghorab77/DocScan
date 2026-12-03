@@ -13,8 +13,43 @@
     <string name="empty_body">Tap Scan to capture a document, or import photos.</string>
     <string name="no_results">No documents match “%1$s”</string>
     <string name="processing">Processing pages…</string>
-    <string name="scanner_unavailable">The scanner needs Google Play services. Use Import photos instead.</string>
     <string name="default_title">Scan %1$s</string>
+    <string name="tag_all">All</string>
+    <string name="tag_receipts">Receipts</string>
+    <string name="tag_ids">IDs</string>
+    <string name="tag_books">Books</string>
+    <string name="tag_contracts">Contracts</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+
+    <!-- Camera -->
+    <string name="cancel">Cancel</string>
+    <string name="flash">Flash</string>
+    <string name="auto">Auto</string>
+    <string name="manual">Manual</string>
+    <string name="mode_document">Document</string>
+    <string name="mode_book">Book</string>
+    <string name="mode_id">ID card</string>
+    <string name="mode_qr">QR code</string>
+    <string name="mode_long">Long page</string>
+    <string name="help_document">Edges found automatically. Hold steady to capture.</string>
+    <string name="help_book">Two facing pages, split in two. Drag the edge middles to flatten a curve.</string>
+    <string name="help_id">Front and back placed on one page.</string>
+    <string name="help_qr">Reads QR codes and barcodes on the phone.</string>
+    <string name="help_long">Move down slowly. Shots are stitched together.</string>
+    <string name="hint_capturing">Page found · capturing</string>
+    <string name="hint_tap">Page found · tap to capture</string>
+    <string name="hint_searching">Looking for a page…</string>
+    <string name="hint_id_front">Front side of the card</string>
+    <string name="hint_id_back">Back side, or Done to skip</string>
+    <string name="hint_long">Shot %1$d · overlap the last one a little</string>
+    <string name="hint_qr">Point at a code</string>
+    <string name="capture_page">Capture page</string>
+    <string name="captured_review">%1$d pages captured, review</string>
+    <string name="camera_permission">DocScan needs the camera to scan. Pictures stay on this phone.</string>
+    <string name="allow_camera">Allow camera</string>
+    <string name="code_found">Code found</string>
+    <string name="scan_another">Scan another</string>
 
     <!-- Document -->
     <string name="back">Back</string>
@@ -22,11 +57,11 @@
     <string name="rename">Rename</string>
     <string name="title">Title</string>
     <string name="save">Save</string>
-    <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="delete_document">Delete document</string>
     <string name="delete_document_q">Delete this document?</string>
     <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
+    <string name="delete_page_q">Delete this page?</string>
     <string name="read_text_again">Read text again</string>
     <plurals name="page_count">
         <item quantity="one">%d page</item>
@@ -37,7 +72,12 @@
     <string name="add_pages">Add pages</string>
     <string name="reorder">Reorder</string>
     <string name="text">Text</string>
+    <string name="sign">Sign</string>
     <string name="export">Export</string>
+    <string name="add_tag">+ Tag</string>
+    <string name="tags">Tags</string>
+    <string name="new_tag">New tag</string>
+    <string name="add">Add</string>
     <string name="page_n">Page %1$d</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -45,33 +85,79 @@
 
     <!-- Page editor -->
     <string name="page_x_of_y">Page %1$d of %2$d</string>
+    <string name="crop">Crop</string>
     <string name="rotate">Rotate</string>
+    <string name="redact">Redact</string>
     <string name="filter_original">Original</string>
     <string name="filter_magic">Magic</string>
     <string name="filter_gray">Grayscale</string>
     <string name="filter_bw">B&amp;W</string>
 
+    <!-- Crop -->
+    <string name="adjust_corners">Adjust corners</string>
+    <string name="apply">Apply</string>
+    <string name="full_page">Full page</string>
+    <string name="flatten">Flatten</string>
+    <string name="crop_help">Drag a corner. Your photo is kept, so you can change this later.</string>
+    <string name="flatten_help">Drag the middle points onto the curved page edges.</string>
+    <string name="no_page_found">No page found. Drag the corners instead.</string>
+
+    <!-- Redact and sign -->
+    <string name="redact_help">Drag over anything to black it out. Tap a box to remove it.</string>
+    <string name="sign_help">Drag the signature into place. Drag its corner to resize.</string>
+    <string name="signatures">Signatures</string>
+    <string name="new_signature">New signature</string>
+    <string name="sign_here">Sign here</string>
+    <string name="clear">Clear</string>
+    <string name="previous_page">Previous page</string>
+    <string name="next_page">Next page</string>
+
     <!-- Text -->
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
+    <string name="share">Share</string>
     <string name="no_text">No text recognized yet.</string>
+    <string name="no_table">No table found on this page.</string>
     <string name="close">Close</string>
+    <string name="tab_text">Text</string>
+    <string name="tab_table">Table</string>
+    <string name="detected">Detected: Arabic, English · read on this phone</string>
+    <string name="table_note">Column order follows the page, right to left, and stays that way in Excel.</string>
+    <string name="scan_text_again">Scan text again</string>
+    <string name="share_text">Share text</string>
+    <string name="export_excel">Export to Excel</string>
+    <string name="all_pages">All pages</string>
 
     <!-- Export -->
     <string name="format_pdf">Searchable PDF</string>
     <string name="format_pdf_desc">Pages plus a hidden text layer you can search and copy</string>
     <string name="format_images">Images</string>
-    <string name="format_images_desc">One JPEG per page</string>
+    <string name="format_images_desc">One picture per page</string>
     <string name="format_text">Text only</string>
     <string name="format_text_desc">All recognized text, page by page</string>
+    <string name="format_excel">Excel table</string>
+    <string name="format_excel_desc">Tables found on the pages, right-to-left kept</string>
+    <string name="format_word">Word document</string>
+    <string name="format_word_desc">Editable text with headings</string>
     <string name="no_watermark">%1$s · no watermark, ever</string>
-    <string name="share">Share</string>
+    <string name="quality">Quality</string>
+    <string name="quality_small">Small</string>
+    <string name="quality_balanced">Balanced</string>
+    <string name="quality_best">Best</string>
+    <string name="password_protect">Password protect</string>
+    <string name="password">Password</string>
+    <string name="share_pdf">Share PDF</string>
+    <string name="share_images">Share images</string>
+    <string name="share_excel">Share Excel file</string>
+    <string name="share_word">Share Word file</string>
     <string name="preparing">Preparing…</string>
     <string name="export_failed">Export failed: %1$s</string>
 
     <!-- Settings -->
     <string name="section_scanning">Scanning</string>
     <string name="default_look">Default look</string>
+    <string name="auto_crop">Auto-crop imported photos</string>
+    <string name="auto_capture">Capture automatically</string>
     <string name="section_text">Text recognition</string>
     <string name="auto_ocr">Read text after scanning</string>
     <string name="ocr_languages">Languages</string>
@@ -80,10 +166,23 @@
     <string name="app_lock">Lock with fingerprint or screen lock</string>
     <string name="network_access">Network access</string>
     <string name="network_never">Never used</string>
+    <string name="section_backup">Backup</string>
+    <string name="backup_export">Export encrypted backup</string>
+    <string name="backup_restore">Restore from a backup file</string>
+    <string name="backup_password_title">Backup password</string>
+    <string name="backup_password_body">You need this password to restore the backup. It can’t be recovered.</string>
+    <string name="restore_password_body">Enter the password used when this backup was made.</string>
+    <string name="password_repeat">Repeat password</string>
+    <string name="passwords_differ">Passwords don’t match</string>
+    <string name="password_short">Use at least 6 characters</string>
+    <string name="backup_done">Backup saved: %1$d documents</string>
+    <string name="restore_done">Restored %1$d documents</string>
+    <string name="wrong_password">Wrong password, or the file isn’t a DocScan backup.</string>
+    <string name="working">Working…</string>
     <string name="section_app">App</string>
     <string name="language">Language</string>
     <string name="version">Version</string>
-    <string name="privacy_footer">No account, ads or trackers. Scans, text and exports stay on this phone unless you share them.</string>
+    <string name="privacy_footer">No account, ads or trackers. Scans, text and backups stay on this phone unless you share them.</string>
 
     <!-- Lock -->
     <string name="locked">DocScan is locked</string>

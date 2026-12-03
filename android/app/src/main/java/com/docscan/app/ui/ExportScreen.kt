@@ -1,0 +1,158 @@
+package com.docscan.app.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import com.docscan.app.R
+import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.export.ExportFormat
+import com.docscan.app.export.ExportOptions
+import com.docscan.app.export.Quality
+import kotlinx.coroutines.launch
+
+private data class FormatRow(val format: ExportFormat, val ext: String, val label: Int, val desc: Int, val tint: Color, val ink: Color, val share: Int)
+
+private val formats = listOf(
+    FormatRow(ExportFormat.PDF, "PDF", R.string.format_pdf, R.string.format_pdf_desc, Color(0xFFE8EEFF), Color(0xFF1C3FD1), R.string.share_pdf),
+    FormatRow(ExportFormat.IMAGES, "JPG", R.string.format_images, R.string.format_images_desc, Color(0xFFFFF1E6), Color(0xFF9A3412), R.string.share_images),
+    FormatRow(ExportFormat.TEXT, "TXT", R.string.format_text, R.string.format_text_desc, Color(0xFFECEEF1), Color(0xFF3D4350), R.string.share_text),
+    FormatRow(ExportFormat.XLSX, "XLS", R.string.format_excel, R.string.format_excel_desc, Color(0xFFE6F5EC), Color(0xFF166534), R.string.share_excel),
+    FormatRow(ExportFormat.DOCX, "DOC", R.string.format_word, R.string.format_word_desc, Color(0xFFE6F0FA), Color(0xFF1E4E8C), R.string.share_word),
+)
+
+@Composable
+fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var picked by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
+    var quality by rememberSaveable { mutableStateOf(Quality.BALANCED) }
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    val row = formats.first { it.format == picked }
+    val usesImages = picked == ExportFormat.PDF || picked == ExportFormat.IMAGES
+
+    Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
+        Header(stringResource(R.string.export), start = { LinkButton(stringResource(R.string.cancel)) { vm.back() } })
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Column {
+                Text(doc.document.title, style = txt(26, FontWeight.Bold), maxLines = 2)
+                Text(
+                    stringResource(R.string.no_watermark, pluralStringResource(R.plurals.page_count, doc.pages.size, doc.pages.size)),
+                    style = txt(13, color = Sub), modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (f in formats) {
+                    val on = f.format == picked
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                            .border(if (on) 2.dp else 1.dp, if (on) Accent else Line, RoundedCornerShape(14.dp))
+                            .clickable { picked = f.format }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(f.tint), contentAlignment = Alignment.Center) {
+                            Text(f.ext, style = txt(11, FontWeight.Bold, f.ink))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(f.label), style = txt(15, FontWeight.SemiBold))
+                            Text(stringResource(f.desc), style = txt(12, color = Sub))
+                        }
+                        Box(
+                            Modifier.size(20.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) Accent else Color(0xFFC9CDD5), CircleShape)
+                        )
+                    }
+                }
+            }
+            Group {
+                if (usesImages) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.quality), style = txt(15), modifier = Modifier.weight(1f))
+                        Segmented(
+                            listOf(
+                                Quality.SMALL to stringResource(R.string.quality_small),
+                                Quality.BALANCED to stringResource(R.string.quality_balanced),
+                                Quality.BEST to stringResource(R.string.quality_best),
+                            ), quality,
+                        ) { quality = it }
+                    }
+                }
+                if (picked == ExportFormat.PDF) {
+                    if (usesImages) Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.password_protect), style = txt(15), modifier = Modifier.weight(1f))
+                        Switch(locked, { locked = it }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
+                    }
+                    if (locked) OutlinedTextField(
+                        password, { password = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    )
+                }
+                if (!usesImages && picked != ExportFormat.PDF) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(row.desc), style = txt(14, color = Sub))
+                }
+            }
+        }
+        PrimaryButton(
+            if (working) stringResource(R.string.preparing) else stringResource(row.share),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            icon = Icons.Outlined.IosShare,
+            enabled = !working && !(picked == ExportFormat.PDF && locked && password.length < 4),
+        ) {
+            working = true
+            scope.launch {
+                val options = ExportOptions(quality, if (picked == ExportFormat.PDF && locked) password else null)
+                vm.export(doc, picked, options)
+                    .onSuccess { context.startActivity(it) }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                working = false
+            }
+        }
+    }
+}

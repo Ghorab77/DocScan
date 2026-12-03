@@ -82,8 +82,14 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    // Scanner UI with edge detection and auto-capture (runs inside Google Play services).
-    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // Own camera screen (live edge detection, auto-capture, scan modes).
+    val camerax = "1.4.1"
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    // QR / barcode reading, model bundled in the APK (no Play services, no network).
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // On-device OCR runtime for PaddleOCR PP-OCRv5 (Arabic + English).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // Searchable PDF writer (invisible text layer).
