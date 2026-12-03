@@ -19,14 +19,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -40,7 +40,15 @@ jobs:
           python android/scripts/fetch_models.py
 
       - name: Build APK
-        run: gradle -p android assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle -p android assembleRelease --console=plain 2>&1 | tee build.log; then
+            # Surface compiler errors as annotations (readable without signing in).
+            grep -E "^e: |error:|What went wrong|^> |Could not|Unresolved|Execution failed" build.log | head -40 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            exit 1
+          fi
 
       - name: Check the APK has no network permission
         run: |
