@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Document</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B59FF}a:hover{color:#1C3FD1}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #0F1115; position: relative; overflow: hidden; display: flex; flex-direction: column">
+  <div style="padding: 54px 12px 0; display: flex; justify-content: space-between; align-items: center">
+    <a href="Main.dc.html" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 2px; font-size: 17px; text-decoration: none; color: {{accent}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
+      Documents
+    </a>
+    <button aria-label="More actions" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+    </button>
+  </div>
+
+  <div style="padding: 6px 20px 0; display: flex; flex-direction: column; gap: 10px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Lease agreement</h1>
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5B616E">
+      <span>6 pages</span><span aria-hidden="true">·</span><span>Today 09:41</span><span aria-hidden="true">·</span>
+      <span style="display: flex; align-items: center; gap: 4px; color: #1F7A45; font-weight: 500">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+        Text recognized
+      </span>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center">
+      <span style="height: 28px; padding: 0 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E3E5EA; display: flex; align-items: center; font-size: 12px; font-weight: 600; color: #3D4350">Contract</span>
+      <button style="height: 28px; padding: 0 10px; border-radius: 8px; background: transparent; border: 1px dashed #A3A9B5; font: inherit; font-size: 12px; font-weight: 600; color: #3D4350; cursor: pointer">+ Tag</button>
+    </div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 20px 20px 0">
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px">
+      <sc-for list="{{pages}}" as="p" hint-placeholder-count="6">
+        <a href="Page.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #3D4350">
+          <div style="width: 100%; height: 146px; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 2px rgba(15,17,21,0.12), 0 6px 14px rgba(15,17,21,0.07); padding: 12px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px">
+            <div style="height: 5px; width: {{p.head}}; background: #2A2F3A; border-radius: 2px; margin-bottom: 3px"></div>
+            <sc-for list="{{p.lines}}" as="w" hint-placeholder-count="10">
+              <div style="height: 3px; width: {{w}}; background: #C9CDD5; border-radius: 2px"></div>
+            </sc-for>
+          </div>
+          <span style="font-size: 12px; font-weight: 600">{{p.n}}</span>
+        </a>
+      </sc-for>
+    </div>
+  </div>
+
+  <nav aria-label="Document actions" style="height: 96px; padding: 8px 8px 26px; box-sizing: border-box; background: rgba(255,255,255,0.94); border-top: 1px solid #E3E5EA; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <a href="Scanner.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; text-decoration: none; color: {{accent}}">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"></path><path d="M12 9v6M9 12h6"></path></svg>
+      Add pages
+    </a>
+    <button style="border: 0; background: transparent; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; color: #3D4350; cursor: pointer">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 4L4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"></path></svg>
+      Reorder
+    </button>
+    <a href="Text.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; text-decoration: none; color: #3D4350">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"></path></svg>
+      Text
+    </a>
+    <button style="border: 0; background: transparent; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; color: #3D4350; cursor: pointer">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-1 4-6 6-6s1 5 3 5 3-4 5-4 2 2 4 2"></path><path d="M3 21h18"></path></svg>
+      Sign
+    </button>
+    <a href="Export.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; text-decoration: none; color: #3D4350">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"></path><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path></svg>
+      Export
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const a = ['94%', '88%', '96%', '70%', '90%', '84%', '92%', '64%', '88%', '78%'];
+    const b = ['86%', '96%', '74%', '92%', '80%', '90%', '58%', '94%', '86%', '70%'];
+    const pages = [1, 2, 3, 4, 5, 6].map((n) => ({
+      n: String(n),
+      head: n === 1 ? '70%' : '40%',
+      lines: n % 2 ? a : b
+    }));
+    return { accent, pages };
+  }
+}
+</script>
+</body>
+</html>

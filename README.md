@@ -1,0 +1,59 @@
+# DocScan (iOS)
+
+An offline document scanner for iPhone. No account, no ads, no watermarks, no network code.
+
+Built with Apple's own frameworks, so nothing extra is bundled:
+
+| Feature | Framework |
+| :--- | :--- |
+| Camera with live edge detection, auto-capture, multi-page | VisionKit (`VNDocumentCameraViewController`) |
+| Edge detection on imported photos, corner editor | Vision (`VNDetectRectanglesRequest`) + Core Image perspective correction |
+| Magic / Grayscale / B&W filters, shadow removal | Core Image (`CIDocumentEnhancer`) |
+| Text recognition (OCR) | Vision (`VNRecognizeTextRequest`), on device |
+| Searchable PDF (invisible text layer) | UIKit PDF renderer + Core Text |
+| Library, search over titles and page text | SwiftData |
+| Face ID lock | LocalAuthentication |
+
+Edits never change the original photo: crop corners, rotation and filter are stored per page and the page is re-rendered from the original.
+
+Requires iOS 18 or later (iPhone XS and newer). iOS 18 is the first version whose text recognition reads Arabic.
+
+## Project layout
+
+```
+project.yml                  XcodeGen spec (the .xcodeproj is generated from it)
+.github/workflows/ios-build.yml   Builds an unsigned .ipa on GitHub's Macs
+DocScan/App                  App entry
+DocScan/Models               SwiftData models, filter / crop / OCR types
+DocScan/Services             Image processing, OCR, PDF export, page storage
+DocScan/Views                SwiftUI screens
+design/project               Screen designs (also on the Claude design canvas)
+```
+
+## Install on your iPhone from Windows (no Mac)
+
+iOS apps can only be compiled on macOS. GitHub's free macOS runners do the build; Sideloadly installs it.
+
+1. **Push to GitHub.** Create a repository and push this folder. Public repositories get free macOS build minutes; private ones use your monthly minutes faster.
+2. **Build.** Open the repository on GitHub → **Actions** → **iOS build** → **Run workflow** (it also runs on every push to `main`). When it finishes, download the **DocScan-unsigned-ipa** artifact and unzip it to get `DocScan-unsigned.ipa`.
+3. **Install Sideloadly** on Windows from sideloadly.io. It needs Apple's iTunes and iCloud for Windows installed from apple.com (not the Microsoft Store versions).
+4. **Connect the iPhone** by USB, trust the computer, then in Sideloadly pick the `.ipa`, enter your Apple ID and press **Start**. Sideloadly signs the app with your free Apple ID.
+5. **On the iPhone:**
+   - Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
+   - Settings → General → VPN & Device Management → tap your Apple ID → **Trust**.
+
+With a free Apple ID the app stops opening after 7 days; install it again with Sideloadly to renew. A paid Apple Developer account ($99/year) gives one-year installs and TestFlight.
+
+## Building on a Mac (later)
+
+```sh
+brew install xcodegen
+xcodegen generate
+open DocScan.xcodeproj
+```
+
+Set your team under Signing & Capabilities and run on the iPhone.
+
+## Not done yet
+
+From `offline_scanner_full_stack_plan.md`, still to build: redaction, signatures, book flattening and 2-page split, ID card 2-up, long-page stitching, QR/barcode mode, table export to Excel/Word, PDF password, encrypted backup and restore, auto-tags.

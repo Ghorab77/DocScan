@@ -1,0 +1,33 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-03T12:00:00Z" },
+  "title": "DocScan iOS App Design",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 390, "h": 844, "title": "1 · Library", "is_interactive": true, "radius": 44 },
+    "Scanner.dc.html": { "x": 470, "y": 0, "w": 390, "h": 844, "title": "2 · Scan", "is_interactive": true, "radius": 44 },
+    "Document.dc.html": { "x": 940, "y": 0, "w": 390, "h": 844, "title": "3 · Document", "is_interactive": true, "radius": 44 },
+    "Page.dc.html": { "x": 1410, "y": 0, "w": 390, "h": 844, "title": "4 · Page editor", "is_interactive": true, "radius": 44 },
+    "Crop.dc.html": { "x": 0, "y": 1194, "w": 390, "h": 844, "title": "5 · Adjust corners", "is_interactive": true, "radius": 44 },
+    "Text.dc.html": { "x": 470, "y": 1194, "w": 390, "h": 844, "title": "6 · Recognized text", "is_interactive": true, "radius": 44 },
+    "Export.dc.html": { "x": 940, "y": 1194, "w": 390, "h": 844, "title": "7 · Export", "is_interactive": true, "radius": 44 },
+    "Settings.dc.html": { "x": 1410, "y": 1194, "w": 390, "h": 844, "title": "8 · Settings", "is_interactive": true, "radius": 44 }
+  },
+  "order": [
+    "Main.dc.html",
+    "Scanner.dc.html",
+    "Document.dc.html",
+    "Page.dc.html",
+    "Crop.dc.html",
+    "Text.dc.html",
+    "Export.dc.html",
+    "Settings.dc.html"
+  ],
+  "notes": {
+    "row1": { "x": 0, "y": -300, "text": "Capture and organize", "kind": "title1", "maxW": 1800 },
+    "row2": { "x": 0, "y": 894, "text": "Edit, read and export", "kind": "title1", "maxW": 1800 },
+    "about": { "x": 1880, "y": 0, "w": 360, "size": "m", "fill": "blue", "text": "DocScan: an offline document scanner for iPhone.\n\nNo account, no ads, no watermarks, no network. Scanning, OCR and PDF export all run on the phone (VisionKit, Vision, Core Image, PDFKit).\n\nPress Play on any screen to click through the flow." }
+  },
+  "designSystems": []
+}

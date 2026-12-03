@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B59FF}a:hover{color:#1C3FD1}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #0F1115; position: relative; overflow: hidden; display: flex; flex-direction: column">
+  <div style="padding: 54px 12px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center">
+    <div></div>
+    <div style="text-align: center; font-size: 15px; font-weight: 600">Settings</div>
+    <div style="display: flex; justify-content: flex-end">
+      <a href="Main.dc.html" style="height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 17px; font-weight: 600; text-decoration: none; color: {{accent}}">Done</a>
+    </div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 8px 20px 0; display: flex; flex-direction: column; gap: 6px">
+    <sc-for list="{{sections}}" as="sec" hint-placeholder-count="4">
+      <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px">
+        <h2 style="margin: 0; padding: 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5B616E">{{sec.title}}</h2>
+        <div style="background: #FFFFFF; border: 1px solid #E3E5EA; border-radius: 14px; padding: 0 14px">
+          <sc-for list="{{sec.rows}}" as="row" hint-placeholder-count="2">
+            <sc-if value="{{row.isToggle}}" hint-placeholder-val="{{ false }}">
+              <label style="{{row.rowStyle}}">
+                <span style="font-size: 15px">{{row.label}}</span>
+                <button role="switch" aria-checked="{{row.checked}}" aria-label="{{row.label}}" onClick="{{row.toggle}}" style="{{row.trackStyle}}">
+                  <span style="{{row.knobStyle}}"></span>
+                </button>
+              </label>
+            </sc-if>
+            <sc-if value="{{row.isValue}}" hint-placeholder-val="{{ true }}">
+              <button style="{{row.buttonStyle}}">
+                <span style="font-size: 15px; color: {{row.color}}">{{row.label}}</span>
+                <span style="display: flex; align-items: center; gap: 4px; font-size: 15px; color: #5B616E">
+                  {{row.value}}
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A3A9B5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+                </span>
+              </button>
+            </sc-if>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="padding: 0 24px 36px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #5B616E; line-height: 1.45">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1F7A45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg>
+    No account, ads or trackers. Scans, text and backups stay on this iPhone unless you share them.
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const s = this.state || {};
+    const on = (key, dflt) => (s[key] === undefined ? dflt : s[key]);
+    const base = 'display: flex; justify-content: space-between; align-items: center; min-height: 50px; width: 100%; box-sizing: border-box; ';
+    let n = 0;
+    const toggle = (label, key, dflt) => {
+      const value = on(key, dflt);
+      return {
+        isToggle: true, isValue: false, label,
+        checked: value ? 'true' : 'false',
+        toggle: () => this.setState({ [key]: !value }),
+        trackStyle: 'width: 51px; height: 31px; border-radius: 16px; border: 0; padding: 2px; cursor: pointer; display: flex; transition: background 0.2s; background: ' + (value ? accent : '#D5D8DE') + '; justify-content: ' + (value ? 'flex-end' : 'flex-start'),
+        knobStyle: 'width: 27px; height: 27px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 2px 4px rgba(15,17,21,0.2)'
+      };
+    };
+    const value = (label, val, color) => ({ isToggle: false, isValue: true, label, value: val, color: color || '#0F1115' });
+    const sections = [
+      { title: 'Scanning', rows: [value('Default look', 'Magic'), toggle('Auto-crop imported photos', 'autocrop', true)] },
+      { title: 'Text recognition', rows: [value('Languages', 'Arabic, English'), toggle('Read text after scanning', 'autoocr', true)] },
+      { title: 'Privacy', rows: [toggle('Lock with Face ID', 'faceid', false), value('Network access', 'Never used')] },
+      { title: 'Backup', rows: [value('Export encrypted backup', ''), value('Restore from a backup file', '')] }
+    ];
+    sections.forEach((sec) => {
+      sec.rows.forEach((row, i) => {
+        const border = i < sec.rows.length - 1 ? 'border-bottom: 1px solid #ECEEF1; ' : '';
+        row.rowStyle = base + border + 'cursor: pointer';
+        row.buttonStyle = base + border + 'border-top: 0; border-left: 0; border-right: 0; background: transparent; font: inherit; padding: 0; cursor: pointer; text-align: left' + (border ? '' : '; border-bottom: 0');
+        n += 1;
+      });
+    });
+    return { accent, sections };
+  }
+}
+</script>
+</body>
+</html>

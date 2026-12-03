@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B59FF}a:hover{color:#1C3FD1}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #0F1115; position: relative; overflow: hidden; display: flex; flex-direction: column">
+  <div style="padding: 54px 12px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center">
+    <a href="Document.dc.html" style="height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 17px; text-decoration: none; color: {{accent}}">Cancel</a>
+    <div style="text-align: center; font-size: 15px; font-weight: 600">Export</div>
+    <div></div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 10px 20px 0; display: flex; flex-direction: column; gap: 18px">
+    <div>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">Lease agreement</h1>
+      <div style="margin-top: 4px; font-size: 13px; color: #5B616E">6 pages · no watermark, ever</div>
+    </div>
+
+    <div role="radiogroup" aria-label="Format" style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{formats}}" as="f" hint-placeholder-count="5">
+        <button role="radio" aria-checked="{{f.checked}}" onClick="{{f.pick}}" style="{{f.style}}">
+          <span style="{{f.iconStyle}}">{{f.ext}}</span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; text-align: left">
+            <span style="font-size: 15px; font-weight: 600; color: #0F1115">{{f.label}}</span>
+            <span style="font-size: 12px; color: #5B616E">{{f.desc}}</span>
+          </span>
+          <span style="{{f.dotStyle}}"></span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #E3E5EA; border-radius: 14px; padding: 4px 14px">
+      <div style="display: flex; justify-content: space-between; align-items: center; min-height: 50px; border-bottom: 1px solid #ECEEF1">
+        <span style="font-size: 15px">Quality</span>
+        <div role="radiogroup" aria-label="Quality" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #ECEEF1">
+          <sc-for list="{{qualities}}" as="q" hint-placeholder-count="3">
+            <button role="radio" aria-checked="{{q.checked}}" onClick="{{q.pick}}" style="{{q.style}}">{{q.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <label style="display: flex; justify-content: space-between; align-items: center; min-height: 50px; cursor: pointer">
+        <span style="font-size: 15px">Password protect</span>
+        <input type="checkbox" checked="{{locked}}" onChange="{{toggleLock}}" style="width: 22px; height: 22px; accent-color: {{accent}}">
+      </label>
+    </div>
+  </div>
+
+  <div style="padding: 16px 20px 40px">
+    <button style="width: 100%; height: 56px; border-radius: 16px; border: 0; background: {{accent}}; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"></path><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path></svg>
+      {{shareLabel}}
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const s = this.state || {};
+    const picked = s.format || 'pdf';
+    const quality = s.quality || 'Balanced';
+    const list = [
+      { id: 'pdf', ext: 'PDF', label: 'Searchable PDF', desc: 'Pages plus a hidden text layer you can search and copy', tint: '#E8EEFF', ink: '#1C3FD1' },
+      { id: 'jpg', ext: 'JPG', label: 'Images', desc: 'One picture per page', tint: '#FFF1E6', ink: '#9A3412' },
+      { id: 'txt', ext: 'TXT', label: 'Text only', desc: 'All recognized text, page by page', tint: '#ECEEF1', ink: '#3D4350' },
+      { id: 'xlsx', ext: 'XLS', label: 'Excel table', desc: 'Tables found on the pages, right-to-left kept', tint: '#E6F5EC', ink: '#166534' },
+      { id: 'docx', ext: 'DOC', label: 'Word document', desc: 'Editable text with headings', tint: '#E6F0FA', ink: '#1E4E8C' }
+    ];
+    const formats = list.map((f) => {
+      const on = f.id === picked;
+      return {
+        ...f,
+        checked: on ? 'true' : 'false',
+        pick: () => this.setState({ format: f.id }),
+        style: 'width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: #FFFFFF; font: inherit; display: flex; align-items: center; gap: 12px; cursor: pointer; border: ' + (on ? '2px solid ' + accent : '1px solid #E3E5EA'),
+        iconStyle: 'width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; background: ' + f.tint + '; color: ' + f.ink,
+        dotStyle: 'width: 20px; height: 20px; border-radius: 10px; box-sizing: border-box; ' + (on ? 'border: 6px solid ' + accent : 'border: 2px solid #C9CDD5')
+      };
+    });
+    const qualities = ['Small', 'Balanced', 'Best'].map((label) => ({
+      label,
+      checked: label === quality ? 'true' : 'false',
+      pick: () => this.setState({ quality: label }),
+      style: 'height: 30px; padding: 0 10px; border-radius: 7px; border: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' +
+        (label === quality ? 'background: #FFFFFF; color: #0F1115; box-shadow: 0 1px 3px rgba(15,17,21,0.15)' : 'background: transparent; color: #3D4350')
+    }));
+    const names = { pdf: 'PDF', jpg: 'images', txt: 'text', xlsx: 'Excel file', docx: 'Word file' };
+    return {
+      accent,
+      formats,
+      qualities,
+      locked: !!s.locked,
+      toggleLock: () => this.setState({ locked: !s.locked }),
+      shareLabel: 'Share ' + names[picked]
+    };
+  }
+}
+</script>
+</body>
+</html>

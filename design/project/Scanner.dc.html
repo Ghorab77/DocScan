@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFFFFF}a:hover{color:#E6E8EC}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0B0D10; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; position: relative; overflow: hidden">
+  <div style="position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 40%, #3A3328 0%, #1E1A15 55%, #0B0D10 100%)"></div>
+
+  <div style="position: absolute; left: 78px; top: 186px; width: 236px; height: 318px; background: #F7F6F2; transform: rotate(-6deg) skewX(3deg); box-shadow: 0 18px 40px rgba(0,0,0,0.55); padding: 26px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px">
+    <div style="height: 9px; width: 58%; background: #2A2F3A; border-radius: 2px"></div>
+    <div style="height: 4px; width: 34%; background: #8E949F; border-radius: 2px; margin-bottom: 6px"></div>
+    <sc-for list="{{lines}}" as="w" hint-placeholder-count="12">
+      <div style="height: 4px; width: {{w}}; background: #B9BEC7; border-radius: 2px"></div>
+    </sc-for>
+  </div>
+
+  <svg width="390" height="844" viewBox="0 0 390 844" style="position: absolute; inset: 0" aria-hidden="true">
+    <polygon points="62,206 286,170 322,486 96,520" fill="{{accent}}" fill-opacity="0.18" stroke="{{accent}}" stroke-width="3" stroke-linejoin="round"></polygon>
+    <circle cx="62" cy="206" r="7" fill="#FFFFFF" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="286" cy="170" r="7" fill="#FFFFFF" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="322" cy="486" r="7" fill="#FFFFFF" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="96" cy="520" r="7" fill="#FFFFFF" stroke="{{accent}}" stroke-width="3"></circle>
+  </svg>
+
+  <div style="position: absolute; top: 54px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center">
+    <a href="Main.dc.html" style="height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(0,0,0,0.45); display: flex; align-items: center; font-size: 15px; font-weight: 500; text-decoration: none">Cancel</a>
+    <div style="display: flex; gap: 10px">
+      <button aria-label="Flash" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,0.45); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg>
+      </button>
+      <button onClick="{{toggleAuto}}" style="{{autoStyle}}">{{autoLabel}}</button>
+    </div>
+  </div>
+
+  <div style="position: absolute; top: 548px; left: 0; right: 0; display: flex; justify-content: center">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(0,0,0,0.55); font-size: 13px; font-weight: 500">
+      <span style="width: 8px; height: 8px; border-radius: 4px; background: #4ADE80"></span>
+      {{hint}}
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 236px; background: rgba(11,13,16,0.92); display: flex; flex-direction: column; align-items: center; gap: 22px; padding-top: 22px; box-sizing: border-box">
+    <div role="tablist" aria-label="Scan mode" style="display: flex; gap: 6px">
+      <sc-for list="{{modes}}" as="m" hint-placeholder-count="5">
+        <button role="tab" aria-selected="{{m.selected}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button>
+      </sc-for>
+    </div>
+    <div style="width: 100%; padding: 0 28px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center">
+      <a href="Document.dc.html" aria-label="3 pages captured, review" style="position: relative; width: 56px; height: 72px; text-decoration: none">
+        <div style="position: absolute; left: 6px; top: 0; width: 48px; height: 64px; background: #DADDE3; border-radius: 4px; transform: rotate(6deg)"></div>
+        <div style="position: absolute; left: 2px; top: 4px; width: 48px; height: 64px; background: #ECEEF1; border-radius: 4px; transform: rotate(-3deg)"></div>
+        <div style="position: absolute; left: 4px; top: 6px; width: 48px; height: 64px; background: #FFFFFF; border-radius: 4px"></div>
+        <div style="position: absolute; right: -6px; top: -8px; min-width: 22px; height: 22px; border-radius: 11px; background: {{accent}}; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</div>
+      </a>
+      <button aria-label="Capture page" style="width: 78px; height: 78px; border-radius: 39px; border: 4px solid #FFFFFF; background: transparent; padding: 4px; cursor: pointer">
+        <span style="display: block; width: 100%; height: 100%; border-radius: 50%; background: #FFFFFF"></span>
+      </button>
+      <a href="Document.dc.html" style="width: 64px; height: 44px; border-radius: 22px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; text-decoration: none">Done</a>
+    </div>
+    <div style="font-size: 12px; color: #A3A9B5">{{modeHelp}}</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const s = this.state || {};
+    const mode = s.mode || 'Document';
+    const auto = s.auto !== false;
+    const help = {
+      'Document': 'Edges found automatically. Hold steady to capture.',
+      'Book': 'Two facing pages, flattened and split in two.',
+      'ID card': 'Front and back placed on one page.',
+      'QR code': 'Reads QR codes and barcodes on the phone.',
+      'Long page': 'Move down slowly. Shots are stitched together.'
+    };
+    const modes = Object.keys(help).map((label) => ({
+      label,
+      selected: label === mode ? 'true' : 'false',
+      pick: () => this.setState({ mode: label }),
+      style: 'height: 34px; padding: 0 12px; border-radius: 17px; border: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' +
+        (label === mode ? 'background: #FFFFFF; color: #0F1115' : 'background: transparent; color: #C7CBD3')
+    }));
+    return {
+      accent,
+      modes,
+      modeHelp: help[mode],
+      hint: auto ? 'Page found · capturing' : 'Page found · tap to capture',
+      autoLabel: auto ? 'Auto' : 'Manual',
+      autoStyle: 'height: 44px; padding: 0 16px; border-radius: 22px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ' +
+        (auto ? 'background: #FFFFFF; color: #0F1115' : 'background: rgba(0,0,0,0.45); color: #FFFFFF'),
+      toggleAuto: () => this.setState({ auto: !auto }),
+      lines: ['96%', '90%', '94%', '72%', '88%', '96%', '84%', '60%', '92%', '86%', '94%', '50%']
+    };
+  }
+}
+</script>
+</body>
+</html>

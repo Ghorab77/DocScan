@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2B59FF}a:hover{color:#1C3FD1}
+input::placeholder{color:#6B7180}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #0F1115; position: relative; overflow: hidden; display: flex; flex-direction: column">
+  <div style="padding: 56px 20px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <a href="Settings.dc.html" aria-label="Settings" style="width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #0F1115; border: 1px solid #E3E5EA">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+      </a>
+      <div style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3E5EA; font-size: 12px; font-weight: 500; color: #3D4350">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1F8A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+        On this iPhone only
+      </div>
+      <button aria-label="Import photos" style="width: 44px; height: 44px; border-radius: 22px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #0F1115; border: 1px solid #E3E5EA; padding: 0; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M21 16l-5-5-8 8"></path></svg>
+      </button>
+    </div>
+    <h1 style="margin: 4px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.02em">Documents</h1>
+    <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: #E6E8EC; color: #5B616E">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search documents</span>
+      <input type="search" placeholder="Search titles and text inside scans" style="flex: 1; border: 0; background: transparent; font: inherit; font-size: 16px; color: #0F1115; outline: none; min-width: 0">
+    </label>
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <sc-for list="{{chips}}" as="chip" hint-placeholder-count="4">
+        <button onClick="{{chip.pick}}" style="{{chip.style}}">{{chip.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 18px 20px 0">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px">
+      <sc-for list="{{docs}}" as="doc" hint-placeholder-count="6">
+        <a href="Document.dc.html" style="display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: #0F1115">
+          <div style="position: relative; height: 196px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E5EA; display: flex; align-items: center; justify-content: center">
+            <div style="width: 112px; height: 152px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(15,17,21,0.12), 0 6px 16px rgba(15,17,21,0.08); padding: 14px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+              <div style="height: 6px; width: 60%; background: #2A2F3A; border-radius: 2px"></div>
+              <sc-for list="{{doc.lines}}" as="w" hint-placeholder-count="8">
+                <div style="height: 3px; width: {{w}}; background: #C9CDD5; border-radius: 2px"></div>
+              </sc-for>
+            </div>
+            <div style="position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(15,17,21,0.78); color: #FFFFFF; font-size: 11px; font-weight: 600">{{doc.pages}}</div>
+          </div>
+          <div style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{doc.title}}</div>
+          <div style="font-size: 12px; color: #5B616E">{{doc.meta}}</div>
+        </a>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(rgba(243,244,246,0), #F3F4F6 55%); pointer-events: none"></div>
+  <a href="Scanner.dc.html" style="position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); height: 60px; padding: 0 30px; border-radius: 30px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; text-decoration: none; box-shadow: 0 8px 24px rgba(43,89,255,0.35)">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"></path><path d="M8 12h8"></path></svg>
+    Scan
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#2B59FF';
+    const picked = (this.state && this.state.chip) || 'All';
+    const labels = ['All', 'Receipts', 'IDs', 'Books', 'Contracts'];
+    const chips = labels.map((label) => ({
+      label,
+      pick: () => this.setState({ chip: label }),
+      style: 'flex: none; height: 34px; padding: 0 14px; border-radius: 17px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' +
+        (label === picked
+          ? 'background: #0F1115; color: #FFFFFF; border: 1px solid #0F1115'
+          : 'background: #FFFFFF; color: #3D4350; border: 1px solid #E3E5EA')
+    }));
+    const a = ['92%', '84%', '96%', '70%', '88%', '90%', '62%', '80%'];
+    const b = ['78%', '94%', '66%', '90%', '82%', '58%', '86%', '74%'];
+    const docs = [
+      { title: 'Lease agreement', meta: 'Today · 09:41', pages: '6', lines: a },
+      { title: 'Electricity bill', meta: 'Yesterday', pages: '1', lines: b },
+      { title: 'Passport copy', meta: 'Nov 28', pages: '2', lines: a.slice(0, 5) },
+      { title: 'Chapter 4 notes', meta: 'Nov 26', pages: '14', lines: b },
+      { title: 'Lab results', meta: 'Nov 19', pages: '3', lines: a },
+      { title: 'Warranty card', meta: 'Nov 12', pages: '1', lines: b.slice(0, 6) }
+    ];
+    return { accent, chips, docs };
+  }
+}
+</script>
+</body>
+</html>

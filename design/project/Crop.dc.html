@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adjust corners</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFFFFF}a:hover{color:#E6E8EC}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0F1115; font-family: Inter, system-ui, sans-serif; color: #FFFFFF; position: relative; overflow: hidden">
+  <div style="position: absolute; top: 54px; left: 12px; right: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center">
+    <a href="Page.dc.html" style="height: 44px; padding: 0 8px; display: flex; align-items: center; font-size: 17px; text-decoration: none">Cancel</a>
+    <div style="text-align: center; font-size: 15px; font-weight: 600">Adjust corners</div>
+    <div style="display: flex; justify-content: flex-end">
+      <a href="Page.dc.html" style="height: 36px; padding: 0 16px; border-radius: 18px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; font-size: 15px; font-weight: 600; text-decoration: none">Apply</a>
+    </div>
+  </div>
+
+  <div style="position: absolute; left: 24px; top: 120px; width: 342px; height: 520px; border-radius: 4px; overflow: hidden; background: linear-gradient(160deg, #5A4A36 0%, #3B3125 60%, #2A231B 100%)">
+    <div style="position: absolute; left: 52px; top: 70px; width: 236px; height: 340px; background: #EFEBE2; transform: rotate(-5deg) skewX(4deg); box-shadow: 0 14px 30px rgba(0,0,0,0.5); padding: 26px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px">
+      <div style="height: 9px; width: 52%; background: #2A2F3A; border-radius: 2px"></div>
+      <sc-for list="{{lines}}" as="w" hint-placeholder-count="12">
+        <div style="height: 4px; width: {{w}}; background: #ABB0B8; border-radius: 2px"></div>
+      </sc-for>
+    </div>
+  </div>
+
+  <svg width="390" height="844" viewBox="0 0 390 844" style="position: absolute; inset: 0" aria-hidden="true">
+    <path d="M24 120h342v520H24z M84 196 L300 176 L330 520 L104 548 Z" fill="rgba(0,0,0,0.5)" fill-rule="evenodd"></path>
+    <polygon points="84,196 300,176 330,520 104,548" fill="none" stroke="{{accent}}" stroke-width="2.5" stroke-linejoin="round"></polygon>
+    <circle cx="84" cy="196" r="12" fill="#FFFFFF" fill-opacity="0.95" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="300" cy="176" r="12" fill="#FFFFFF" fill-opacity="0.95" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="104" cy="548" r="12" fill="#FFFFFF" fill-opacity="0.95" stroke="{{accent}}" stroke-width="3"></circle>
+    <circle cx="330" cy="520" r="16" fill="none" stroke="#FFFFFF" stroke-width="3"></circle>
+    <circle cx="192" cy="186" r="6" fill="#FFFFFF" stroke="{{accent}}" stroke-width="2.5"></circle>
+    <circle cx="315" cy="348" r="6" fill="#FFFFFF" stroke="{{accent}}" stroke-width="2.5"></circle>
+    <circle cx="217" cy="534" r="6" fill="#FFFFFF" stroke="{{accent}}" stroke-width="2.5"></circle>
+    <circle cx="94" cy="372" r="6" fill="#FFFFFF" stroke="{{accent}}" stroke-width="2.5"></circle>
+  </svg>
+
+  <div aria-hidden="true" style="position: absolute; left: 250px; top: 384px; width: 104px; height: 104px; border-radius: 52px; border: 3px solid #FFFFFF; overflow: hidden; background: #3B3125; box-shadow: 0 8px 20px rgba(0,0,0,0.5)">
+    <div style="position: absolute; left: -40px; top: -40px; width: 96px; height: 96px; background: #EFEBE2; transform: rotate(-5deg)"></div>
+    <div style="position: absolute; left: 50px; top: 0; bottom: 0; width: 1px; background: {{accent}}"></div>
+    <div style="position: absolute; top: 50px; left: 0; right: 0; height: 1px; background: {{accent}}"></div>
+  </div>
+
+  <div style="position: absolute; top: 660px; left: 0; right: 0; text-align: center; font-size: 13px; color: #A3A9B5">Drag a corner. Your photo is kept, so you can change this later.</div>
+
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+    <button style="height: 52px; border-radius: 14px; border: 0; background: #22262D; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"></path></svg>
+      Auto
+    </button>
+    <button style="height: 52px; border-radius: 14px; border: 0; background: #22262D; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+      Full page
+    </button>
+    <button style="height: 52px; border-radius: 14px; border: 0; background: #22262D; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5c4 3 12 3 16 0v14c-4-3-12-3-16 0z"></path></svg>
+      Flatten
+    </button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2B59FF","options":["#2B59FF","#0F766E","#C2410C","#0F1115"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      accent: this.props.accent ?? '#2B59FF',
+      lines: ['94%', '88%', '96%', '72%', '90%', '84%', '96%', '60%', '92%', '86%', '90%', '48%']
+    };
+  }
+}
+</script>
+</body>
+</html>
