@@ -156,7 +156,7 @@ fun DocumentScreen(
         },
         bottomBar = {
             BottomAppBar(containerColor = MaterialTheme.colorScheme.surface) {
-                BarAction(Icons.Outlined.AddAPhoto, stringResource(R.string.add_pages), onAddPages)
+                BarAction(Icons.Outlined.AddAPhoto, stringResource(R.string.add_pages), onClick = onAddPages)
                 BarAction(Icons.Outlined.SwapVert, stringResource(R.string.reorder)) { sheet = Sheet.REORDER }
                 BarAction(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text)) { sheet = Sheet.TEXT }
                 BarAction(Icons.Outlined.IosShare, stringResource(R.string.export), primary = true) { sheet = Sheet.EXPORT }
