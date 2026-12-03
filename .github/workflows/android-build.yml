@@ -44,7 +44,7 @@ jobs:
           set -o pipefail
           if ! gradle -p android assembleRelease --console=plain 2>&1 | tee build.log; then
             # Surface compiler errors as annotations (readable without signing in).
-            grep -E "^e: |error:|What went wrong|^> |Could not|Unresolved|Execution failed" build.log | head -40 | while IFS= read -r line; do
+            grep -E "^e: |error:|ERROR|What went wrong|Could not|Unresolved|Execution failed|^   > |FAILED" build.log | grep -v "> Task" | head -40 | while IFS= read -r line; do
               echo "::error::${line//%/%25}"
             done
             exit 1
@@ -76,3 +76,44 @@ jobs:
             --title "DocScan for Android (build ${{ github.run_number }})" \
             --target "${{ github.sha }}" \
             --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. Offline: the app has no internet permission. The scanner camera needs Google Play services."
+
+  # Runs the APK on Firebase Test Lab devices. Skipped until the repository has
+  # the GCP_SA_KEY secret and the FIREBASE_PROJECT_ID variable (see README).
+  test-lab:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.GCP_SA_KEY != '' }}
+    steps:
+      - name: Check Firebase setup
+        if: env.HAS_KEY != 'true' || vars.FIREBASE_PROJECT_ID == ''
+        run: echo "::notice::Firebase Test Lab skipped - add the GCP_SA_KEY secret and FIREBASE_PROJECT_ID variable to enable it."
+
+      - uses: actions/download-artifact@v5
+        if: env.HAS_KEY == 'true' && vars.FIREBASE_PROJECT_ID != ''
+        with:
+          name: DocScan-apk
+
+      - uses: google-github-actions/auth@v2
+        if: env.HAS_KEY == 'true' && vars.FIREBASE_PROJECT_ID != ''
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: env.HAS_KEY == 'true' && vars.FIREBASE_PROJECT_ID != ''
+
+      - name: Robo test (English and Arabic)
+        if: env.HAS_KEY == 'true' && vars.FIREBASE_PROJECT_ID != ''
+        run: |
+          set -o pipefail
+          gcloud config set project "${{ vars.FIREBASE_PROJECT_ID }}"
+          gcloud firebase test android run \
+            --type robo \
+            --app DocScan.apk \
+            --device model=MediumPhone.arm,version=34,locale=en,orientation=portrait \
+            --device model=MediumPhone.arm,version=34,locale=ar,orientation=portrait \
+            --timeout 5m \
+            --client-details matrixLabel="DocScan build ${{ github.run_number }}" \
+            2>&1 | tee testlab.log
+          echo "## Firebase Test Lab" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "Passed|Failed|Inconclusive|https://console.firebase" testlab.log >> "$GITHUB_STEP_SUMMARY" || true
