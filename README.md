@@ -26,15 +26,23 @@ The APK is signed with a test key kept in the repository (`android/app/dev-keyst
 
 ### Testing on Firebase Test Lab
 
-Every Android build can also run a Robo test (the app is opened and explored automatically) on Firebase Test Lab phones, in English and in Arabic. The free Spark plan allows 10 virtual-device tests a day. To turn it on:
+The app has instrumented tests for every function and screen (`android/app/src/androidTest`):
+
+- **FunctionsTest**: page finding and crop, flatten, book split, ID card page, long-page stitching, Arabic and English text reading, receipt auto-tag, table finding, Excel and Word files, filters, rotate, redact (text under it removed), signatures, tags, rename, reorder, delete, photo import with auto-crop, export in every format, searchable PDF, PDF password, quality sizes, encrypted backup and restore (wrong password refused).
+- **ScreensTest**: library search and tag chips, page viewer (rotate, crop, redact, text, delete), signing, text and table view, reorder, export of every format, settings.
+- **CameraTest**: the camera on the device in every scan mode (Document, Book, ID card, Long page, QR), Done, Cancel, auto/manual.
+
+Firebase Test Lab runs them on virtual phones (newest Android in English and Arabic, oldest supported Android, a tablet) and on two real phones from different makers, then runs a Robo crawl. Devices are chosen from what Test Lab offers that day. The free Spark plan allows 10 virtual and 5 real-device runs a day, so the tests run when you start them (Actions → **Android APK** → Run workflow) or when a commit message contains `[test]`.
+
+To turn it on:
 
 1. Create a free project at console.firebase.google.com.
 2. In Google Cloud console for that project, enable **Cloud Testing API** and **Cloud Tool Results API**.
 3. IAM & Admin → Service accounts → create one with the **Editor** role → Keys → Add key → JSON.
-4. In GitHub: Settings → Secrets and variables → Actions:
-   - **Secrets** → New: `GCP_SA_KEY` = the whole JSON file's content.
-   - **Variables** → New: `FIREBASE_PROJECT_ID` = your Firebase project id.
-5. Actions → **Android APK** → Run workflow. Results and videos appear in the Firebase console under Test Lab.
+4. In GitHub, open the repository → Settings → Secrets and variables → **Actions** (not Codespaces or Dependabot, and not an environment):
+   - **Secrets** tab → New repository secret: `GCP_SA_KEY` = the whole JSON file's content.
+   - **Variables** tab → New repository variable: `FIREBASE_PROJECT_ID` = your Firebase project id.
+5. Actions → **Android APK** → Run workflow. Failures show on the run page with the test name, device and message; videos and logs are in the Firebase console under Test Lab.
 
 ## iOS
 

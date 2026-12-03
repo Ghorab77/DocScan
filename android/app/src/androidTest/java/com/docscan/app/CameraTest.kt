@@ -1,0 +1,97 @@
+package com.docscan.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
+import com.docscan.app.TestData.context
+import com.docscan.app.TestData.repo
+import com.docscan.app.data.Tags
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+/** The app's own camera on the device: every scan mode, Done, Cancel. */
+@RunWith(AndroidJUnit4::class)
+class CameraTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.CAMERA))
+        .around(compose)
+
+    private fun s(id: Int) = context.getString(id)
+    private fun has(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun click(text: String) {
+        compose.waitUntil(20_000) { has(text) }
+        compose.onAllNodesWithText(text).onFirst().performClick()
+        compose.waitForIdle()
+    }
+
+    @Before fun setUp() {
+        assumeTrue("Device has no camera", context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+        repo.settings.autoCapture = false // exact shot counts below
+    }
+
+    /** Press the shutter and wait for the captured-count badge to show [expected]. */
+    private fun shoot(expected: Int) {
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
+        val end = System.currentTimeMillis() + 60_000
+        while (!has("$expected")) {
+            assertTrue("Camera did not take shot $expected within 60 s", System.currentTimeMillis() < end)
+            compose.onAllNodesWithTag("shutter").onFirst().performClick()
+            runCatching { compose.waitUntil(25_000) { has("$expected") } }
+        }
+    }
+
+    @Test fun everyScanModeMakesPages() {
+        click(s(R.string.scan))
+        Thread.sleep(3000) // camera start
+        shoot(1)                                  // Document: 1 page
+        click(s(R.string.mode_book)); shoot(3)    // Book: 2 more pages
+        click(s(R.string.mode_id)); shoot(4)      // ID card front
+        click(s(R.string.mode_long)); shoot(5)    // Long page, first shot
+        click(s(R.string.mode_qr))                // QR mode opens and reads (nothing to read here)
+        compose.waitUntil(10_000) { has(s(R.string.hint_qr)) }
+        click(s(R.string.mode_document))
+        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
+
+        // 1 + 2 + ID card page + long page
+        compose.waitUntil(120_000) { compose.onAllNodesWithTag("page_4").fetchSemanticsNodes().isNotEmpty() }
+        val doc = TestData.document(latestId())!!
+        assertEquals(5, doc.pages.size)
+        assertTrue(Tags.BOOKS in doc.document.tagList && Tags.IDS in doc.document.tagList)
+        for (p in doc.pages) assertTrue("Page ${p.position} not rendered", repo.store.rendered(p.id).length() > 0)
+    }
+
+    @Test fun cancelDropsTheShots() {
+        click(s(R.string.scan))
+        Thread.sleep(3000)
+        shoot(1)
+        click(s(R.string.cancel))
+        compose.waitUntil(10_000) { has(s(R.string.scan)) }
+        assertEquals(0, compose.onAllNodesWithTag("doc_card").fetchSemanticsNodes().size)
+    }
+
+    @Test fun autoCaptureSettingCanBeTurnedOn() {
+        repo.settings.autoCapture = true
+        click(s(R.string.scan))
+        compose.waitUntil(20_000) { has(s(R.string.auto)) }
+        click(s(R.string.auto))
+        compose.waitUntil(10_000) { has(s(R.string.manual)) }
+        assertTrue(!repo.settings.autoCapture)
+    }
+
+    private fun latestId(): Long = kotlinx.coroutines.runBlocking {
+        com.docscan.app.data.AppDatabase.get(context).dao().allDocuments().maxOf { it.document.id }
+    }
+}

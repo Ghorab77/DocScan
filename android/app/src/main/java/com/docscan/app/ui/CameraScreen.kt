@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -214,7 +215,10 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             }
             if (result != null) {
                 pages += result.first
-                result.second?.let { if (shotMode == ScanMode.ID) idShots += it else longShots += it }
+                val warped = result.second
+                if (warped != null) {
+                    if (shotMode == ScanMode.ID) idShots.add(warped) else longShots.add(warped)
+                }
                 lastThumb = result.third.asImageBitmap()
                 if (shotMode !in usedModes) usedModes += shotMode
             }
@@ -440,7 +444,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 Spacer(Modifier.weight(1f))
                 // Shutter
                 Box(
-                    Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                    Modifier.testTag("shutter").size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
                         .clickable(enabled = mode != ScanMode.QR && !capturing) { capture() }.padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -449,7 +453,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 }
                 Spacer(Modifier.weight(1f))
                 Box(
-                    Modifier.size(64.dp, 44.dp).clip(RoundedCornerShape(22.dp)).background(if (shots > 0) Accent else Color(0x33FFFFFF))
+                    Modifier.testTag("camera_done").size(64.dp, 44.dp).clip(RoundedCornerShape(22.dp)).background(if (shots > 0) Accent else Color(0x33FFFFFF))
                         .clickable(enabled = shots > 0 && !capturing) { finish() },
                     contentAlignment = Alignment.Center,
                 ) {

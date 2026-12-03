@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -156,7 +157,7 @@ fun DocumentScreen(
         ) {
             itemsIndexed(pages, key = { _, p -> p.id }) { i, page ->
                 Column(
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.open(Screen.Page(id, i)) },
+                    Modifier.testTag("page_$i").clip(RoundedCornerShape(8.dp)).clickable { vm.open(Screen.Page(id, i)) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box {
