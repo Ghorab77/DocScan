@@ -77,7 +77,7 @@ jobs:
             --target "${{ github.sha }}" \
             --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. Offline: the app has no internet permission. The scanner camera needs Google Play services."
 
-  # Runs the APK on Firebase Test Lab devices. Skipped until the repository has
+  # Runs the APK on Firebase Test Lab devices (Robo test, English + Arabic). Skipped until the repository has
   # the GCP_SA_KEY secret and the FIREBASE_PROJECT_ID variable (see README).
   test-lab:
     needs: build
