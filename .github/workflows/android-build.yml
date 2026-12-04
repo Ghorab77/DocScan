@@ -84,7 +84,7 @@ jobs:
             --target "${{ github.sha }}" \
             --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone."
 
-  # Firebase Test Lab (free Spark plan): the instrumented tests (every function and screen, see android/app/src/androidTest)
+  # Firebase Test Lab (free Spark plan, quota resets daily): the instrumented tests (every function and screen, see android/app/src/androidTest)
   # on virtual and real devices in English and Arabic, then a Robo crawl. Runs when started from the
   # Actions tab (Run workflow) or when the commit message contains [test], to stay inside the free
   # daily quota. Needs the GCP_SA_KEY secret and the FIREBASE_PROJECT_ID variable (see README).
