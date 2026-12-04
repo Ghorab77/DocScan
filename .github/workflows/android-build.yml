@@ -95,12 +95,14 @@ jobs:
     timeout-minutes: 90
     env:
       HAS_KEY: ${{ secrets.GCP_SA_KEY != '' }}
-      READY: ${{ secrets.GCP_SA_KEY != '' && vars.FIREBASE_PROJECT_ID != '' }}
+      READY: ${{ secrets.GCP_SA_KEY != '' }}
+      # Optional: the project id is also read from the key file itself.
+      PROJECT: ${{ vars.FIREBASE_PROJECT_ID || secrets.FIREBASE_PROJECT_ID }}
     steps:
       - name: Check Firebase setup
         if: env.READY != 'true'
         run: |
-          echo "::error::Firebase Test Lab cannot run. Repository secret GCP_SA_KEY found: ${{ env.HAS_KEY }}. Repository variable FIREBASE_PROJECT_ID found: ${{ vars.FIREBASE_PROJECT_ID != '' }}. Add both under Settings > Secrets and variables > Actions (secret on the Secrets tab, variable on the Variables tab)."
+          echo "::error::Firebase Test Lab cannot run: repository secret GCP_SA_KEY not found. Add it under Settings > Secrets and variables > Actions > Secrets."
           exit 1
 
       - uses: actions/checkout@v5
@@ -122,7 +124,10 @@ jobs:
 
       - name: Choose devices
         run: |
-          gcloud config set project "${{ vars.FIREBASE_PROJECT_ID }}"
+          P="${PROJECT:-${GCP_PROJECT:-$GOOGLE_CLOUD_PROJECT}}"
+          if [ -z "$P" ]; then echo "::error::No project id: add FIREBASE_PROJECT_ID, or use a key file that has project_id"; exit 1; fi
+          echo "::notice::Firebase project: $P"
+          gcloud config set project "$P"
           gcloud firebase test android models list --format=json > models.json
           python3 android/scripts/testlab_devices.py instrumentation < models.json > devices-tests.txt
           python3 android/scripts/testlab_devices.py robo < models.json > devices-robo.txt
