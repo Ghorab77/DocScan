@@ -140,7 +140,15 @@ jobs:
         run: |
           set -o pipefail
           ARGS=(); while read -r d; do ARGS+=(--device "$d"); done < devices-tests.txt
-          gcloud firebase test android run             --type instrumentation             --app test-apks/debug/app-debug.apk             --test test-apks/androidTest/debug/app-debug-androidTest.apk             --use-orchestrator             --environment-variables clearPackageData=true             --num-flaky-test-attempts 1             --timeout 30m             --results-dir "tests-${{ github.run_id }}"             --client-details matrixLabel="DocScan tests ${{ github.run_number }}"             "${ARGS[@]}" 2>&1 | tee tests.log
+          gcloud firebase test android run             --type instrumentation             --app test-apks/debug/app-debug.apk             --test test-apks/androidTest/debug/app-debug-androidTest.apk             --use-orchestrator             --environment-variables clearPackageData=true             --num-flaky-test-attempts 1             --timeout 30m             --results-dir "tests-${{ github.run_id }}"             --client-details matrixLabel="DocScan tests ${{ github.run_number }}"             "${ARGS[@]}" 2>&1 | tee tests.log && exit 0
+          # Out of free real-device quota for today: run the same tests on the virtual devices only.
+          if grep -q TEST_QUOTA_EXCEEDED tests.log; then
+            echo "::warning::Real-device quota used up for today; running the tests on virtual devices only."
+            ARGS=(); while read -r d; do case "$d" in *.arm,*) ARGS+=(--device "$d");; esac; done < devices-tests.txt
+            gcloud firebase test android run               --type instrumentation               --app test-apks/debug/app-debug.apk               --test test-apks/androidTest/debug/app-debug-androidTest.apk               --use-orchestrator               --environment-variables clearPackageData=true               --num-flaky-test-attempts 1               --timeout 30m               --results-dir "tests-${{ github.run_id }}-virtual"               --client-details matrixLabel="DocScan tests ${{ github.run_number }} (virtual)"               "${ARGS[@]}" 2>&1 | tee -a tests.log
+          else
+            exit 1
+          fi
 
       - name: Robo crawl (real + virtual device)
         id: robo
@@ -158,7 +166,7 @@ jobs:
           BUCKET=$(grep -oE "storage/browser/[^/]+" tests.log | head -1 | cut -d/ -f3)
           if [ -n "$BUCKET" ]; then
             mkdir -p results
-            gcloud storage cp -r "gs://$BUCKET/tests-${{ github.run_id }}" results/ 2>&1 | tail -3               || echo "::warning::Could not read gs://$BUCKET (give the service account the Storage Object Viewer role to see failure details here)."
+            gcloud storage cp -r "gs://$BUCKET/tests-${{ github.run_id }}*" results/ 2>&1 | tail -3               || echo "::warning::Could not read gs://$BUCKET (give the service account the Storage Object Viewer role to see failure details here)."
           fi
           python3 android/scripts/testlab_report.py "Function and screen tests" tests.log results || true
           python3 android/scripts/testlab_report.py "Robo crawl" robo.log || true
