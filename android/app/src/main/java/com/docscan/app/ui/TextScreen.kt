@@ -74,7 +74,7 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
         Box(Modifier.fillMaxWidth().height(120.dp).background(Color(0xFF2A2E36)))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp)
-                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(Color.White)
+                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(Card)
         ) {
             Box(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFC9CDD5)))
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

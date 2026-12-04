@@ -181,7 +181,7 @@ fun DocumentScreen(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in doc.document.tagList) {
                     Box(
-                        Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, Line, RoundedCornerShape(8.dp))
+                        Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(8.dp))
                             .clickable { tagging = true }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(tagLabel(t), style = txt(12, FontWeight.SemiBold, Muted)) }
@@ -212,7 +212,7 @@ fun DocumentScreen(
                         if (selecting) Box(
                             Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape)
                                 .background(if (on) Accent else Color.White.copy(alpha = 0.9f))
-                                .border(2.dp, if (on) Accent else Faint, CircleShape),
+                                .border(2.dp, if (on) Accent else Control, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Color.White) }
                         if (page.id in ocrQueue) CircularProgressIndicator(
@@ -250,20 +250,21 @@ fun DocumentScreen(
         val first = naming
         var title by remember { mutableStateOf(TextFieldValue(doc.document.title, TextRange(0, doc.document.title.length))) }
         val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         fun close() { renaming = false; naming = false }
-        AlertDialog(
-            onDismissRequest = { close() },
-            title = { Text(stringResource(if (first) R.string.name_document else R.string.rename)) },
-            text = {
-                OutlinedTextField(
-                    title, { title = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true,
-                    modifier = Modifier.focusRequester(focus).testTag("title_field"),
-                )
+        PickerSheet(
+            title = stringResource(if (first) R.string.name_document else R.string.rename), onDismiss = { close() },
+            buttons = {
+                SheetButton(stringResource(if (first) R.string.skip else R.string.cancel)) { close() }
+                SheetButton(stringResource(R.string.save), primary = true, enabled = title.text.isNotBlank()) { vm.rename(id, title.text); close() }
             },
-            confirmButton = { TextButton(onClick = { vm.rename(id, title.text); close() }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton(onClick = { close() }) { Text(stringResource(if (first) R.string.skip else R.string.cancel)) } },
-        )
+        ) {
+            OutlinedTextField(
+                title, { title = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("title_field"),
+            )
+            // The sheet composes its content in its own window: ask for focus once the field is there.
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        }
     }
     if (deleting) {
         AlertDialog(
@@ -301,14 +302,14 @@ fun DocumentScreen(
         vm.open(Screen.Markup(id, 0, sign = true, signature = sig))
     }
     if (reordering) {
-        ModalBottomSheet(onDismissRequest = { reordering = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+        ModalBottomSheet(onDismissRequest = { reordering = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
             ReorderSheet(doc, store) { ids -> vm.reorder(id, ids); reordering = false }
         }
     }
 }
 
 private fun Modifier.dashedBorder() = this.then(
-    Modifier.border(1.dp, Faint, RoundedCornerShape(8.dp))
+    Modifier.border(1.dp, Control, RoundedCornerShape(8.dp))
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -377,10 +378,13 @@ private fun DocumentPicker(
     onDismiss: () -> Unit, onPick: (List<Long>) -> Unit,
 ) {
     val picked = remember { mutableStateListOf<Long>() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    PickerSheet(
+        title = title, onDismiss = onDismiss,
+        buttons = {
+            SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
+            SheetButton(confirm, primary = true, enabled = picked.isNotEmpty()) { onPick(picked.toList()) }
+        },
+    ) {
             if (others.isEmpty()) Text(stringResource(R.string.no_other_documents), style = txt(14, color = Sub))
             else LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(others, key = { _, d -> d.document.id }) { _, d ->
@@ -389,12 +393,12 @@ private fun DocumentPicker(
                         Modifier.fillMaxWidth().testTag("pick_doc").clip(RoundedCornerShape(8.dp)).clickable {
                             if (!multiple) picked.clear()
                             if (on) picked.remove(d.document.id) else picked.add(d.document.id)
-                        }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        }.heightIn(min = 52.dp).padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             Modifier.size(22.dp).clip(if (multiple) RoundedCornerShape(5.dp) else CircleShape)
-                                .background(if (on) Accent else Color.White).border(2.dp, if (on) Accent else Faint, if (multiple) RoundedCornerShape(5.dp) else CircleShape),
+                                .background(if (on) Accent else Card).border(2.dp, if (on) Accent else Control, if (multiple) RoundedCornerShape(5.dp) else CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(15.dp), tint = Color.White) }
                         Column(Modifier.weight(1f)) {
@@ -404,10 +408,7 @@ private fun DocumentPicker(
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(enabled = picked.isNotEmpty(), onClick = { onPick(picked.toList()) }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    }
 }
 
 /** Choose a folder for the document, or none, or make a new one. */
@@ -419,10 +420,10 @@ private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Uni
         return
     }
     val folders = vm.folders(vm.documents.value.orEmpty())
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move_to_folder)) },
-        text = {
+    PickerSheet(
+        title = stringResource(R.string.move_to_folder), onDismiss = onDismiss,
+        buttons = { SheetButton(stringResource(R.string.cancel), onClick = onDismiss) },
+    ) {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(listOf("") + folders, key = { _, f -> "f:$f" }) { _, f ->
                     Row(
@@ -445,8 +446,5 @@ private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Uni
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    }
 }

@@ -470,7 +470,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
     val code = qrValue
     if (code != null) {
-        ModalBottomSheet(onDismissRequest = { qrValue = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+        ModalBottomSheet(onDismissRequest = { qrValue = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.code_found), style = txt(17, FontWeight.SemiBold))
                 Text(code, style = txt(16).copy(textDirection = TextDirection.Content),

@@ -13,6 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -71,7 +77,11 @@ val Dark = Color(0xFF16181D)
 val DarkTile = Color(0xFF22262D)
 val DarkLine = Color(0xFF262A31)
 val OnDark = Color(0xFFE6E8EC)
-val Faint = Color(0xFFA3A9B5)
+val Faint = Color(0xFFA3A9B5) // text and icons on dark surfaces only
+/** Unselected controls and dashed outlines on light surfaces (3:1 against Ground and Card). */
+val Control = Color(0xFF7A808C)
+/** Raised light surface: white tinted a little toward the accent. */
+val Card = Color(0xFFFCFCFD)
 val Danger = Color(0xFFFF8A80)
 
 val Plex = FontFamily(
@@ -94,8 +104,8 @@ fun DocScanTheme(content: @Composable () -> Unit) {
     )
     val colors = lightColorScheme(
         primary = Accent, onPrimary = Color.White, background = Ground, onBackground = Ink,
-        surface = Color.White, onSurface = Ink, surfaceVariant = Field, onSurfaceVariant = Sub,
-        surfaceContainer = Color.White, surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
+        surface = Card, onSurface = Ink, surfaceVariant = Field, onSurfaceVariant = Sub,
+        surfaceContainer = Card, surfaceContainerLow = Card, surfaceContainerHigh = Card, surfaceContainerLowest = Card,
         outline = Line, outlineVariant = Divider, error = Color(0xFFD92D20),
     )
     MaterialTheme(colorScheme = colors, typography = type, content = content)
@@ -128,7 +138,7 @@ fun FileImage(
 /** A page thumbnail as a sheet of paper: white, soft shadow. */
 @Composable
 fun Paper(file: File, version: Int, modifier: Modifier = Modifier, radius: Dp = 6.dp) {
-    Box(modifier.shadow(5.dp, RoundedCornerShape(radius), ambientColor = Color(0x22000000)).clip(RoundedCornerShape(radius)).background(Color.White)) {
+    Box(modifier.shadow(5.dp, RoundedCornerShape(radius), ambientColor = Color(0x22000000)).clip(RoundedCornerShape(radius)).background(Card)) {
         FileImage(file, version, Modifier.matchParentSize())
     }
 }
@@ -156,7 +166,7 @@ fun tagLabel(tag: String) = when (tag) {
 @Composable
 fun CircleButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color.White).border(1.dp, Line, CircleShape).clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(20.dp), tint = Ink) }
 }
@@ -184,7 +194,7 @@ fun Header(
 fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onClick: () -> Unit) {
     Text(
         text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color),
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp),
     )
 }
 
@@ -203,10 +213,13 @@ fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
 /** Small accent pill (Done / Apply in dark headers). */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).clickable(onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = txt(15, FontWeight.SemiBold, Color.White)) }
+    // Looks 36 dp tall; the touch area is 44 dp.
+    Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, style = txt(15, FontWeight.SemiBold, Color.White)) }
+    }
 }
 
 @Composable
@@ -225,7 +238,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(14.dp),
-        color = Color.White, border = BorderStroke(1.dp, Line),
+        color = Card, border = BorderStroke(1.dp, Line),
     ) {
         Box(contentAlignment = Alignment.Center) { Text(text, style = txt(15, FontWeight.SemiBold)) }
     }
@@ -239,7 +252,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
             val on = value == selected
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier)
-                    .height(32.dp).clip(RoundedCornerShape(8.dp))
+                    .height(38.dp).clip(RoundedCornerShape(8.dp))
                     .background(if (on) Color.White else Color.Transparent)
                     .clickable { onSelect(value) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -264,7 +277,40 @@ fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: ()
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Line, RoundedCornerShape(14.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp)
     ) { content() }
+}
+
+/**
+ * A picker or short form as a bottom sheet, in thumb reach: title, content, then one row of buttons
+ * (one primary at most).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PickerSheet(
+    title: String, onDismiss: () -> Unit,
+    buttons: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(title, style = txt(20, FontWeight.SemiBold))
+            content()
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+        }
+    }
+}
+
+/** Full-width button in a [PickerSheet] row: accent when [primary], quiet grey otherwise. */
+@Composable
+fun RowScope.SheetButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val bg = when { !primary -> Divider; enabled -> Accent; else -> Accent.copy(alpha = 0.45f) }
+    Box(
+        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = txt(16, FontWeight.SemiBold, if (primary) Card else Ink), maxLines = 1) }
 }

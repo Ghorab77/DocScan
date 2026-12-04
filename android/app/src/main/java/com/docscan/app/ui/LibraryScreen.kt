@@ -108,7 +108,7 @@ fun LibraryScreen(
                     CircleButton(Icons.Outlined.Settings, stringResource(R.string.settings), onSettings)
                     Spacer(Modifier.weight(1f))
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).background(Color.White).border(1.dp, Line, RoundedCornerShape(50))
+                        Modifier.clip(RoundedCornerShape(50)).background(Card).border(1.dp, Line, RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -175,7 +175,7 @@ fun LibraryScreen(
                 if (folder == null && q.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (f in folders) FolderTile(f, all.count { it.document.folder == f }) { vm.folder = f }
                     Row(
-                        Modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Faint, RoundedCornerShape(12.dp))
+                        Modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Control, RoundedCornerShape(12.dp))
                             .clickable { newFolder = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -238,7 +238,7 @@ fun LibraryScreen(
 @Composable
 private fun FolderTile(name: String, count: Int, onClick: () -> Unit) {
     Row(
-        Modifier.testTag("folder_tile").height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
+        Modifier.testTag("folder_tile").height(56.dp).clip(RoundedCornerShape(12.dp)).background(Card)
             .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -273,7 +273,7 @@ private fun DocCard(doc: DocumentWithPages, onClick: () -> Unit) {
     val first = doc.orderedPages.firstOrNull()
     Column(Modifier.testTag("doc_card").clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Line, RoundedCornerShape(14.dp)),
+            Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (first != null) Paper(store.thumb(first.id), first.version, Modifier.size(112.dp, 152.dp), radius = 2.dp)
@@ -302,7 +302,7 @@ fun friendlyDate(time: Long): String {
 private fun Empty(title: String, body: String?) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White).border(1.dp, Line, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.CenterFocusWeak, null, Modifier.size(32.dp), tint = Accent)
             }
             Spacer(Modifier.height(14.dp))

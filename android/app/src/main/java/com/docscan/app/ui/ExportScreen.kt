@@ -94,7 +94,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 for (f in formats) {
                     val on = f.format == picked
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Card)
                             .border(if (on) 2.dp else 1.dp, if (on) Accent else Line, RoundedCornerShape(14.dp))
                             .clickable { picked = f.format }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

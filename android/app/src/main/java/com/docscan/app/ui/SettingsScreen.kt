@@ -221,6 +221,6 @@ private fun ValueRow(label: String, value: String, chevron: Boolean = true, valu
     ) {
         Text(label, style = txt(15), modifier = Modifier.weight(1f))
         Text(value, style = txt(15, color = valueColor))
-        if (chevron && onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Faint)
+        if (chevron && onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Control)
     }
 }

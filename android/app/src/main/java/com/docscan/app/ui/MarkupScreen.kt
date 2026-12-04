@@ -330,7 +330,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         }
         return
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(R.string.signatures), style = txt(17, FontWeight.SemiBold))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -346,7 +346,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                     }
                 }
                 Box(
-                    Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Faint, RoundedCornerShape(12.dp))
+                    Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Control, RoundedCornerShape(12.dp))
                         .clickable { drawing = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -375,7 +375,7 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
                 Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).background(Ground).border(1.dp, Line, RoundedCornerShape(12.dp))
                     .testTag("signature_pad")
             ) {
-                if (strokes.isEmpty() && current.isEmpty()) Text(stringResource(R.string.sign_here), style = txt(15, color = Faint), modifier = Modifier.align(Alignment.Center))
+                if (strokes.isEmpty() && current.isEmpty()) Text(stringResource(R.string.sign_here), style = txt(15, color = Control), modifier = Modifier.align(Alignment.Center))
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(Unit) {
                         size = this.size
