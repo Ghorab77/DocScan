@@ -129,6 +129,16 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
             start = { LinkButton(stringResource(R.string.cancel), Color.White) { vm.back() } },
             end = {
                 PillButton(stringResource(R.string.done)) {
+                    // A signature chosen a moment ago may not be placed yet (page still loading): place it now.
+                    pendingSignature?.let { sig ->
+                        val img = sigImages[sig] ?: BitmapFactory.decodeFile(store.signature(sig).path)?.asImageBitmap()
+                        val base = bases[page.id]
+                        val w = 0.36f
+                        val sigRatio = img?.let { it.height.toFloat() / it.width } ?: 0.4f
+                        val pageRatio = base?.let { it.width.toFloat() / it.height } ?: 0.707f
+                        list += Mark(Mark.Kind.SIGN, (1 - w) / 2, 0.62f, w, sigRatio * w * pageRatio, sig)
+                        pendingSignature = null
+                    }
                     for (p in pages) {
                         val edited = marks[p.id] ?: continue
                         if (Mark.listToJson(edited) != p.markup) vm.setMarks(p, edited.toList())

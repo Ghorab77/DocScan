@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -40,7 +41,11 @@ class ScreensTest {
 
     private fun s(id: Int) = context.getString(id)
     private fun text(t: String): SemanticsNodeInteraction = rule.onAllNodesWithText(t).onFirst()
-    private fun click(t: String) { waitText(t); text(t).performClick(); rule.waitForIdle() }
+    private fun click(t: String) {
+        waitText(t)
+        runCatching { text(t).performScrollTo() } // rows below the screen edge, as a person would scroll
+        text(t).performClick(); rule.waitForIdle()
+    }
     private fun waitText(t: String, ms: Long = 20_000) =
         rule.waitUntil(ms) { rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
     private fun waitTag(tag: String, ms: Long = 20_000) =
