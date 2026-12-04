@@ -153,6 +153,7 @@ jobs:
       - name: Report results
         if: always() && env.READY == 'true'
         run: |
+          [ -f tests.log ] || exit 0   # an earlier step failed and has its own error
           # Test Lab keeps the JUnit results in a storage bucket; fetch them for the failure messages.
           BUCKET=$(grep -oE "storage/browser/[^/]+" tests.log | head -1 | cut -d/ -f3)
           if [ -n "$BUCKET" ]; then
