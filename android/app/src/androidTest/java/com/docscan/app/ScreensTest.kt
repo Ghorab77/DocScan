@@ -171,4 +171,25 @@ class ScreensTest {
         click(s(R.string.done))
         waitText(s(R.string.scan))
     }
+
+    @Test fun languageSwitchInSettingsTurnsTheAppArabicRightToLeft() {
+        try {
+            waitText(s(R.string.scan))
+            rule.onAllNodesWithContentDescription(s(R.string.settings)).onFirst().performClick()
+            click(s(R.string.language))
+            click("العربية")
+            waitText("الإعدادات", 30_000) // Settings title in Arabic
+            rule.waitForIdle()
+            assertEquals(android.view.View.LAYOUT_DIRECTION_RTL, rule.activity.resources.configuration.layoutDirection)
+            assertEquals("ar", AppLanguage.current(rule.activity))
+
+            click("اللغة")
+            click("English")
+            waitText("Settings", 30_000)
+            rule.waitForIdle()
+            assertEquals(android.view.View.LAYOUT_DIRECTION_LTR, rule.activity.resources.configuration.layoutDirection)
+        } finally {
+            rule.runOnUiThread { AppLanguage.set(rule.activity, "") }
+        }
+    }
 }

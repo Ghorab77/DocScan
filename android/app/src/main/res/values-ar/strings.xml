@@ -185,6 +185,7 @@
     <string name="working">جارٍ العمل…</string>
     <string name="section_app">التطبيق</string>
     <string name="language">اللغة</string>
+    <string name="language_system">لغة الهاتف</string>
     <string name="version">الإصدار</string>
     <string name="privacy_footer">بدون حساب أو إعلانات أو تتبع. المستندات والنصوص والنسخ الاحتياطية تبقى على هذا الهاتف إلا إذا شاركتها.</string>
 

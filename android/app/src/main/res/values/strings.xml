@@ -181,6 +181,7 @@
     <string name="working">Working…</string>
     <string name="section_app">App</string>
     <string name="language">Language</string>
+    <string name="language_system">Phone language</string>
     <string name="version">Version</string>
     <string name="privacy_footer">No account, ads or trackers. Scans, text and backups stay on this phone unless you share them.</string>
 

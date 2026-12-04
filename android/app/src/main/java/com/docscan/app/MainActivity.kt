@@ -1,5 +1,6 @@
 package com.docscan.app
 
+import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -61,7 +62,12 @@ class MainActivity : FragmentActivity() {
     private var stoppedAt = 0L
     private lateinit var settings: AppSettings
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppLanguage.applyToApp(applicationContext)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         settings = AppSettings(this)

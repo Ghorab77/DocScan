@@ -1,9 +1,7 @@
 package com.docscan.app.ui
 
-import android.content.Intent
+import android.app.Activity
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -51,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.docscan.app.AppLanguage
 import com.docscan.app.BuildConfig
 import com.docscan.app.R
 import com.docscan.app.data.AppSettings
@@ -70,6 +69,8 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     var autoOcr by remember { mutableStateOf(settings.autoOcr) }
     var lock by remember { mutableStateOf(settings.appLock) }
     var filterMenu by remember { mutableStateOf(false) }
+    var languageMenu by remember { mutableStateOf(false) }
+    val language = remember { AppLanguage.current(context) }
     val canLock = remember { BiometricManager.from(context).canAuthenticate(LOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS }
 
     // Backup: ask for a password, then where to save / which file to read.
@@ -117,12 +118,16 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 ValueRow(stringResource(R.string.backup_restore), "") { openFile.launch(arrayOf("*/*")) }
             }
             Section(stringResource(R.string.section_app)) {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    ValueRow(stringResource(R.string.language), Locale.getDefault().displayLanguage) {
-                        context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                Box {
+                    ValueRow(stringResource(R.string.language), languageLabel(language)) { languageMenu = true }
+                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                        for (l in AppLanguage.choices) DropdownMenuItem(text = { Text(languageLabel(l)) }, onClick = {
+                            languageMenu = false
+                            (context as? Activity)?.let { AppLanguage.set(it, l) }
+                        })
                     }
-                    Sep()
                 }
+                Sep()
                 ValueRow(stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false)
             }
             if (vm.busy) Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +157,13 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
         }
         null -> Unit
     }
+}
+
+@Composable
+private fun languageLabel(language: String) = when (language) {
+    "en" -> "English"
+    "ar" -> "العربية"
+    else -> stringResource(R.string.language_system)
 }
 
 @Composable

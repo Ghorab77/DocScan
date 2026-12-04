@@ -6,3 +6,10 @@ Payload/
 *.ipa
 .DS_Store
 xcuserdata/
+
+# Google service account keys: never commit
+*-key.json
+docscan-key.json
+.agents/
+gcp_key.json
+*.json.key
