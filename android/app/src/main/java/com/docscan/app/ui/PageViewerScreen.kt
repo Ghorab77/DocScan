@@ -22,6 +22,16 @@ import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.Rotate90DegreesCw
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +67,25 @@ private val looks = mapOf(
     ScanFilter.BW to Look(Brush.linearGradient(listOf(Color.White, Color.White)), Color.Black),
 )
 
+/**
+ * Preview of new brightness/contrast over a page already rendered with the old values:
+ * undo the old line, apply the new one (same formula as ImageProcessor.adjust, without clamping).
+ */
+private fun adjustPreview(oldB: Int, oldC: Int, newB: Int, newC: Int): ColorFilter? {
+    if (oldB == newB && oldC == newC) return null
+    val co = maxOf(0.05f, 1f + oldC / 100f)
+    val cn = 1f + newC / 100f
+    val k = cn / co
+    val off = (-128f - oldB * 1.28f) * k + 128f + newB * 1.28f
+    return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        k, 0f, 0f, 0f, off,
+        0f, k, 0f, 0f, off,
+        0f, 0f, k, 0f, off,
+        0f, 0f, 0f, 1f, 0f,
+    )))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<String>, vm: AppViewModel) {
     val context = LocalContext.current
@@ -64,6 +93,9 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
     val pages = doc.orderedPages
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, max(0, pages.lastIndex))) { pages.size }
     var confirmDelete by remember { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf(false) }
+    var brightness by remember { mutableIntStateOf(0) }
+    var contrast by remember { mutableIntStateOf(0) }
     LaunchedEffect(pages.size) { if (pages.isEmpty()) vm.back() }
     val page = pages.getOrNull(pager.currentPage) ?: return
     val id = doc.document.id
@@ -77,7 +109,8 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].id }) { i ->
             val p = pages[i]
             Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
-                FileImage(store.rendered(p.id), p.version, Modifier.fillMaxSize().shadow(20.dp), contentScale = ContentScale.Fit)
+                val preview = if (adjusting && p.id == page.id) adjustPreview(p.brightness, p.contrast, brightness, contrast) else null
+                FileImage(store.rendered(p.id), p.version, Modifier.fillMaxSize().shadow(20.dp), contentScale = ContentScale.Fit, colorFilter = preview)
                 if (p.id in ocrQueue) Text(
                     stringResource(R.string.reading_text), style = txt(12, FontWeight.Medium, Color.White),
                     modifier = Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(50)).background(Color(0x99000000))
@@ -112,9 +145,35 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp)) {
                 NavItem(Icons.Outlined.Crop, stringResource(R.string.crop), OnDark) { vm.open(Screen.Crop(id, page.id)) }
                 NavItem(Icons.Outlined.Rotate90DegreesCw, stringResource(R.string.rotate), OnDark) { vm.rotate(page) }
+                NavItem(Icons.Outlined.Tune, stringResource(R.string.adjust), OnDark) {
+                    brightness = page.brightness; contrast = page.contrast; adjusting = true
+                }
                 NavItem(Icons.Outlined.FormatColorFill, stringResource(R.string.redact), OnDark) { vm.open(Screen.Markup(id, pager.currentPage, sign = false)) }
                 NavItem(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), OnDark) { vm.open(Screen.Text(id, pager.currentPage)) }
                 NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), Danger) { confirmDelete = true }
+            }
+        }
+    }
+
+    if (adjusting) {
+        ModalBottomSheet(
+            onDismissRequest = { adjusting = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Night, scrimColor = Color.Transparent,
+        ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.adjust), style = txt(17, FontWeight.SemiBold, Color.White), modifier = Modifier.weight(1f))
+                    LinkButton(stringResource(R.string.reset), Faint) { brightness = 0; contrast = 0 }
+                    Box(Modifier.testTag("adjust_done")) {
+                        LinkButton(stringResource(R.string.done), bold = true) {
+                            adjusting = false
+                            if (brightness != page.brightness || contrast != page.contrast) vm.setAdjust(page, brightness, contrast)
+                        }
+                    }
+                }
+                AdjustSlider(stringResource(R.string.brightness), brightness, "brightness") { brightness = it }
+                AdjustSlider(stringResource(R.string.contrast), contrast, "contrast") { contrast = it }
             }
         }
     }
@@ -127,6 +186,21 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 TextButton(onClick = { confirmDelete = false; vm.deletePage(page) }) { Text(stringResource(R.string.delete), color = Color(0xFFD92D20)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun AdjustSlider(label: String, value: Int, tag: String, onChange: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Row {
+            Text(label, style = txt(14, FontWeight.Medium, OnDark), modifier = Modifier.weight(1f))
+            Text(if (value > 0) "+$value" else "$value", style = txt(14, FontWeight.SemiBold, Faint))
+        }
+        Slider(
+            value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = -100f..100f,
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Accent, inactiveTrackColor = DarkLine),
+            modifier = Modifier.fillMaxWidth().testTag(tag),
         )
     }
 }

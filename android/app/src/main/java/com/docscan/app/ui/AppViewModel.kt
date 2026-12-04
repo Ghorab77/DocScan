@@ -33,7 +33,8 @@ sealed interface Screen {
     data object Library : Screen
     /** Camera; pages go to [docId], or a new document when null. */
     data class Camera(val docId: Long?) : Screen
-    data class Document(val id: Long) : Screen
+    /** [askName]: just scanned, ask for a name once. */
+    data class Document(val id: Long, val askName: Boolean = false) : Screen
     data class Page(val docId: Long, val index: Int) : Screen
     data class Crop(val docId: Long, val pageId: String) : Screen
     data class Markup(val docId: Long, val index: Int, val sign: Boolean, val signature: String? = null) : Screen
@@ -63,24 +64,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun document(id: Long): DocumentWithPages? = documents.value?.find { it.document.id == id }
 
     /** Camera finished: add the captured pages, then show the document. */
-    fun addCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>) {
+    fun addCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>, openText: Boolean = false) {
         back()
         if (pages.isEmpty()) return
         viewModelScope.launch {
             busy = true
             try {
-                val id = repo.addPages(docId, pages, tags)
-                if (docId == null && id != null) open(Screen.Document(id))
+                val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
+                val id = repo.addPages(docId, pages, tags, folder = if (docId == null) folder.orEmpty() else "") ?: return@launch
+                if (openText) {
+                    // Text mode: read the new pages now (even when automatic reading is off) and show their text.
+                    val doc = repo.document(id)
+                    doc?.orderedPages?.drop(before)?.forEach { if (it.ocrJson == null) repo.enqueueOcr(it.id) }
+                    if (docId == null) open(Screen.Document(id))
+                    open(Screen.Text(id, before.coerceAtMost((doc?.pages?.size ?: 1) - 1)))
+                } else if (docId == null) open(Screen.Document(id, askName = true))
             } finally { busy = false }
         }
     }
+
+    /** Folder open in the library; null = the main list. */
+    var folder by mutableStateOf<String?>(null)
+
+    fun importPdf(docId: Long?, uri: Uri?) {
+        if (uri == null) return
+        viewModelScope.launch {
+            busy = true
+            val app = getApplication<Application>()
+            try {
+                val id = repo.importPdf(docId, uri, folder = if (docId == null) folder.orEmpty() else "")
+                if (docId == null && id != null) open(Screen.Document(id))
+            } catch (t: SecurityException) {
+                message = app.getString(R.string.pdf_locked)
+            } catch (t: Throwable) {
+                message = app.getString(R.string.import_failed, t.message ?: "")
+            } finally { busy = false }
+        }
+    }
+
+    fun merge(target: Long, others: List<Long>) = viewModelScope.launch { repo.merge(target, others) }
+    fun movePages(ids: List<String>, target: Long) = viewModelScope.launch { repo.movePages(ids, target) }
+    fun extractPages(ids: List<String>, title: String) = viewModelScope.launch {
+        repo.copyPages(ids, null, title)?.let { open(Screen.Document(it)) }
+    }
+    fun copyPages(ids: List<String>, target: Long) = viewModelScope.launch { repo.copyPages(ids, target) }
+    fun collage(docId: Long, ids: List<String>) = viewModelScope.launch {
+        busy = true
+        try { repo.collage(docId, ids) } finally { busy = false }
+    }
+    fun deletePages(ids: List<String>) = viewModelScope.launch {
+        for (id in ids) repo.page(id)?.let { repo.deletePage(it) }
+    }
+    fun folders(docs: List<DocumentWithPages>) = repo.folderNames(docs)
+    fun createFolder(name: String) = repo.createFolder(name)
+    fun setFolder(docId: Long, folder: String) = viewModelScope.launch { repo.setFolder(docId, folder) }
+    fun renameFolder(old: String, new: String) = viewModelScope.launch { repo.renameFolder(old, new); if (folder == old) folder = new.trim() }
+    fun deleteFolder(name: String) = viewModelScope.launch { repo.deleteFolder(name); if (folder == name) folder = null }
 
     fun importPhotos(docId: Long?, uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             busy = true
             try {
-                val id = repo.importPhotos(docId, uris)
+                val id = repo.importPhotos(docId, uris, if (docId == null) folder.orEmpty() else "")
                 if (docId == null && id != null) open(Screen.Document(id))
             } finally { busy = false }
         }
@@ -88,6 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFilter(page: PageEntity, filter: ScanFilter) = viewModelScope.launch { repo.setFilter(page, filter) }
     fun rotate(page: PageEntity) = viewModelScope.launch { repo.rotate(page) }
+    fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = viewModelScope.launch { repo.setAdjust(page, brightness, contrast) }
     fun setQuad(page: PageEntity, quad: Quad?) = viewModelScope.launch { repo.setQuad(page, quad) }
     fun setMarks(page: PageEntity, marks: List<Mark>) = viewModelScope.launch { repo.setMarks(page, marks) }
     fun deletePage(page: PageEntity) = viewModelScope.launch { repo.deletePage(page) }
@@ -109,6 +156,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         runCatching { exporter.export(doc, format, options) { app.getString(R.string.page_n, it) } }
     }
+
+    suspend fun printPdf(doc: DocumentWithPages): Result<java.io.File> =
+        withContext(Dispatchers.IO) { runCatching { exporter.printPdf(doc) } }
+
+    suspend fun saveToGallery(doc: DocumentWithPages, quality: com.docscan.app.export.Quality = com.docscan.app.export.Quality.BEST): Result<Int> =
+        withContext(Dispatchers.IO) { runCatching { exporter.saveToGallery(doc, quality) } }
 
     fun exportBackup(password: String, target: Uri) = viewModelScope.launch {
         busy = true

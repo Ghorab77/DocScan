@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,8 +70,11 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     var quality by rememberSaveable { mutableStateOf(Quality.BALANCED) }
     var locked by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
+    var marked by rememberSaveable { mutableStateOf(false) }
+    var watermark by rememberSaveable { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     val row = formats.first { it.format == picked }
+    val saveToPhotos = rememberSaveToPhotos(vm)
     val usesImages = picked == ExportFormat.PDF || picked == ExportFormat.IMAGES
 
     Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
@@ -121,6 +125,17 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                         ) { quality = it }
                     }
                 }
+                if (usesImages) {
+                    Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.watermark), style = txt(15), modifier = Modifier.weight(1f))
+                        Switch(marked, { marked = it }, colors = SwitchDefaults.colors(checkedTrackColor = Accent), modifier = Modifier.testTag("watermark_switch"))
+                    }
+                    if (marked) OutlinedTextField(
+                        watermark, { watermark = it }, label = { Text(stringResource(R.string.watermark_text)) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("watermark_field"),
+                    )
+                }
                 if (picked == ExportFormat.PDF) {
                     if (usesImages) Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -139,15 +154,22 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 }
             }
         }
+        if (picked == ExportFormat.IMAGES) SecondaryButton(
+            if (saveToPhotos.working()) stringResource(R.string.preparing) else stringResource(R.string.save_to_photos),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
+        ) { if (!saveToPhotos.working()) saveToPhotos.run(doc, quality) }
         PrimaryButton(
             if (working) stringResource(R.string.preparing) else stringResource(row.share),
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             icon = Icons.Outlined.IosShare,
             enabled = !working && !(picked == ExportFormat.PDF && locked && password.length < 4),
         ) {
             working = true
             scope.launch {
-                val options = ExportOptions(quality, if (picked == ExportFormat.PDF && locked) password else null)
+                val options = ExportOptions(
+                    quality, if (picked == ExportFormat.PDF && locked) password else null,
+                    if (usesImages && marked) watermark.trim().ifEmpty { null } else null,
+                )
                 vm.export(doc, picked, options)
                     .onSuccess { context.startActivity(it) }
                     .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }

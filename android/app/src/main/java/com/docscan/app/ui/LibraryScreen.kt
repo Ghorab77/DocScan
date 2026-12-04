@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -29,16 +30,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusWeak
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,18 +76,28 @@ import com.docscan.app.image.PageStore
 fun LibraryScreen(
     documents: List<DocumentWithPages>?,
     busy: Boolean,
+    vm: AppViewModel,
     onOpen: (Long) -> Unit,
     onScan: () -> Unit,
     onImport: () -> Unit,
+    onImportPdf: () -> Unit,
     onSettings: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var chip by rememberSaveable { mutableStateOf("") } // "" = All
+    var importMenu by remember { mutableStateOf(false) }
+    var folderMenu by remember { mutableStateOf(false) }
+    var newFolder by remember { mutableStateOf(false) }
+    var renameFolder by remember { mutableStateOf(false) }
+    var deleteFolder by remember { mutableStateOf(false) }
+    val folder = vm.folder
     val q = query.trim()
     val all = documents.orEmpty()
+    val folders = vm.folders(all)
+    // A search looks everywhere; otherwise show the open folder (or the documents outside folders).
     val shown = all.filter {
         (chip.isEmpty() || chip in it.document.tagList) &&
-            (q.isEmpty() || it.document.title.contains(q, true) || it.allText.contains(q, true))
+            (if (q.isEmpty()) it.document.folder == folder.orEmpty() else it.document.title.contains(q, true) || it.allText.contains(q, true))
     }
     val chips = listOf("") + (Tags.builtIn + all.flatMap { it.document.tagList }).distinct()
 
@@ -94,9 +116,38 @@ fun LibraryScreen(
                         Text(stringResource(R.string.on_device_only), style = txt(12, FontWeight.Medium, Muted))
                     }
                     Spacer(Modifier.weight(1f))
-                    CircleButton(Icons.Outlined.PhotoLibrary, stringResource(R.string.import_photos), onImport)
+                    Box {
+                        CircleButton(Icons.Outlined.PhotoLibrary, stringResource(R.string.import_title)) { importMenu = true }
+                        DropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.import_photos)) },
+                                leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) },
+                                onClick = { importMenu = false; onImport() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.import_pdf)) },
+                                leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, null) },
+                                onClick = { importMenu = false; onImportPdf() },
+                            )
+                        }
+                    }
                 }
-                Text(stringResource(R.string.documents), style = txt(34, FontWeight.Bold), modifier = Modifier.padding(top = 4.dp))
+                if (folder != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BackLink(stringResource(R.string.documents)) { vm.folder = null }
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { folderMenu = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.more), tint = Accent) }
+                        DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, onClick = { folderMenu = false; renameFolder = true })
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete_folder), color = Color(0xFFD92D20)) },
+                                onClick = { folderMenu = false; deleteFolder = true },
+                            )
+                        }
+                    }
+                }
+                Text(folder ?: stringResource(R.string.documents), style = txt(34, FontWeight.Bold), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 Row(
                     Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Field).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -121,6 +172,17 @@ fun LibraryScreen(
                         }
                     }
                 }
+                if (folder == null && q.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (f in folders) FolderTile(f, all.count { it.document.folder == f }) { vm.folder = f }
+                    Row(
+                        Modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Faint, RoundedCornerShape(12.dp))
+                            .clickable { newFolder = true }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(20.dp), tint = Muted)
+                        Text(stringResource(R.string.new_folder), style = txt(13, FontWeight.SemiBold, Muted))
+                    }
+                }
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
                     Spacer(Modifier.width(8.dp))
@@ -130,6 +192,8 @@ fun LibraryScreen(
             when {
                 documents == null -> Unit
                 all.isEmpty() -> Empty(stringResource(R.string.empty_title), stringResource(R.string.empty_body))
+                folder != null && shown.isEmpty() && q.isEmpty() -> Empty(stringResource(R.string.folder_empty), stringResource(R.string.folder_empty_body))
+                shown.isEmpty() && q.isEmpty() && chip.isEmpty() -> Empty(stringResource(R.string.empty_title), stringResource(R.string.empty_body))
                 shown.isEmpty() -> Empty(stringResource(R.string.no_results, q.ifEmpty { if (chip.isEmpty()) "" else tagLabel(chip) }), null)
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -154,6 +218,52 @@ fun LibraryScreen(
             Text(stringResource(R.string.scan), style = txt(17, FontWeight.SemiBold, Color.White))
         }
     }
+    if (newFolder) FolderNameDialog(stringResource(R.string.new_folder), "", { newFolder = false }) {
+        vm.createFolder(it); newFolder = false; vm.folder = it
+    }
+    if (renameFolder && folder != null) FolderNameDialog(stringResource(R.string.rename_folder), folder, { renameFolder = false }) {
+        vm.renameFolder(folder, it); renameFolder = false
+    }
+    if (deleteFolder && folder != null) AlertDialog(
+        onDismissRequest = { deleteFolder = false },
+        title = { Text(stringResource(R.string.delete_folder_q, folder)) },
+        text = { Text(stringResource(R.string.delete_folder_body)) },
+        confirmButton = {
+            TextButton(onClick = { deleteFolder = false; vm.deleteFolder(folder) }) { Text(stringResource(R.string.delete_folder), color = Color(0xFFD92D20)) }
+        },
+        dismissButton = { TextButton(onClick = { deleteFolder = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun FolderTile(name: String, count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.testTag("folder_tile").height(56.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
+            .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = Accent)
+        Column {
+            Text(name, style = txt(14, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+            Text("$count", style = txt(12, color = Sub))
+        }
+    }
+}
+
+/** Asks for a folder name. */
+@Composable
+fun FolderNameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.folder_name)) }, singleLine = true,
+                modifier = Modifier.testTag("folder_name"))
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

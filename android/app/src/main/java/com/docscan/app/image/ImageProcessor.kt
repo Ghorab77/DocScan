@@ -66,7 +66,7 @@ object ImageProcessor {
         val source = decodeFile(store.source(page.id)) ?: return
         val cropped = Geometry.warp(source, Quad.fromJson(page.quad))
         val rotated = rotate(cropped, page.rotation * 90f)
-        val filtered = apply(page.scanFilter, rotated)
+        val filtered = adjust(apply(page.scanFilter, rotated), page.brightness, page.contrast)
         val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store)
         save(output, store.rendered(page.id))
         val scale = 480f / max(output.width, output.height)
@@ -80,7 +80,7 @@ object ImageProcessor {
     fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800): Bitmap? {
         val source = decodeFile(store.source(page.id)) ?: return null
         val cropped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
-        return apply(page.scanFilter, rotate(cropped, page.rotation * 90f))
+        return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f)), page.brightness, page.contrast)
     }
 
     /** Source photo for the corner editor, longest side capped. */
@@ -105,6 +105,22 @@ object ImageProcessor {
         ScanFilter.MAGIC -> magic(input, grayscale = false, contrast = 1.15f)
         ScanFilter.GRAY -> gray(input)
         ScanFilter.BW -> magic(input, grayscale = true, contrast = 1.8f)
+    }
+
+    /** Brightness and contrast, each -100..100 (0 = unchanged). */
+    fun adjust(input: Bitmap, brightness: Int, contrast: Int): Bitmap {
+        if (brightness == 0 && contrast == 0) return input
+        val c = 1f + contrast.coerceIn(-100, 100) / 100f          // 0..2
+        val b = brightness.coerceIn(-100, 100) * 1.28f            // about -128..128
+        val lut = IntArray(256) { v -> ((v - 128) * c + 128 + b).roundToInt().coerceIn(0, 255) }
+        val w = input.width
+        val h = input.height
+        val px = IntArray(w * h).also { input.getPixels(it, 0, w, 0, 0, w, h) }
+        for (i in px.indices) {
+            val p = px[i]
+            px[i] = (p and 0xFF000000.toInt()) or (lut[p shr 16 and 0xFF] shl 16) or (lut[p shr 8 and 0xFF] shl 8) or lut[p and 0xFF]
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     /**

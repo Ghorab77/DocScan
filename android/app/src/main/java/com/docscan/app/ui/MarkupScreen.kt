@@ -32,6 +32,9 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Square
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +70,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,9 +104,13 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
     var selected by remember { mutableIntStateOf(-1) }
     var picking by remember { mutableStateOf(false) }
     var pendingSignature by remember { mutableStateOf(firstSignature) }
+    var whiteout by remember { mutableStateOf(false) }
+    // Marks added by each action on each page, newest last, for Undo.
+    val actions = remember { mutableStateMapOf<String, SnapshotStateList<Int>>() }
     val scope = rememberCoroutineScope()
 
     val list = marks.getOrPut(page.id) { mutableStateListOf(*Mark.listFromJson(page.markup).toTypedArray()) }
+    val pageActions = actions.getOrPut(page.id) { mutableStateListOf() }
     LaunchedEffect(page.id) {
         selected = -1
         if (page.id !in bases) withContext(Dispatchers.Default) { ImageProcessor.renderBase(store, page) }?.let { bases[page.id] = it.asImageBitmap() }
@@ -169,23 +177,33 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                 val ox = (boxW - iw) / 2; val oy = (boxH - ih) / 2
                 fun norm(p: Offset) = Offset(((p.x - ox) / iw).coerceIn(0f, 1f), ((p.y - oy) / ih).coerceIn(0f, 1f))
                 var draft by remember(page.id) { mutableStateOf<Rect?>(null) }
-                var dragMode by remember { mutableIntStateOf(0) } // 1 draw, 2 move, 3 resize
+                var dragMode by remember { mutableIntStateOf(0) } // 1 draw, 2 move, 3 resize, 4 white-out brush
+                val brushW = 0.035f
+                val brushH = brushW * iw / ih
+                var lastDab by remember { mutableStateOf(Offset.Zero) }
+                fun dab(n: Offset) {
+                    list += Mark(Mark.Kind.ERASE, (n.x - brushW / 2).coerceIn(0f, 1f - brushW), (n.y - brushH / 2).coerceIn(0f, 1f - brushH), brushW, brushH)
+                    lastDab = n
+                }
                 Canvas(
                     Modifier.fillMaxSize()
-                        .pointerInput(page.id, sign, base) {
+                        .pointerInput(page.id, sign, base, whiteout) {
                             detectTapGestures { p ->
                                 val n = norm(p)
+                                if (!sign && whiteout) { dab(n); pageActions += 1; return@detectTapGestures }
                                 val hit = list.indexOfLast { it.x <= n.x && n.x <= it.x + it.w && it.y <= n.y && n.y <= it.y + it.h }
                                 if (sign) selected = if (hit >= 0 && list[hit].kind == Mark.Kind.SIGN) hit else -1
                                 else if (hit >= 0 && list[hit].kind == Mark.Kind.REDACT) list.removeAt(hit)
                             }
                         }
-                        .pointerInput(page.id, sign, base) {
+                        .pointerInput(page.id, sign, base, whiteout) {
                             var start = Offset.Zero
+                            var stroke = 0
                             detectDragGestures(
                                 onDragStart = { p ->
                                     val n = norm(p); start = n
-                                    if (!sign) { dragMode = 1; draft = Rect(n, n) } else {
+                                    if (!sign && whiteout) { dragMode = 4; dab(n); stroke = 1 }
+                                    else if (!sign) { dragMode = 1; draft = Rect(n, n) } else {
                                         val sel = list.getOrNull(selected)
                                         val corner = sel != null && abs(n.x - (sel.x + sel.w)) < 0.06f && abs(n.y - (sel.y + sel.h)) < 0.06f
                                         val hit = list.indexOfLast { it.kind == Mark.Kind.SIGN && it.x <= n.x && n.x <= it.x + it.w && it.y <= n.y && n.y <= it.y + it.h }
@@ -201,6 +219,11 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                                     val dx = amount.x / iw; val dy = amount.y / ih
                                     when (dragMode) {
                                         1 -> draft = Rect(start, norm(change.position))
+                                        4 -> {
+                                            val n = norm(change.position)
+                                            val d = n - lastDab
+                                            if (abs(d.x) > brushW * 0.35f || abs(d.y) > brushH * 0.35f) { dab(n); stroke++ }
+                                        }
                                         2 -> list.getOrNull(selected)?.let { m ->
                                             list[selected] = m.copy(x = (m.x + dx).coerceIn(0f, 1f - m.w), y = (m.y + dy).coerceIn(0f, 1f - m.h))
                                         }
@@ -215,8 +238,9 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                                     val d = draft
                                     if (dragMode == 1 && d != null) {
                                         val r = Rect(min(d.left, d.right), min(d.top, d.bottom), max(d.left, d.right), max(d.top, d.bottom))
-                                        if (r.width > 0.01f && r.height > 0.005f) list += Mark(Mark.Kind.REDACT, r.left, r.top, r.width, r.height)
+                                        if (r.width > 0.01f && r.height > 0.005f) { list += Mark(Mark.Kind.REDACT, r.left, r.top, r.width, r.height); pageActions += 1 }
                                     }
+                                    if (dragMode == 4 && stroke > 0) pageActions += stroke
                                     draft = null; dragMode = 0
                                 },
                             )
@@ -228,6 +252,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                         val sz = Size(m.w * iw, m.h * ih)
                         when (m.kind) {
                             Mark.Kind.REDACT -> drawRect(Color.Black, tl, sz)
+                            Mark.Kind.ERASE -> drawOval(Color.White, tl, sz)
                             Mark.Kind.SIGN -> {
                                 sigImages[m.signature]?.let { img ->
                                     drawImage(img, dstOffset = androidx.compose.ui.unit.IntOffset(tl.x.toInt(), tl.y.toInt()), dstSize = IntSize(sz.width.toInt(), sz.height.toInt()))
@@ -248,7 +273,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
             }
         }
         Text(
-            stringResource(if (sign) R.string.sign_help else R.string.redact_help), style = txt(13, color = Faint),
+            stringResource(if (sign) R.string.sign_help else if (whiteout) R.string.whiteout_help else R.string.redact_help), style = txt(13, color = Faint),
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         )
         if (sign) Row(
@@ -259,15 +284,28 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
             DarkButton(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), Modifier.weight(1f), enabled = selected >= 0) {
                 if (selected in list.indices) list.removeAt(selected); selected = -1
             }
-        } else Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        } else Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DarkButton(Icons.Outlined.Square, stringResource(R.string.tool_blackout), Modifier.weight(1f), selected = !whiteout) { whiteout = false }
+            DarkButton(Icons.Outlined.AutoFixHigh, stringResource(R.string.tool_whiteout), Modifier.weight(1f).testTag("tool_whiteout"), selected = whiteout) { whiteout = true }
+            DarkButton(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo), Modifier.weight(1f), enabled = pageActions.isNotEmpty()) {
+                val n = pageActions.removeAt(pageActions.lastIndex)
+                repeat(minOf(n, list.size)) { list.removeAt(list.lastIndex) }
+            }
+        }
     }
     if (picking) SignaturePicker(vm, onDismiss = { picking = false }) { sig -> picking = false; scope.launch { pendingSignature = sig } }
 }
 
 @Composable
-fun DarkButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun DarkButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier,
+    enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit,
+) {
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(DarkTile).clickable(enabled = enabled, onClick = onClick),
+        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) Accent else DarkTile).clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (enabled) Color.White else Color(0x66FFFFFF)
@@ -335,6 +373,7 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
         text = {
             Box(
                 Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).background(Ground).border(1.dp, Line, RoundedCornerShape(12.dp))
+                    .testTag("signature_pad")
             ) {
                 if (strokes.isEmpty() && current.isEmpty()) Text(stringResource(R.string.sign_here), style = txt(15, color = Faint), modifier = Modifier.align(Alignment.Center))
                 Canvas(
@@ -344,6 +383,8 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
                             onDragStart = { current = listOf(it) },
                             onDrag = { change, _ -> change.consume(); current = current + change.position },
                             onDragEnd = { if (current.size > 1) strokes += current; current = emptyList() },
+                            // Keep what was drawn even if the system cuts the gesture short.
+                            onDragCancel = { if (current.size > 1) strokes += current; current = emptyList() },
                         )
                     }
                 ) {

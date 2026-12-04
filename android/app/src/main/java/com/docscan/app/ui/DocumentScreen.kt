@@ -28,10 +28,19 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -52,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +73,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,36 +92,66 @@ fun DocumentScreen(
     doc: DocumentWithPages,
     ocrQueue: Set<String>,
     vm: AppViewModel,
+    askName: Boolean = false,
     onAddPages: () -> Unit,
     onImport: () -> Unit,
+    onImportPdf: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember { PageStore(context) }
     val pages = doc.orderedPages
     val id = doc.document.id
     var menu by remember { mutableStateOf(false) }
+    val saveToPhotos = rememberSaveToPhotos(vm)
+    val print = rememberPrint(vm)
     var renaming by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    // Just scanned: ask for a name once (the flag is cleared so Back from a page doesn't ask again).
+    LaunchedEffect(askName) { if (askName) { naming = true; vm.replace(Screen.Document(id)) } }
     var deleting by remember { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var signing by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
+    var filing by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    val chosen = remember { mutableStateListOf<String>() }
+    var movingPages by remember { mutableStateOf(false) }
+    var deletingPages by remember { mutableStateOf(false) }
+    fun endSelection() { selecting = false; chosen.clear() }
+    val chosenInOrder = { pages.map { it.id }.filter { it in chosen } }
     val reading = pages.count { it.id in ocrQueue }
 
     Column(Modifier.fillMaxSize().background(Ground)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selecting) {
+                LinkButton(stringResource(R.string.cancel)) { endSelection() }
+                Text(
+                    stringResource(R.string.n_selected, chosen.size), style = txt(16, FontWeight.SemiBold),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+                )
+                LinkButton(stringResource(R.string.select_all)) { chosen.clear(); chosen.addAll(pages.map { it.id }) }
+            } else {
             BackLink(stringResource(R.string.documents)) { vm.back() }
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.more), tint = Accent) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; renaming = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.select_pages)) }, onClick = { menu = false; selecting = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_photos)) }, onClick = { menu = false; onImport() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.import_pdf)) }, onClick = { menu = false; onImportPdf() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.merge_with)) }, onClick = { menu = false; merging = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menu = false; filing = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.save_to_photos)) }, onClick = { menu = false; saveToPhotos.run(doc, com.docscan.app.export.Quality.BEST) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = { menu = false; print(doc) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.read_text_again)) }, onClick = { menu = false; vm.readAgain(doc) })
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete_document), color = Color(0xFFD92D20)) },
                         onClick = { menu = false; deleting = true },
                     )
                 }
+            }
             }
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -156,12 +200,21 @@ fun DocumentScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(pages, key = { _, p -> p.id }) { i, page ->
+                val on = page.id in chosen
                 Column(
-                    Modifier.testTag("page_$i").clip(RoundedCornerShape(8.dp)).clickable { vm.open(Screen.Page(id, i)) },
+                    Modifier.testTag("page_$i").clip(RoundedCornerShape(8.dp)).clickable {
+                        if (selecting) { if (on) chosen.remove(page.id) else chosen.add(page.id) } else vm.open(Screen.Page(id, i))
+                    },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box {
                         Paper(store.thumb(page.id), page.version, Modifier.fillMaxWidth().aspectRatio(0.72f))
+                        if (selecting) Box(
+                            Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape)
+                                .background(if (on) Accent else Color.White.copy(alpha = 0.9f))
+                                .border(2.dp, if (on) Accent else Faint, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Color.White) }
                         if (page.id in ocrQueue) CircularProgressIndicator(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp), strokeWidth = 2.dp, color = Accent,
                         )
@@ -172,7 +225,18 @@ fun DocumentScreen(
         }
         Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.94f))) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
+            if (selecting) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                val some = chosen.isNotEmpty()
+                val tint = if (some) Muted else Faint
+                NavItem(Icons.AutoMirrored.Outlined.NoteAdd, stringResource(R.string.new_document), tint) {
+                    if (some) { vm.extractPages(chosenInOrder(), context.getString(R.string.extract_title, doc.document.title)); endSelection() }
+                }
+                NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to), tint) { if (some) movingPages = true }
+                NavItem(Icons.Outlined.Dashboard, stringResource(R.string.collage), tint) {
+                    if (some) { vm.collage(id, chosenInOrder()); endSelection() }
+                }
+                NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) Color(0xFFD92D20) else Faint) { if (some) deletingPages = true }
+            } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.add_pages), Accent, onAddPages)
                 NavItem(Icons.Outlined.SwapVert, stringResource(R.string.reorder), Muted) { reordering = true }
                 NavItem(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), Muted) { vm.open(Screen.Text(id, null)) }
@@ -182,14 +246,23 @@ fun DocumentScreen(
         }
     }
 
-    if (renaming) {
-        var title by remember { mutableStateOf(doc.document.title) }
+    if (renaming || naming) {
+        val first = naming
+        var title by remember { mutableStateOf(TextFieldValue(doc.document.title, TextRange(0, doc.document.title.length))) }
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        fun close() { renaming = false; naming = false }
         AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text(stringResource(R.string.rename)) },
-            text = { OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { vm.rename(id, title); renaming = false }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismissRequest = { close() },
+            title = { Text(stringResource(if (first) R.string.name_document else R.string.rename)) },
+            text = {
+                OutlinedTextField(
+                    title, { title = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true,
+                    modifier = Modifier.focusRequester(focus).testTag("title_field"),
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.rename(id, title.text); close() }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = { close() }) { Text(stringResource(if (first) R.string.skip else R.string.cancel)) } },
         )
     }
     if (deleting) {
@@ -203,6 +276,25 @@ fun DocumentScreen(
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (merging) DocumentPicker(
+        title = stringResource(R.string.merge_with), others = vm.documents.value.orEmpty().filter { it.document.id != id },
+        multiple = true, confirm = stringResource(R.string.merge), onDismiss = { merging = false },
+    ) { ids -> merging = false; vm.merge(id, ids) }
+    if (movingPages) DocumentPicker(
+        title = stringResource(R.string.move_to), others = vm.documents.value.orEmpty().filter { it.document.id != id },
+        multiple = false, confirm = stringResource(R.string.move), onDismiss = { movingPages = false },
+    ) { ids -> movingPages = false; ids.firstOrNull()?.let { vm.movePages(chosenInOrder(), it) }; endSelection() }
+    if (deletingPages) AlertDialog(
+        onDismissRequest = { deletingPages = false },
+        title = { Text(pluralStringResource(R.plurals.delete_pages_q, chosen.size, chosen.size)) },
+        confirmButton = {
+            TextButton(onClick = { deletingPages = false; vm.deletePages(chosenInOrder()); endSelection() }) {
+                Text(stringResource(R.string.delete), color = Color(0xFFD92D20))
+            }
+        },
+        dismissButton = { TextButton(onClick = { deletingPages = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (filing) FolderPicker(vm, doc.document.folder, onDismiss = { filing = false }) { f -> filing = false; vm.setFolder(id, f) }
     if (tagging) TagDialog(doc.document.tagList, { vm.setTags(id, it) }) { tagging = false }
     if (signing) SignaturePicker(vm, onDismiss = { signing = false }) { sig ->
         signing = false
@@ -276,4 +368,85 @@ private fun ReorderSheet(doc: DocumentWithPages, store: PageStore, onDone: (List
             }
         }
     }
+}
+
+/** Pick other documents (several for merging, one for moving pages). */
+@Composable
+private fun DocumentPicker(
+    title: String, others: List<DocumentWithPages>, multiple: Boolean, confirm: String,
+    onDismiss: () -> Unit, onPick: (List<Long>) -> Unit,
+) {
+    val picked = remember { mutableStateListOf<Long>() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            if (others.isEmpty()) Text(stringResource(R.string.no_other_documents), style = txt(14, color = Sub))
+            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                itemsIndexed(others, key = { _, d -> d.document.id }) { _, d ->
+                    val on = d.document.id in picked
+                    Row(
+                        Modifier.fillMaxWidth().testTag("pick_doc").clip(RoundedCornerShape(8.dp)).clickable {
+                            if (!multiple) picked.clear()
+                            if (on) picked.remove(d.document.id) else picked.add(d.document.id)
+                        }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(if (multiple) RoundedCornerShape(5.dp) else CircleShape)
+                                .background(if (on) Accent else Color.White).border(2.dp, if (on) Accent else Faint, if (multiple) RoundedCornerShape(5.dp) else CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(15.dp), tint = Color.White) }
+                        Column(Modifier.weight(1f)) {
+                            Text(d.document.title, style = txt(15, FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(pluralStringResource(R.plurals.page_count, d.pages.size, d.pages.size), style = txt(12, color = Sub))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = picked.isNotEmpty(), onClick = { onPick(picked.toList()) }) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Choose a folder for the document, or none, or make a new one. */
+@Composable
+private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var making by remember { mutableStateOf(false) }
+    if (making) {
+        FolderNameDialog(stringResource(R.string.new_folder), "", { making = false }) { onPick(it) }
+        return
+    }
+    val folders = vm.folders(vm.documents.value.orEmpty())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.move_to_folder)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                itemsIndexed(listOf("") + folders, key = { _, f -> "f:$f" }) { _, f ->
+                    Row(
+                        Modifier.fillMaxWidth().testTag("pick_folder").clip(RoundedCornerShape(8.dp)).clickable { onPick(f) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(if (f.isEmpty()) Icons.Outlined.Description else Icons.Outlined.Folder, null, tint = Accent)
+                        Text(if (f.isEmpty()) stringResource(R.string.no_folder) else f, style = txt(15, if (f == current) FontWeight.Bold else FontWeight.Normal), modifier = Modifier.weight(1f))
+                        if (f == current) Icon(Icons.Outlined.Check, null, tint = Accent)
+                    }
+                }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { making = true }.padding(vertical = 12.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.CreateNewFolder, null, tint = Accent)
+                        Text(stringResource(R.string.new_folder), style = txt(15, FontWeight.Medium, Accent))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

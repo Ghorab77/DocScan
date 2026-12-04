@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.docscan.app.TestData.context
@@ -33,6 +35,7 @@ class CameraTest {
     private fun has(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun click(text: String) {
         compose.waitUntil(20_000) { has(text) }
+        runCatching { compose.onAllNodesWithText(text).onFirst().performScrollTo() } // mode chips scroll sideways
         compose.onAllNodesWithText(text).onFirst().performClick()
         compose.waitForIdle()
     }
@@ -71,6 +74,47 @@ class CameraTest {
         assertEquals(5, doc.pages.size)
         assertTrue(Tags.BOOKS in doc.document.tagList && Tags.IDS in doc.document.tagList)
         for (p in doc.pages) assertTrue("Page ${p.position} not rendered", repo.store.rendered(p.id).length() > 0)
+    }
+
+    @Test fun newScanAsksForAName() {
+        click(s(R.string.scan))
+        Thread.sleep(3000)
+        shoot(1)
+        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
+        compose.waitUntil(120_000) { has(s(R.string.name_document)) }
+        compose.onAllNodesWithTag("title_field").onFirst().performTextReplacement("Lease 2026 عقد")
+        click(s(R.string.save))
+        compose.waitUntil(30_000) { TestData.document(latestId())?.document?.title == "Lease 2026 عقد" }
+        compose.waitUntil(10_000) { has("Lease 2026 عقد") }
+        // Coming back from a page does not ask again.
+        compose.onAllNodesWithTag("page_0").onFirst().performClick()
+        compose.waitUntil(20_000) { has(s(R.string.rotate)) }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(20_000) { compose.onAllNodesWithTag("page_0").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertTrue("Name box came back", !has(s(R.string.name_document)))
+    }
+
+    @Test fun textModeShowsTheTextRightAway() {
+        repo.settings.autoOcr = false // Text mode reads anyway
+        try {
+            click(s(R.string.scan))
+            Thread.sleep(3000)
+            click(s(R.string.mode_text))
+            val end = System.currentTimeMillis() + 120_000
+            while (!has(s(R.string.tab_table))) {
+                assertTrue("Text screen did not open", System.currentTimeMillis() < end)
+                if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {
+                    runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
+                }
+                runCatching { compose.waitUntil(25_000) { has(s(R.string.tab_table)) } }
+            }
+            val id = latestId()
+            assertTrue(TestData.document(id)!!.pages.isNotEmpty())
+            TestData.waitForOcr(id)
+        } finally {
+            repo.settings.autoOcr = true
+        }
     }
 
     @Test fun cancelDropsTheShots() {

@@ -83,12 +83,13 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
     private fun manifest(docs: List<DocumentWithPages>) = JSONObject().put("version", 1).put("documents", JSONArray().apply {
         for (d in docs) put(JSONObject()
             .put("title", d.document.title).put("createdAt", d.document.createdAt)
-            .put("updatedAt", d.document.updatedAt).put("tags", d.document.tags)
+            .put("updatedAt", d.document.updatedAt).put("tags", d.document.tags).put("folder", d.document.folder)
             .put("pages", JSONArray().apply {
                 for (p in d.orderedPages) put(JSONObject()
                     .put("id", p.id).put("position", p.position).put("filter", p.filter).put("rotation", p.rotation)
                     .put("ocrText", p.ocrText).put("ocrJson", p.ocrJson ?: JSONObject.NULL)
-                    .put("quad", p.quad ?: JSONObject.NULL).put("markup", p.markup ?: JSONObject.NULL))
+                    .put("quad", p.quad ?: JSONObject.NULL).put("markup", p.markup ?: JSONObject.NULL)
+                    .put("brightness", p.brightness).put("contrast", p.contrast))
             }))
     })
 
@@ -152,7 +153,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 val d = docs.getJSONObject(i)
                 val docId = dao.insertDocument(DocumentEntity(
                     title = d.getString("title"), createdAt = d.getLong("createdAt"),
-                    updatedAt = d.getLong("updatedAt"), tags = d.optString("tags"),
+                    updatedAt = d.getLong("updatedAt"), tags = d.optString("tags"), folder = d.optString("folder"),
                 ))
                 val pages = d.getJSONArray("pages")
                 val list = (0 until pages.length()).map { k ->
@@ -165,6 +166,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                         filter = p.getString("filter"), rotation = p.getInt("rotation"),
                         ocrText = p.optString("ocrText"),
                         ocrJson = p.optStringOrNull("ocrJson"), quad = p.optStringOrNull("quad"), markup = p.optStringOrNull("markup"),
+                        brightness = p.optInt("brightness"), contrast = p.optInt("contrast"),
                     )
                 }
                 dao.insertPages(list)

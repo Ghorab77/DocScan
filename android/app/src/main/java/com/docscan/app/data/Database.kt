@@ -40,6 +40,7 @@ data class DocumentEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val tags: String = "",          // newline separated
+    val folder: String = "",        // "" = not in a folder
 ) {
     val tagList: List<String> get() = Tags.parse(tags)
 }
@@ -65,6 +66,8 @@ data class PageEntity(
     val version: Int = 0,           // bumped when the rendered image changes
     val quad: String? = null,       // crop corners on the source photo (JSON), null = whole photo
     val markup: String? = null,     // redactions and signatures (JSON), on the final page
+    val brightness: Int = 0,        // -100..100, applied after the filter
+    val contrast: Int = 0,          // -100..100, applied after the filter
 ) {
     val scanFilter: ScanFilter get() = runCatching { ScanFilter.valueOf(filter) }.getOrDefault(ScanFilter.ORIGINAL)
 }
@@ -117,7 +120,15 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 2, exportSchema = false)
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pages ADD COLUMN brightness INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE pages ADD COLUMN contrast INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE documents ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+@Database(entities = [DocumentEntity::class, PageEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DocDao
 
@@ -125,7 +136,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "docscan.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
     }

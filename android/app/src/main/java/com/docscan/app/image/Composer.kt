@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
 
 /** A redaction box or a placed signature, normalized to the finished page (after crop and rotation). */
 data class Mark(val kind: Kind, val x: Float, val y: Float, val w: Float, val h: Float, val signature: String? = null) {
-    enum class Kind { REDACT, SIGN }
+    /** REDACT black box, ERASE a round white-out dab (strokes are many dabs), SIGN a placed signature. */
+    enum class Kind { REDACT, ERASE, SIGN }
 
     /** The same box after the page turns a quarter clockwise. */
     fun rotatedClockwise() = copy(x = 1f - y - h, y = x, w = h, h = w)
@@ -48,16 +49,46 @@ object Composer {
         val out = if (page.isMutable) page else page.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
         val black = Paint().apply { color = Color.BLACK }
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         for (m in marks) {
             val r = RectF(m.x * out.width, m.y * out.height, (m.x + m.w) * out.width, (m.y + m.h) * out.height)
             when (m.kind) {
                 Mark.Kind.REDACT -> canvas.drawRect(r, black)
+                Mark.Kind.ERASE -> canvas.drawOval(r, white)
                 Mark.Kind.SIGN -> {
                     val sig = m.signature?.let { BitmapFactory.decodeFile(store.signature(it).path) } ?: continue
                     canvas.drawBitmap(sig, null, r, paint)
                 }
             }
+        }
+        return out
+    }
+
+    /**
+     * Collage: up to 12 pages on one A4 sheet (300 dpi), in a grid, each scaled to fit its cell.
+     * 1 page fills the sheet, 2 stack, 3-4 make 2x2, 5-6 make 2x3, more make 3 columns.
+     */
+    fun collage(pages: List<Bitmap>): Bitmap {
+        val pw = 2480; val ph = 3508
+        val out = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        val list = pages.take(12)
+        if (list.isEmpty()) return out
+        val cols = when (list.size) { 1, 2 -> 1; in 3..6 -> 2; else -> 3 }
+        val rows = (list.size + cols - 1) / cols
+        val margin = 90f; val gap = 60f
+        val cw = (pw - 2 * margin - (cols - 1) * gap) / cols
+        val ch = (ph - 2 * margin - (rows - 1) * gap) / rows
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        list.forEachIndexed { i, b ->
+            val cx = margin + (i % cols) * (cw + gap)
+            val cy = margin + (i / cols) * (ch + gap)
+            val s = min(cw / b.width, ch / b.height)
+            val w = b.width * s; val h = b.height * s
+            val l = cx + (cw - w) / 2; val t = cy + (ch - h) / 2
+            canvas.drawBitmap(b, null, RectF(l, t, l + w, t + h), paint)
         }
         return out
     }

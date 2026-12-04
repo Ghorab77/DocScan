@@ -212,6 +212,33 @@ class FunctionsTest {
         }
     }
 
+    private fun meanLuma(b: Bitmap): Double {
+        var sum = 0L; var n = 0
+        for (y in 0 until b.height step 8) for (x in 0 until b.width step 8) {
+            val c = b.getPixel(x, y); sum += (Color.red(c) + Color.green(c) + Color.blue(c)) / 3; n++
+        }
+        return sum.toDouble() / n
+    }
+
+    @Test fun brightnessAndContrastChangeThePage() = runBlocking {
+        val id = addDocument()
+        repo.setFilter(document(id)!!.orderedPages.first(), ScanFilter.ORIGINAL)
+        val base = meanLuma(rendered(id))
+        repo.setAdjust(document(id)!!.orderedPages.first(), -50, 0)
+        val darker = meanLuma(rendered(id))
+        assertTrue("Brightness -50 should darken ($base -> $darker)", darker < base - 20)
+        repo.setAdjust(document(id)!!.orderedPages.first(), 0, -80)
+        val flat = rendered(id)
+        val c = flat.getPixel(flat.width / 2, flat.height / 2)
+        assertTrue("Low contrast keeps pixels near the middle", Color.red(c) in 80..180)
+        repo.setAdjust(document(id)!!.orderedPages.first(), 30, 40)
+        val page = document(id)!!.orderedPages.first()
+        assertEquals(30, page.brightness)
+        assertEquals(40, page.contrast)
+        repo.setAdjust(page, 0, 0)
+        assertEquals(base, meanLuma(rendered(id)), 2.0)
+    }
+
     @Test fun rotateTurnsThePage() = runBlocking {
         val id = addDocument()
         val before = rendered(id)
@@ -341,11 +368,158 @@ class FunctionsTest {
         assertTrue("Small $small should be under Best $best", small < best)
     }
 
+    @Test fun watermarkIsDrawnOnExportedPages() {
+        val id = addDocument()
+        val exporter = Exporter(context)
+        exporter.export(document(id)!!, ExportFormat.IMAGES, ExportOptions(Quality.BEST)) { "Page $it" }
+        val plain = BitmapFactory.decodeFile(exportFile("jpg").path)!!
+        exporter.export(document(id)!!, ExportFormat.IMAGES, ExportOptions(Quality.BEST, watermark = "سري CONFIDENTIAL")) { "Page $it" }
+        val marked = BitmapFactory.decodeFile(exportFile("jpg").path)!!
+        assertEquals(plain.width, marked.width)
+        var changed = 0; var total = 0
+        for (y in 0 until plain.height step 6) for (x in 0 until plain.width step 6) {
+            total++
+            if (abs(Color.red(plain.getPixel(x, y)) - Color.red(marked.getPixel(x, y))) > 12) changed++
+        }
+        assertTrue("Watermark covers too little ($changed of $total)", changed > total / 100)
+        assertTrue("Watermark hides the page ($changed of $total)", changed < total / 2)
+
+        exporter.export(document(id)!!, ExportFormat.PDF, ExportOptions(watermark = "DRAFT")) { "Page $it" }
+        PDFBoxResourceLoader.init(context)
+        PDDocument.load(exportFile("pdf")).use { assertEquals(1, it.numberOfPages) }
+    }
+
+    @Test fun printMakesAPlainPdf() = runBlocking {
+        val id = addDocument()
+        repo.addPages(id, listOf(com.docscan.app.data.NewPage(repo.saveCapture(TestData.photo()), null)))
+        val file = Exporter(context).printPdf(document(id)!!)
+        PDFBoxResourceLoader.init(context)
+        PDDocument.load(file).use { assertEquals(2, it.numberOfPages) } // no password
+    }
+
+    // ---- Save to Photos (gallery album DocScan)
+
+    @Test fun savesPagesToThePhoneGallery() = runBlocking {
+        TestData.allowGalleryWrites()
+        val prefix = "GalleryTest" + System.currentTimeMillis()
+        val id = addDocument()
+        repo.addPages(id, listOf(com.docscan.app.data.NewPage(repo.saveCapture(TestData.photo()), null)))
+        repo.rename(id, prefix)
+        try {
+            val saved = Exporter(context).saveToGallery(document(id)!!, Quality.SMALL)
+            assertEquals(2, saved)
+            waitFor("2 pictures in the gallery", 30) { TestData.galleryCount(prefix) == 2 }
+        } finally {
+            TestData.galleryDelete(prefix)
+        }
+    }
+
+    // ---- Organising: merge, move, copy, collage, PDF import, folders, white-out
+
+    private fun addPage(id: Long) = runBlocking {
+        repo.addPages(id, listOf(com.docscan.app.data.NewPage(repo.saveCapture(TestData.photo()), Quad(PAPER.copyOf()))))
+    }
+
+    @Test fun mergeMovesEveryPage() = runBlocking {
+        val a = addDocument(); val b = addDocument(tags = listOf(Tags.RECEIPTS)); addPage(b)
+        repo.merge(a, listOf(b))
+        val doc = document(a)!!
+        assertEquals(3, doc.pages.size)
+        assertEquals(listOf(0, 1, 2), doc.orderedPages.map { it.position })
+        assertNull(document(b))
+        assertTrue(Tags.RECEIPTS in doc.document.tagList)
+        for (p in doc.pages) assertTrue(repo.store.rendered(p.id).length() > 0)
+    }
+
+    @Test fun movePagesToAnotherDocument() = runBlocking {
+        val a = addDocument(); addPage(a)
+        val b = addDocument()
+        val first = document(a)!!.orderedPages.first().id
+        repo.movePages(listOf(first), b)
+        assertEquals(1, document(a)!!.pages.size)
+        assertEquals(0, document(a)!!.pages.first().position)
+        assertEquals(listOf(0, 1), document(b)!!.orderedPages.map { it.position })
+        assertEquals(first, document(b)!!.orderedPages.last().id)
+        repo.movePages(listOf(document(a)!!.pages.first().id), b)
+        assertNull("Emptied document should be gone", document(a))
+        assertEquals(3, document(b)!!.pages.size)
+    }
+
+    @Test fun selectedPagesBecomeANewDocument() = runBlocking {
+        val a = addDocument(); addPage(a)
+        val page = document(a)!!.orderedPages.last()
+        val copy = repo.copyPages(listOf(page.id), null, "Extract test")!!
+        assertEquals("Extract test", document(copy)!!.document.title)
+        val p = document(copy)!!.pages.single()
+        assertTrue(p.id != page.id)
+        assertTrue(repo.store.rendered(p.id).length() > 0)
+        assertEquals(2, document(a)!!.pages.size) // original kept
+    }
+
+    @Test fun collagePutsPagesOnOneA4Sheet() = runBlocking {
+        val a = addDocument(); addPage(a); addPage(a)
+        repo.collage(a, document(a)!!.orderedPages.map { it.id })
+        val doc = document(a)!!
+        assertEquals(4, doc.pages.size)
+        val sheet = BitmapFactory.decodeFile(repo.store.rendered(doc.orderedPages.last().id).path)!!
+        assertEquals(210f / 297f, sheet.width.toFloat() / sheet.height, 0.01f)
+    }
+
+    @Test fun importsAPdfFile() = runBlocking {
+        val file = File(context.cacheDir, "Contract 2026.pdf")
+        val pdf = android.graphics.pdf.PdfDocument()
+        repeat(2) { n ->
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, n + 1).create())
+            page.canvas.drawColor(Color.WHITE)
+            page.canvas.drawText("Page ${n + 1} of the contract", 60f, 100f, android.graphics.Paint().apply { textSize = 28f })
+            pdf.finishPage(page)
+        }
+        file.outputStream().use { pdf.writeTo(it) }
+        pdf.close()
+        val id = repo.importPdf(null, Uri.fromFile(file))!!
+        val doc = document(id)!!
+        assertEquals("Contract 2026", doc.document.title)
+        assertEquals(2, doc.pages.size)
+        val first = BitmapFactory.decodeFile(repo.store.rendered(doc.orderedPages.first().id).path)!!
+        assertEquals(595f / 842f, first.width.toFloat() / first.height, 0.02f)
+        // Added to an existing document too.
+        repo.importPdf(id, Uri.fromFile(file))
+        assertEquals(4, document(id)!!.pages.size)
+    }
+
+    @Test fun foldersHoldDocuments() = runBlocking {
+        val a = addDocument(); val b = addDocument()
+        repo.createFolder("Empty one")
+        repo.setFolder(a, "Work")
+        assertEquals("Work", document(a)!!.document.folder)
+        assertEquals("", document(b)!!.document.folder)
+        val all = com.docscan.app.data.AppDatabase.get(context).dao().allDocuments()
+        assertEquals(listOf("Empty one", "Work"), repo.folderNames(all))
+        repo.renameFolder("Work", "Office")
+        assertEquals("Office", document(a)!!.document.folder)
+        repo.deleteFolder("Office")
+        assertEquals("", document(a)!!.document.folder)
+        assertNotNull("Deleting a folder keeps its documents", document(a))
+    }
+
+    @Test fun whiteOutPaintsThePageWhite() = runBlocking {
+        val id = addDocument()
+        repo.setFilter(document(id)!!.orderedPages.first(), ScanFilter.ORIGINAL)
+        // Cover the text in the middle of the page.
+        repo.setMarks(document(id)!!.orderedPages.first(), listOf(Mark(Mark.Kind.ERASE, 0.2f, 0.2f, 0.6f, 0.6f)))
+        val page = rendered(id)
+        val c = page.getPixel(page.width / 2, page.height / 2)
+        assertTrue("White-out should be white", Color.red(c) > 245 && Color.green(c) > 245 && Color.blue(c) > 245)
+        assertEquals(Mark.Kind.ERASE, Mark.listFromJson(document(id)!!.pages.first().markup).single().kind)
+    }
+
     // ---- Encrypted backup
 
     @Test fun backupAndRestore() = runBlocking {
         val id = addDocument(tags = listOf(Tags.CONTRACTS))
         repo.rename(id, "Backup test")
+        repo.setAdjust(document(id)!!.orderedPages.first(), 20, -10)
+        repo.setFolder(id, "Archive")
         val file = File(context.cacheDir, "test.docscan")
         val saved = repo.exportBackup("good-password", Uri.fromFile(file))
         assertTrue(saved >= 1)
@@ -366,5 +540,8 @@ class FunctionsTest {
         val copy = copies.first { it.document.id != id }
         assertEquals(listOf(Tags.CONTRACTS), copy.document.tagList)
         assertTrue(repo.store.rendered(copy.orderedPages.first().id).length() > 0)
+        assertEquals(20, copy.orderedPages.first().brightness)
+        assertEquals(-10, copy.orderedPages.first().contrast)
+        assertEquals("Archive", copy.document.folder)
     }
 }

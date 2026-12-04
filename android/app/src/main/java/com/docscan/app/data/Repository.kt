@@ -45,6 +45,10 @@ class AppSettings(context: Context) {
     var autoCapture: Boolean
         get() = prefs.getBoolean("auto_capture", true)
         set(v) = prefs.edit().putBoolean("auto_capture", v).apply()
+    /** Folders the person made (kept even while empty). */
+    var folders: Set<String>
+        get() = prefs.getStringSet("folders", emptySet())!!.toSet()
+        set(v) = prefs.edit().putStringSet("folders", v.toSet()).apply()
 }
 
 /** A page ready to be added: a photo file (never changed later) and where the page is on it. */
@@ -66,6 +70,7 @@ class Repository private constructor(private val context: Context) {
     val documents: Flow<List<DocumentWithPages>> = dao.observeDocuments()
 
     suspend fun document(id: Long) = dao.document(id)
+    suspend fun page(id: String) = dao.page(id)
 
     /** Folder for photos taken by the camera before they become pages. */
     fun captureDir(): File = File(context.cacheDir, "captures").apply { mkdirs() }
@@ -74,25 +79,28 @@ class Repository private constructor(private val context: Context) {
         File(captureDir(), UUID.randomUUID().toString() + ".jpg").also { ImageProcessor.save(bitmap, it, 92) }
 
     /** Adds pages to [docId], or to a new document when it is null. Returns the document id. */
-    suspend fun addPages(docId: Long?, pages: List<NewPage>, tags: List<String> = emptyList()): Long? = withContext(Dispatchers.IO) {
+    suspend fun addPages(
+        docId: Long?, pages: List<NewPage>, tags: List<String> = emptyList(),
+        filter: ScanFilter? = null, title: String? = null, folder: String = "",
+    ): Long? = withContext(Dispatchers.IO) {
         if (pages.isEmpty()) return@withContext docId
         val now = System.currentTimeMillis()
         val id = docId ?: dao.insertDocument(
             DocumentEntity(
-                title = context.getString(
+                title = title ?: context.getString(
                     com.docscan.app.R.string.default_title,
                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(now)),
                 ),
-                createdAt = now, updatedAt = now, tags = Tags.join(tags),
+                createdAt = now, updatedAt = now, tags = Tags.join(tags), folder = folder,
             )
         )
         val start = dao.document(id)?.pages?.maxOfOrNull { it.position + 1 } ?: 0
-        val filter = settings.defaultFilter
+        val look = filter ?: settings.defaultFilter
         val entities = pages.mapIndexedNotNull { i, p ->
             runCatching {
                 val pageId = UUID.randomUUID().toString()
                 p.photo.copyTo(store.source(pageId), overwrite = true)
-                val entity = PageEntity(id = pageId, documentId = id, position = start + i, filter = filter.name, quad = p.quad?.toJson())
+                val entity = PageEntity(id = pageId, documentId = id, position = start + i, filter = look.name, quad = p.quad?.toJson())
                 ImageProcessor.renderFiles(store, entity)
                 entity
             }.onFailure { Log.w("DocScan", "page failed", it) }.getOrNull()
@@ -112,14 +120,131 @@ class Repository private constructor(private val context: Context) {
     }
 
     /** Photos from the gallery: upright, page found automatically when Auto-crop is on. */
-    suspend fun importPhotos(docId: Long?, uris: List<Uri>): Long? = withContext(Dispatchers.IO) {
+    suspend fun importPhotos(docId: Long?, uris: List<Uri>, folder: String = ""): Long? = withContext(Dispatchers.IO) {
         val pages = uris.mapNotNull { uri ->
             runCatching {
                 val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
                 NewPage(saveCapture(bitmap), if (settings.autoCrop) Geometry.detect(bitmap) else null)
             }.getOrNull()
         }
-        addPages(docId, pages)
+        addPages(docId, pages, folder = folder)
+    }
+
+    /**
+     * Pages of a PDF file, drawn as pictures (about 2000 px on the long side, white paper).
+     * A new document is named after the file. Password-protected PDFs cannot be opened.
+     */
+    suspend fun importPdf(docId: Long?, uri: Uri, folder: String = ""): Long? = withContext(Dispatchers.IO) {
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment
+        val pages = ArrayList<NewPage>()
+        val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open the file")
+        fd.use {
+            android.graphics.pdf.PdfRenderer(it).use { pdf ->
+                for (i in 0 until minOf(pdf.pageCount, MAX_PDF_PAGES)) {
+                    pdf.openPage(i).use { page ->
+                        val scale = 2000f / maxOf(page.width, page.height)
+                        val bmp = Bitmap.createBitmap(
+                            maxOf(1, (page.width * scale).toInt()), maxOf(1, (page.height * scale).toInt()), Bitmap.Config.ARGB_8888,
+                        )
+                        bmp.eraseColor(android.graphics.Color.WHITE)
+                        page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        pages += NewPage(saveCapture(bmp), null)
+                    }
+                }
+            }
+        }
+        val title = name?.substringAfterLast('/')?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.takeIf { it.isNotBlank() }
+        addPages(docId, pages, filter = ScanFilter.ORIGINAL, title = title, folder = folder)
+    }
+
+    /** Moves every page of [others] to the end of [target], in that order; the emptied documents are removed. */
+    suspend fun merge(target: Long, others: List<Long>) = withContext(Dispatchers.IO) {
+        val doc = dao.document(target) ?: return@withContext
+        var pos = doc.pages.size
+        val tags = ArrayList(doc.document.tagList)
+        for (o in others.filter { it != target }) {
+            val other = dao.document(o) ?: continue
+            dao.updatePages(other.orderedPages.map { it.copy(documentId = target, position = pos++) })
+            tags += other.document.tagList
+            dao.deleteDocument(o)
+        }
+        dao.updateDocument(doc.document.copy(tags = Tags.join(tags), updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Moves pages to the end of another document. A document left without pages is removed. */
+    suspend fun movePages(pageIds: List<String>, target: Long) = withContext(Dispatchers.IO) {
+        val pages = pageIds.mapNotNull { dao.page(it) }.filter { it.documentId != target }
+        if (pages.isEmpty()) return@withContext
+        val start = dao.document(target)?.pages?.size ?: return@withContext
+        val sources = pages.map { it.documentId }.toSet()
+        val ordered = pages.sortedWith(compareBy({ it.documentId }, { it.position }))
+        dao.updatePages(ordered.mapIndexed { i, p -> p.copy(documentId = target, position = start + i) })
+        for (s in sources) {
+            val left = dao.document(s) ?: continue
+            if (left.pages.isEmpty()) dao.deleteDocument(s)
+            else { dao.updatePages(left.orderedPages.mapIndexed { i, p -> p.copy(position = i) }); dao.touch(s) }
+        }
+        dao.touch(target)
+    }
+
+    /** Copies pages (pictures, edits and text) into [target], or into a new document named [newTitle]. Returns the document id. */
+    suspend fun copyPages(pageIds: List<String>, target: Long?, newTitle: String? = null): Long? = withContext(Dispatchers.IO) {
+        val pages = pageIds.mapNotNull { dao.page(it) }.sortedBy { it.position }
+        if (pages.isEmpty()) return@withContext target
+        val now = System.currentTimeMillis()
+        val folder = dao.document(pages.first().documentId)?.document?.folder ?: ""
+        val id = target ?: dao.insertDocument(DocumentEntity(title = newTitle ?: "DocScan", createdAt = now, updatedAt = now, folder = folder))
+        val start = dao.document(id)?.pages?.size ?: 0
+        val copies = pages.mapIndexed { i, p ->
+            val newId = UUID.randomUUID().toString()
+            store.folder(p.id).listFiles()?.forEach { f -> f.copyTo(File(store.folder(newId), f.name), overwrite = true) }
+            p.copy(id = newId, documentId = id, position = start + i)
+        }
+        dao.insertPages(copies)
+        dao.touch(id)
+        id
+    }
+
+    /** Puts the chosen pages side by side on one new A4 page at the end of [docId]. */
+    suspend fun collage(docId: Long, pageIds: List<String>): Long? = withContext(Dispatchers.IO) {
+        val pages = pageIds.mapNotNull { dao.page(it) }.sortedBy { it.position }
+        val bitmaps = pages.mapNotNull { ImageProcessor.decodeFile(store.rendered(it.id))?.let { b -> ImageProcessor.capSize(b, 1600) } }
+        if (bitmaps.isEmpty()) return@withContext null
+        val sheet = com.docscan.app.image.Composer.collage(bitmaps)
+        addPages(docId, listOf(NewPage(saveCapture(sheet), null)), filter = ScanFilter.ORIGINAL)
+    }
+
+    // ---- Folders
+
+    fun folderNames(docs: List<DocumentWithPages>): List<String> =
+        (settings.folders + docs.map { it.document.folder }).filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
+
+    fun createFolder(name: String) {
+        val n = name.trim()
+        if (n.isNotEmpty()) settings.folders = settings.folders + n
+    }
+
+    suspend fun setFolder(docId: Long, folder: String) = withContext(Dispatchers.IO) {
+        val doc = dao.document(docId)?.document ?: return@withContext
+        createFolder(folder)
+        dao.updateDocument(doc.copy(folder = folder.trim()))
+    }
+
+    suspend fun renameFolder(old: String, new: String) = withContext(Dispatchers.IO) {
+        val n = new.trim()
+        if (n.isEmpty() || n == old) return@withContext
+        settings.folders = settings.folders - old + n
+        dao.allDocuments().filter { it.document.folder == old }.forEach { dao.updateDocument(it.document.copy(folder = n)) }
+    }
+
+    /** Removes the folder; its documents go back to the main list (nothing is deleted). */
+    suspend fun deleteFolder(name: String) = withContext(Dispatchers.IO) {
+        settings.folders = settings.folders - name
+        dao.allDocuments().filter { it.document.folder == name }.forEach { dao.updateDocument(it.document.copy(folder = "")) }
     }
 
     fun enqueueOcr(pageId: String) {
@@ -178,6 +303,10 @@ class Repository private constructor(private val context: Context) {
         rerender(page.copy(filter = filter.name), readText = false)
     }
 
+    suspend fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = withContext(Dispatchers.Default) {
+        rerender(page.copy(brightness = brightness.coerceIn(-100, 100), contrast = contrast.coerceIn(-100, 100)), readText = true)
+    }
+
     suspend fun rotate(page: PageEntity) = withContext(Dispatchers.Default) {
         val marks = Mark.listFromJson(page.markup).map { it.rotatedClockwise() }
         rerender(page.copy(rotation = (page.rotation + 1) % 4, markup = Mark.listToJson(marks)), readText = true)
@@ -189,8 +318,9 @@ class Repository private constructor(private val context: Context) {
 
     /** Redactions also remove the hidden text under them: the page is read again from the blacked-out image. */
     suspend fun setMarks(page: PageEntity, marks: List<Mark>) = withContext(Dispatchers.Default) {
-        val hadRedactions = Mark.listFromJson(page.markup).any { it.kind == Mark.Kind.REDACT }
-        val hasRedactions = marks.any { it.kind == Mark.Kind.REDACT }
+        // Black boxes and white-out both hide text.
+        val hadRedactions = Mark.listFromJson(page.markup).any { it.kind != Mark.Kind.SIGN }
+        val hasRedactions = marks.any { it.kind != Mark.Kind.SIGN }
         val updated = page.copy(markup = Mark.listToJson(marks))
         if (hasRedactions || hadRedactions) {
             // Drop old text right away so nothing under a black box is exported before it is read again.
@@ -239,6 +369,7 @@ class Repository private constructor(private val context: Context) {
     suspend fun restoreBackup(password: String, source: Uri) = withContext(Dispatchers.IO) { backup.restore(password, source) }
 
     companion object {
+        const val MAX_PDF_PAGES = 300
         @Volatile private var instance: Repository? = null
         fun get(context: Context): Repository = instance ?: synchronized(this) {
             instance ?: Repository(context.applicationContext).also { instance = it }

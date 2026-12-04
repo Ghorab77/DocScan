@@ -3,7 +3,9 @@ package com.docscan.app
 import android.app.Activity
 import android.app.Instrumentation
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -115,9 +117,11 @@ class ScreensTest {
         val id = openNewDocument()
         click(s(R.string.sign))
         waitText(s(R.string.sign_here))
-        text(s(R.string.sign_here)).performTouchInput {
-            swipe(centerLeft + Offset(-150f, 0f), centerRight + Offset(150f, 0f), 300)
+        waitTag("signature_pad")
+        rule.onAllNodesWithTag("signature_pad").onFirst().performTouchInput {
+            swipe(centerLeft + Offset(width * 0.1f, 0f), centerRight - Offset(width * 0.1f, height * 0.2f), 500)
         }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(s(R.string.sign_here)).fetchSemanticsNodes().isEmpty() } // ink on the pad
         click(s(R.string.save))
         click(s(R.string.done))
         waitFor("signature placed") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.SIGN } }
@@ -195,6 +199,147 @@ class ScreensTest {
             assertEquals(android.view.View.LAYOUT_DIRECTION_LTR, rule.activity.resources.configuration.layoutDirection)
         } finally {
             rule.runOnUiThread { AppLanguage.set(rule.activity, "") }
+        }
+    }
+
+    @Test fun adjustSheetChangesBrightnessAndContrast() {
+        val id = openNewDocument()
+        rule.onAllNodesWithTag("page_0").onFirst().performClick()
+        click(s(R.string.adjust))
+        waitTag("brightness")
+        rule.onAllNodesWithTag("brightness").onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(40f) }
+        rule.onAllNodesWithTag("contrast").onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(-20f) }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("adjust_done").onFirst().performClick()
+        waitFor("adjustments saved") {
+            val p = document(id)!!.pages.first()
+            p.brightness == 40 && p.contrast == -20
+        }
+    }
+
+    @Test fun exportWithWatermark() {
+        Intents.init()
+        try {
+            intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+            openNewDocument()
+            click(s(R.string.export))
+            waitTag("watermark_switch")
+            rule.onAllNodesWithTag("watermark_switch").onFirst().performScrollTo().performClick()
+            waitTag("watermark_field")
+            rule.onAllNodesWithTag("watermark_field").onFirst().performTextInput("DRAFT مسودة")
+            val before = Intents.getIntents().size
+            click(s(R.string.share_pdf))
+            rule.waitUntil(60_000) { Intents.getIntents().size > before }
+        } finally {
+            Intents.release()
+        }
+    }
+
+    @Test fun documentMenuHasPrint() {
+        openNewDocument()
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        waitText(s(R.string.print))
+        rule.onAllNodesWithText(s(R.string.save_to_photos)).onFirst().assertExists()
+    }
+
+    @Test fun importMenuOffersPhotosAndPdf() {
+        waitText(s(R.string.scan))
+        rule.onAllNodesWithContentDescription(s(R.string.import_title)).onFirst().performClick()
+        waitText(s(R.string.import_pdf))
+        waitText(s(R.string.import_photos))
+    }
+
+    @Test fun foldersCreateOpenAndHoldADocument() {
+        val id = addDocument()
+        waitTag("doc_card")
+        click(s(R.string.new_folder))
+        waitTag("folder_name")
+        rule.onAllNodesWithTag("folder_name").onFirst().performTextInput("Work")
+        click(s(R.string.save))
+        waitText(s(R.string.folder_empty))           // the new folder is open and empty
+        click(s(R.string.documents))                  // back to the main list
+        rule.onAllNodesWithTag("doc_card").onFirst().performClick()
+        waitTag("page_0")
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        click(s(R.string.move_to_folder))
+        click("Work")
+        waitFor("document in the folder") { document(id)!!.document.folder == "Work" }
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitTag("folder_tile")
+        rule.waitUntil(10_000) { count("doc_card") == 0 } // not in the main list any more
+        rule.onAllNodesWithTag("folder_tile").onFirst().performClick()
+        waitTag("doc_card")
+        assertEquals(1, count("doc_card"))
+    }
+
+    @Test fun selectedPagesBecomeANewDocument() {
+        val id = openNewDocument()
+        kotlinx.coroutines.runBlocking {
+            TestData.repo.addPages(id, listOf(com.docscan.app.data.NewPage(TestData.repo.saveCapture(TestData.photo()), null)))
+        }
+        waitTag("page_1")
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        click(s(R.string.select_pages))
+        rule.onAllNodesWithTag("page_1").onFirst().performClick()
+        waitText(context.getString(R.string.n_selected, 1))
+        click(s(R.string.new_document))
+        waitFor("new document with one page") {
+            val all = kotlinx.coroutines.runBlocking { com.docscan.app.data.AppDatabase.get(context).dao().allDocuments() }
+            all.size == 2 && all.any { it.document.id != id && it.pages.size == 1 }
+        }
+        assertEquals(2, document(id)!!.pages.size)
+    }
+
+    @Test fun collageFromSelectedPages() {
+        val id = openNewDocument()
+        kotlinx.coroutines.runBlocking {
+            TestData.repo.addPages(id, listOf(com.docscan.app.data.NewPage(TestData.repo.saveCapture(TestData.photo()), null)))
+        }
+        waitTag("page_1")
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        click(s(R.string.select_pages))
+        click(s(R.string.select_all))
+        click(s(R.string.collage))
+        waitFor("collage page added", 60) { document(id)!!.pages.size == 3 }
+    }
+
+    @Test fun mergeTwoDocumentsFromTheMenu() {
+        val other = addDocument()
+        val id = openNewDocument()
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        click(s(R.string.merge_with))
+        waitTag("pick_doc")
+        rule.onAllNodesWithTag("pick_doc").onFirst().performClick()
+        click(s(R.string.merge))
+        waitFor("merged") { document(id)!!.pages.size == 2 && document(other) == null }
+    }
+
+    @Test fun whiteOutBrushPaintsOnThePage() {
+        val id = openNewDocument()
+        rule.onAllNodesWithTag("page_0").onFirst().performClick()
+        click(s(R.string.redact))
+        waitTag("tool_whiteout")
+        rule.onAllNodesWithTag("tool_whiteout").onFirst().performClick()
+        rule.waitForIdle()
+        Thread.sleep(1500) // page picture loads
+        rule.onRoot().performTouchInput { swipe(center - Offset(120f, 0f), center + Offset(120f, 60f), 500) }
+        click(s(R.string.undo))
+        rule.onRoot().performTouchInput { swipe(center - Offset(120f, 0f), center + Offset(120f, 60f), 500) }
+        click(s(R.string.done))
+        waitFor("white-out saved") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.ERASE } }
+    }
+
+    @Test fun documentMenuSavesToPhotos() {
+        TestData.allowGalleryWrites()
+        val prefix = "MenuSave" + System.currentTimeMillis()
+        val id = openNewDocument()
+        kotlinx.coroutines.runBlocking { TestData.repo.rename(id, prefix) }
+        try {
+            rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+            click(s(R.string.save_to_photos))
+            waitFor("page in the gallery", 30) { TestData.galleryCount(prefix) == 1 }
+        } finally {
+            TestData.galleryDelete(prefix)
         }
     }
 }

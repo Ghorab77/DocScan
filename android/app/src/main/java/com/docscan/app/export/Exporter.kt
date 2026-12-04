@@ -1,10 +1,19 @@
 package com.docscan.app.export
 
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.docscan.app.data.DocumentWithPages
 import com.docscan.app.data.PageEntity
@@ -37,7 +46,7 @@ enum class ExportFormat(val mime: String, val ext: String) {
 
 enum class Quality(val maxSide: Int, val jpeg: Int) { SMALL(1400, 68), BALANCED(2000, 80), BEST(0, 0) }
 
-data class ExportOptions(val quality: Quality = Quality.BALANCED, val password: String? = null)
+data class ExportOptions(val quality: Quality = Quality.BALANCED, val password: String? = null, val watermark: String? = null)
 
 /** Writes export files into cache/exports and builds share intents for them. */
 class Exporter(private val context: Context) {
@@ -51,7 +60,7 @@ class Exporter(private val context: Context) {
         return when (format) {
             ExportFormat.PDF -> share(listOf(writePdf(doc, File(dir, "$name.pdf"), options)), format.mime)
             ExportFormat.IMAGES -> share(
-                pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg")) },
+                pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg"), options.watermark) },
                 format.mime,
             )
             ExportFormat.TEXT -> {
@@ -79,14 +88,90 @@ class Exporter(private val context: Context) {
         }
     }
 
-    /** The page as JPEG: the rendered file itself at Best, otherwise scaled and re-compressed. */
-    private fun pageJpeg(page: PageEntity, quality: Quality, out: File): File {
+    /** The page as JPEG: the rendered file itself at Best, otherwise scaled and re-compressed; optionally watermarked. */
+    private fun pageJpeg(page: PageEntity, quality: Quality, out: File, watermark: String? = null): File {
         val src = store.rendered(page.id)
-        if (quality == Quality.BEST) return src.copyTo(out, overwrite = true)
+        val mark = watermark?.trim()?.takeIf { it.isNotEmpty() }
+        if (quality == Quality.BEST && mark == null) return src.copyTo(out, overwrite = true)
         val bitmap = BitmapFactory.decodeFile(src.path) ?: return src.copyTo(out, overwrite = true)
-        val scaled = ImageProcessor.capSize(bitmap, quality.maxSide)
-        ImageProcessor.save(scaled, out, quality.jpeg)
+        var image = if (quality == Quality.BEST) bitmap else ImageProcessor.capSize(bitmap, quality.maxSide)
+        if (mark != null) image = withWatermark(image, mark)
+        ImageProcessor.save(image, out, if (quality == Quality.BEST) 92 else quality.jpeg)
         return out
+    }
+
+    /** Repeats [text] across the page, tilted and see-through, so it cannot be cropped away. */
+    fun withWatermark(input: Bitmap, text: String): Bitmap {
+        val out = input.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(70, 120, 120, 120)
+            textSize = maxOf(out.width, out.height) / 22f
+            typeface = Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val textW = paint.measureText(text).coerceAtLeast(paint.textSize)
+        val stepX = textW + paint.textSize * 2
+        val stepY = paint.textSize * 4
+        val diagonal = kotlin.math.hypot(out.width.toDouble(), out.height.toDouble()).toFloat()
+        canvas.save()
+        canvas.rotate(-30f, out.width / 2f, out.height / 2f)
+        var row = 0
+        var y = out.height / 2f - diagonal / 2
+        while (y < out.height / 2f + diagonal / 2) {
+            var x = out.width / 2f - diagonal / 2 + if (row % 2 == 0) 0f else stepX / 2
+            while (x < out.width / 2f + diagonal / 2) { canvas.drawText(text, x, y, paint); x += stepX }
+            y += stepY; row++
+        }
+        canvas.restore()
+        return out
+    }
+
+    /**
+     * Saves every page as a JPEG in the phone's gallery, album "DocScan" (Pictures/DocScan).
+     * Android 10+ needs no permission; Android 8-9 needs WRITE_EXTERNAL_STORAGE (asked on screen).
+     * Returns the number of pages saved.
+     */
+    fun saveToGallery(doc: DocumentWithPages, quality: Quality): Int {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        val name = safeName(doc.document.title)
+        var saved = 0
+        doc.orderedPages.forEachIndexed { i, page ->
+            val jpeg = pageJpeg(page, quality, File(dir, "${name}_${i + 1}.jpg"))
+            val fileName = "${name}_${i + 1}.jpg"
+            if (Build.VERSION.SDK_INT >= 29) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + GALLERY_ALBUM)
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Gallery refused the picture")
+                try {
+                    (resolver.openOutputStream(uri) ?: error("Cannot write to the gallery")).use { out -> jpeg.inputStream().use { it.copyTo(out) } }
+                    resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                } catch (t: Throwable) {
+                    resolver.delete(uri, null, null); throw t
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), GALLERY_ALBUM).apply { mkdirs() }
+                var out = File(album, fileName)
+                var n = 2
+                while (out.exists()) out = File(album, "${name}_${i + 1} ($n).jpg").also { n++ }
+                jpeg.copyTo(out)
+                MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf("image/jpeg"), null)
+            }
+            saved++
+        }
+        return saved
+    }
+
+    /** A plain PDF of the document for printing (no password, no watermark). */
+    fun printPdf(doc: DocumentWithPages): File {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+        return writePdf(doc, File(dir, safeName(doc.document.title) + ".pdf"), ExportOptions(Quality.BALANCED))
     }
 
     fun shareFile(file: File, mime: String): Intent = share(listOf(file), mime)
@@ -113,7 +198,7 @@ class Exporter(private val context: Context) {
             val latin = PDType0Font.load(pdf, context.assets.open("fonts/NotoSans-Regular.ttf"))
             val tmp = File(dir, "page.jpg")
             for (page in doc.orderedPages) {
-                val jpeg = pageJpeg(page, options.quality, tmp)
+                val jpeg = pageJpeg(page, options.quality, tmp, options.watermark)
                 val image = FileInputStream(jpeg).use { JPEGFactory.createFromStream(pdf, it) }
                 val pw = PDRectangle.A4.width
                 val ph = pw * image.height / image.width
@@ -186,3 +271,5 @@ class Exporter(private val context: Context) {
     fun safeName(title: String): String =
         title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().ifEmpty { "DocScan" }.take(80)
 }
+
+const val GALLERY_ALBUM = "DocScan"

@@ -110,7 +110,10 @@ private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
 
 /** Loads a page image off the main thread; [version] busts the cache after edits. */
 @Composable
-fun FileImage(file: File, version: Int, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
+fun FileImage(
+    file: File, version: Int, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
+    colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
+) {
     val key = "${file.path}#$version"
     val bitmap by produceState(cache.get(key), key) {
         if (value == null) value = withContext(Dispatchers.IO) {
@@ -118,7 +121,7 @@ fun FileImage(file: File, version: Int, modifier: Modifier = Modifier, contentSc
         }
     }
     val b = bitmap
-    if (b != null) Image(b.asImageBitmap(), null, modifier, contentScale = contentScale)
+    if (b != null) Image(b.asImageBitmap(), null, modifier, contentScale = contentScale, colorFilter = colorFilter)
     else Box(modifier.background(Color(0x0F000000)))
 }
 

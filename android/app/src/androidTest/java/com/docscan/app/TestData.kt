@@ -125,4 +125,26 @@ object TestData {
         }
         return best
     }
+
+    /** Lets the app write to the gallery on Android 8-9 (Android 10+ needs no permission). */
+    fun allowGalleryWrites() {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    /** Pictures in the gallery whose file name starts with [prefix]. */
+    fun galleryCount(prefix: String): Int {
+        val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val name = android.provider.MediaStore.Images.Media.DISPLAY_NAME
+        return context.contentResolver.query(images, arrayOf(name), "$name LIKE ?", arrayOf("$prefix%"), null)?.use { it.count } ?: 0
+    }
+
+    /** Removes the test pictures again. */
+    fun galleryDelete(prefix: String) {
+        val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val name = android.provider.MediaStore.Images.Media.DISPLAY_NAME
+        runCatching { context.contentResolver.delete(images, "$name LIKE ?", arrayOf("$prefix%")) }
+    }
 }

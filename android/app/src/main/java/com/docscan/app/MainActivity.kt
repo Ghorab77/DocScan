@@ -136,6 +136,13 @@ class MainActivity : FragmentActivity() {
             importTarget = target
             pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
+        val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            vm.importPdf(importTarget, uri)
+        }
+        fun importPdf(target: Long?) {
+            importTarget = target
+            pdfLauncher.launch(arrayOf("application/pdf"))
+        }
 
         LaunchedEffect(vm.message) {
             vm.message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.message = null }
@@ -143,22 +150,27 @@ class MainActivity : FragmentActivity() {
 
         // The camera handles Back itself (to drop unsaved shots).
         BackHandler(enabled = vm.stack.size > 1 && vm.screen !is Screen.Camera) { vm.back() }
+        // Back inside a folder goes to the main list.
+        BackHandler(enabled = vm.stack.size == 1 && vm.folder != null) { vm.folder = null }
 
         when (val s = vm.screen) {
             Screen.Library -> LibraryScreen(
                 documents = documents,
                 busy = vm.busy,
+                vm = vm,
                 onOpen = { vm.open(Screen.Document(it)) },
                 onScan = { vm.open(Screen.Camera(null)) },
                 onImport = { importPhotos(null) },
+                onImportPdf = { importPdf(null) },
                 onSettings = { vm.open(Screen.Settings) },
             )
             is Screen.Camera -> CameraScreen(s.docId, vm)
             is Screen.Document -> WithDoc(documents, vm, s.id) { doc ->
                 DocumentScreen(
-                    doc, ocrQueue, vm,
+                    doc, ocrQueue, vm, askName = s.askName,
                     onAddPages = { vm.open(Screen.Camera(doc.document.id)) },
                     onImport = { importPhotos(doc.document.id) },
+                    onImportPdf = { importPdf(doc.document.id) },
                 )
             }
             is Screen.Page -> WithDoc(documents, vm, s.docId) { doc ->

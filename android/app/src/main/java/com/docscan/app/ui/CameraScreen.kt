@@ -114,6 +114,7 @@ import kotlin.math.max
 
 enum class ScanMode(val label: Int, val help: Int) {
     DOCUMENT(R.string.mode_document, R.string.help_document),
+    TEXT(R.string.mode_text, R.string.help_text),
     BOOK(R.string.mode_book, R.string.help_book),
     ID(R.string.mode_id, R.string.help_id),
     QR(R.string.mode_qr, R.string.help_qr),
@@ -203,7 +204,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 val q = Geometry.detect(bmp) ?: liveQuad
                 val thumb = ImageProcessor.capSize(Geometry.warp(bmp, q, 400), 200)
                 when (shotMode) {
-                    ScanMode.DOCUMENT -> Triple(listOf(NewPage(repo.saveCapture(bmp), q)), null, thumb)
+                    ScanMode.DOCUMENT, ScanMode.TEXT -> Triple(listOf(NewPage(repo.saveCapture(bmp), q)), null, thumb)
                     ScanMode.BOOK -> {
                         val photo = repo.saveCapture(bmp)
                         val (left, right) = (q ?: Quad.FULL).splitVertical()
@@ -258,7 +259,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 if (ScanMode.BOOK in usedModes) add(Tags.BOOKS)
                 if (ScanMode.ID in usedModes) add(Tags.IDS)
             }
-            vm.addCaptured(docId, pages.toList() + extra, tags)
+            vm.addCaptured(docId, pages.toList() + extra, tags, openText = ScanMode.TEXT in usedModes)
         }
     }
 
@@ -270,6 +271,8 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
     // ID card mode finishes by itself after the back side.
     LaunchedEffect(idShots.size) { if (idShots.size == 2 && mode == ScanMode.ID) finish() }
+    // Text mode: one shot, then straight to its text.
+    LaunchedEffect(usedModes.size, pages.size) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty()) finish() }
 
     // ---- Live analysis: page outline + auto capture, or QR codes
 
@@ -421,7 +424,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     val on = m == mode
                     Box(
                         Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Color.White else Color.Transparent)
-                            .clickable { mode = m }.padding(horizontal = 12.dp),
+                            .testTag("mode_${m.name}").clickable { mode = m }.padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(stringResource(m.label), style = txt(13, FontWeight.SemiBold, if (on) Ink else Color(0xFFC7CBD3))) }
                 }
