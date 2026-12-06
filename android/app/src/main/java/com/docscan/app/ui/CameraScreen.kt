@@ -342,7 +342,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
     // ---- Layout (design: Scanner.dc.html)
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0D10))) {
+    Box(Modifier.fillMaxSize().background(Night)) {
         if (granted) {
             AndroidView({ previewView }, Modifier.fillMaxSize())
             Canvas(Modifier.fillMaxSize()) {
@@ -433,9 +433,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 // Captured stack
                 Box(Modifier.size(56.dp, 72.dp).clickable(enabled = shots > 0) { finish() }) {
                     if (shots > 0) {
-                        Box(Modifier.offset(6.dp, 0.dp).size(48.dp, 64.dp).rotate(6f).clip(RoundedCornerShape(4.dp)).background(Color(0xFFDADDE3)))
-                        Box(Modifier.offset(2.dp, 4.dp).size(48.dp, 64.dp).rotate(-3f).clip(RoundedCornerShape(4.dp)).background(Color(0xFFECEEF1)))
-                        Box(Modifier.offset(4.dp, 6.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(4.dp)).background(Color.White)) {
+                        Box(Modifier.offset(6.dp, 0.dp).size(48.dp, 64.dp).rotate(6f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFDADDE3)))
+                        Box(Modifier.offset(2.dp, 4.dp).size(48.dp, 64.dp).rotate(-3f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFECEEF1)))
+                        Box(Modifier.offset(4.dp, 6.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(RadiusInner)).background(Color.White)) {
                             lastThumb?.let { Image(it, stringResource(R.string.captured_review, shots), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
                         Box(
@@ -474,7 +474,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.code_found), style = txt(17, FontWeight.SemiBold))
                 Text(code, style = txt(16).copy(textDirection = TextDirection.Content),
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ground).padding(14.dp))
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(RadiusContainer)).background(Ground).padding(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton(stringResource(R.string.copy), Modifier.weight(1f)) {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

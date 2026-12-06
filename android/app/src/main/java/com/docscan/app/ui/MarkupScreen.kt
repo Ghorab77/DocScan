@@ -305,7 +305,7 @@ fun DarkButton(
     enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit,
 ) {
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) Accent else DarkTile).clickable(enabled = enabled, onClick = onClick),
+        modifier.height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (selected) Accent else DarkTile).clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (enabled) Color.White else Color(0x66FFFFFF)
@@ -337,7 +337,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                 for (id in ids) {
                     val img = remember(id) { BitmapFactory.decodeFile(store.signature(id).path)?.asImageBitmap() }
                     Box(
-                        Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp))
+                        Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(RadiusContainer)).border(1.dp, Line, RoundedCornerShape(RadiusContainer))
                             .clickable { onPick(id) }.padding(8.dp)
                     ) {
                         if (img != null) Image(img, null, Modifier.fillMaxSize())
@@ -346,7 +346,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                     }
                 }
                 Box(
-                    Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Control, RoundedCornerShape(12.dp))
+                    Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(RadiusContainer)).border(1.dp, Control, RoundedCornerShape(RadiusContainer))
                         .clickable { drawing = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -372,7 +372,7 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
         title = { Text(stringResource(R.string.new_signature)) },
         text = {
             Box(
-                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)).background(Ground).border(1.dp, Line, RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(RadiusContainer)).background(Ground).border(1.dp, Line, RoundedCornerShape(RadiusContainer))
                     .testTag("signature_pad")
             ) {
                 if (strokes.isEmpty() && current.isEmpty()) Text(stringResource(R.string.sign_here), style = txt(15, color = Control), modifier = Modifier.align(Alignment.Center))

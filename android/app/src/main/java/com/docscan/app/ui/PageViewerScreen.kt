@@ -123,14 +123,14 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 val on = page.scanFilter == f
                 val look = looks.getValue(f)
                 Column(
-                    Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !on) { vm.setFilter(page, f) },
+                    Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(enabled = !on) { vm.setFilter(page, f) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Column(
                         Modifier.padding(3.dp)
-                            .border(if (on) 3.dp else 1.dp, if (on) Accent else Color(0xFF3A3F48), RoundedCornerShape(10.dp))
+                            .border(if (on) 3.dp else 1.dp, if (on) Accent else DarkLine, RoundedCornerShape(RadiusElement))
                             .padding(if (on) 3.dp else 1.dp)
-                            .size(58.dp, 72.dp).clip(RoundedCornerShape(8.dp)).background(look.bg)
+                            .size(58.dp, 72.dp).clip(RoundedCornerShape(RadiusElement)).background(look.bg)
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -183,7 +183,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             onDismissRequest = { confirmDelete = false },
             title = { Text(stringResource(R.string.delete_page_q)) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; vm.deletePage(page) }) { Text(stringResource(R.string.delete), color = Color(0xFFD92D20)) }
+                TextButton(onClick = { confirmDelete = false; vm.deletePage(page) }) { Text(stringResource(R.string.delete), color = ErrorText) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )

@@ -12,7 +12,7 @@
         android:fillColor="#C9D5FF"
         android:pathData="M62,32l10,10h-8a2,2 0,0 1,-2 -2z" />
     <!-- text lines -->
-    <path android:fillColor="#2B59FF" android:pathData="M44,48h20v3H44z" />
+    <path android:fillColor="#0064E0" android:pathData="M44,48h20v3H44z" />
     <path android:fillColor="#9DB1FF" android:pathData="M44,55h24v2.5H44z" />
     <path android:fillColor="#9DB1FF" android:pathData="M44,61h22v2.5H44z" />
     <path android:fillColor="#9DB1FF" android:pathData="M44,67h16v2.5H44z" />

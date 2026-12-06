@@ -62,27 +62,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// Design tokens (design/project/*.dc.html)
-val Accent = Color(0xFF2B59FF)
-val Ground = Color(0xFFF3F4F6)
-val Ink = Color(0xFF0F1115)
-val Sub = Color(0xFF5B616E)
-val Muted = Color(0xFF3D4350)
-val Line = Color(0xFFE3E5EA)
-val Divider = Color(0xFFECEEF1)
-val Field = Color(0xFFE6E8EC)
-val Green = Color(0xFF1F7A45)
-val Night = Color(0xFF0F1115)
-val Dark = Color(0xFF16181D)
-val DarkTile = Color(0xFF22262D)
-val DarkLine = Color(0xFF262A31)
-val OnDark = Color(0xFFE6E8EC)
-val Faint = Color(0xFFA3A9B5) // text and icons on dark surfaces only
-/** Unselected controls and dashed outlines on light surfaces (3:1 against Ground and Card). */
-val Control = Color(0xFF7A808C)
-/** Raised light surface: white tinted a little toward the accent. */
-val Card = Color(0xFFFCFCFD)
-val Danger = Color(0xFFFF8A80)
+// Design tokens: Astryx core theme (light and dark sets), as written in DESIGN.md.
+val Accent = Color(0xFF0064E0)         // --color-accent
+val AccentMuted = Color(0x330082FB)    // --color-accent-muted
+val Ground = Color(0xFFF1F4F7)         // --color-background-body
+val Card = Color(0xFFFFFFFF)           // --color-background-surface
+val Ink = Color(0xFF0A1317)            // --color-text-primary
+val Sub = Color(0xFF445564)            // --color-text-secondary
+val Muted = Color(0xFF4E606F)          // --color-icon-secondary
+val Line = Color(0x19053659)           // --color-border
+val Divider = Color(0x19053659)        // --color-border
+val Field = Color(0x1A053659)          // --color-neutral
+val Control = Color(0xFF878D95)        // --color-border-control (3:1 on light surfaces)
+val TextDisabled = Color(0xFFA4B0BC)   // --color-text-disabled
+val Green = Color(0xFF0D8626)          // --color-success
+val ErrorText = Color(0xFFD31130)      // --color-text-error (destructive labels)
+// Dark set: camera, page viewer, crop, text, redact and sign
+val Night = Color(0xFF111112)          // --color-background-body (dark)
+val Dark = Color(0xFF111112)
+val DarkTile = Color(0xFF1F1F22)       // --color-background-surface (dark)
+val DarkLine = Color(0xFF494D53)       // --color-border-emphasized (dark)
+val OnDark = Color(0xFFDFE2E5)         // --color-text-primary (dark)
+val Faint = Color(0xFFB0B5BB)          // --color-text-secondary (dark); dark surfaces only
+val Danger = Color(0xFFF5394F)         // --color-error (dark)
+
+// Astryx corner radii
+val RadiusInner = 4.dp
+val RadiusElement = 8.dp
+val RadiusContainer = 12.dp
 
 val Plex = FontFamily(
     Font(R.font.plex_regular, FontWeight.Normal),
@@ -106,13 +113,30 @@ fun DocScanTheme(content: @Composable () -> Unit) {
         primary = Accent, onPrimary = Color.White, background = Ground, onBackground = Ink,
         surface = Card, onSurface = Ink, surfaceVariant = Field, onSurfaceVariant = Sub,
         surfaceContainer = Card, surfaceContainerLow = Card, surfaceContainerHigh = Card, surfaceContainerLowest = Card,
-        outline = Line, outlineVariant = Divider, error = Color(0xFFD92D20),
+        outline = Line, outlineVariant = Divider, error = ErrorText,
     )
     MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
 
 fun txt(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink) =
-    TextStyle(fontFamily = Plex, fontSize = size.sp, fontWeight = weight, color = color)
+    TextStyle(fontFamily = Plex, fontSize = typeStep(size).sp, fontWeight = weight, color = color)
+
+/**
+ * Astryx mobile type scale: base max(14, 16) = 16, ratio 1.2 pinned at Display 1, giving
+ * 12, 14, 16, 19, 22, 26, 30, 36, 42. Any size asked for snaps to the nearest step.
+ */
+fun typeStep(size: Int): Int = when {
+    size < 10 -> size
+    size <= 12 -> 12
+    size <= 14 -> 14
+    size <= 17 -> 16
+    size <= 20 -> 19
+    size <= 23 -> 22
+    size <= 27 -> 26
+    size <= 32 -> 30
+    size <= 38 -> 36
+    else -> 42
+}
 
 private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -132,12 +156,12 @@ fun FileImage(
     }
     val b = bitmap
     if (b != null) Image(b.asImageBitmap(), null, modifier, contentScale = contentScale, colorFilter = colorFilter)
-    else Box(modifier.background(Color(0x0F000000)))
+    else Box(modifier.background(Field))
 }
 
 /** A page thumbnail as a sheet of paper: white, soft shadow. */
 @Composable
-fun Paper(file: File, version: Int, modifier: Modifier = Modifier, radius: Dp = 6.dp) {
+fun Paper(file: File, version: Int, modifier: Modifier = Modifier, radius: Dp = RadiusInner) {
     Box(modifier.shadow(5.dp, RoundedCornerShape(radius), ambientColor = Color(0x22000000)).clip(RoundedCornerShape(radius)).background(Card)) {
         FileImage(file, version, Modifier.matchParentSize())
     }
@@ -194,7 +218,7 @@ fun Header(
 fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onClick: () -> Unit) {
     Text(
         text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color),
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp),
+        modifier = Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp),
     )
 }
 
@@ -202,7 +226,7 @@ fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onCli
 @Composable
 fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
+        Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(28.dp), tint = color)
@@ -225,7 +249,7 @@ fun PillButton(text: String, onClick: () -> Unit) {
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
+        modifier.height(56.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
             .clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -237,7 +261,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector
 @Composable
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(14.dp),
+        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(RadiusContainer),
         color = Card, border = BorderStroke(1.dp, Line),
     ) {
         Box(contentAlignment = Alignment.Center) { Text(text, style = txt(15, FontWeight.SemiBold)) }
@@ -247,12 +271,12 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> 
 /** iOS-style segmented control. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, fill: Boolean = false, onSelect: (T) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(Divider).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.clip(RoundedCornerShape(RadiusElement)).background(Divider).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((value, label) in options) {
             val on = value == selected
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier)
-                    .height(38.dp).clip(RoundedCornerShape(8.dp))
+                    .height(38.dp).clip(RoundedCornerShape(RadiusElement))
                     .background(if (on) Color.White else Color.Transparent)
                     .clickable { onSelect(value) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -265,7 +289,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
 @Composable
 fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
@@ -277,7 +301,7 @@ fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: ()
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(14.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(RadiusContainer)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusContainer))
             .padding(horizontal = 14.dp)
     ) { content() }
 }
@@ -310,7 +334,7 @@ fun PickerSheet(
 fun RowScope.SheetButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val bg = when { !primary -> Divider; enabled -> Accent; else -> Accent.copy(alpha = 0.45f) }
     Box(
-        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(bg).clickable(enabled = enabled, onClick = onClick),
+        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(bg).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = txt(16, FontWeight.SemiBold, if (primary) Card else Ink), maxLines = 1) }
 }

@@ -112,7 +112,7 @@ fun LibraryScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = Color(0xFF1F8A4C))
+                        Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = Green)
                         Text(stringResource(R.string.on_device_only), style = txt(12, FontWeight.Medium, Muted))
                     }
                     Spacer(Modifier.weight(1f))
@@ -140,7 +140,7 @@ fun LibraryScreen(
                         DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, onClick = { folderMenu = false; renameFolder = true })
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete_folder), color = Color(0xFFD92D20)) },
+                                text = { Text(stringResource(R.string.delete_folder), color = ErrorText) },
                                 onClick = { folderMenu = false; deleteFolder = true },
                             )
                         }
@@ -149,7 +149,7 @@ fun LibraryScreen(
                 Text(folder ?: stringResource(R.string.documents), style = txt(34, FontWeight.Bold), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Field).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(RadiusContainer)).background(Field).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = Sub)
@@ -175,7 +175,7 @@ fun LibraryScreen(
                 if (folder == null && q.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (f in folders) FolderTile(f, all.count { it.document.folder == f }) { vm.folder = f }
                     Row(
-                        Modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Control, RoundedCornerShape(12.dp))
+                        Modifier.height(56.dp).clip(RoundedCornerShape(RadiusContainer)).border(1.dp, Control, RoundedCornerShape(RadiusContainer))
                             .clickable { newFolder = true }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -229,7 +229,7 @@ fun LibraryScreen(
         title = { Text(stringResource(R.string.delete_folder_q, folder)) },
         text = { Text(stringResource(R.string.delete_folder_body)) },
         confirmButton = {
-            TextButton(onClick = { deleteFolder = false; vm.deleteFolder(folder) }) { Text(stringResource(R.string.delete_folder), color = Color(0xFFD92D20)) }
+            TextButton(onClick = { deleteFolder = false; vm.deleteFolder(folder) }) { Text(stringResource(R.string.delete_folder), color = ErrorText) }
         },
         dismissButton = { TextButton(onClick = { deleteFolder = false }) { Text(stringResource(R.string.cancel)) } },
     )
@@ -238,8 +238,8 @@ fun LibraryScreen(
 @Composable
 private fun FolderTile(name: String, count: Int, onClick: () -> Unit) {
     Row(
-        Modifier.testTag("folder_tile").height(56.dp).clip(RoundedCornerShape(12.dp)).background(Card)
-            .border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.testTag("folder_tile").height(56.dp).clip(RoundedCornerShape(RadiusContainer)).background(Card)
+            .border(1.dp, Line, RoundedCornerShape(RadiusContainer)).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = Accent)
@@ -271,9 +271,9 @@ private fun DocCard(doc: DocumentWithPages, onClick: () -> Unit) {
     val context = LocalContext.current
     val store = PageStore(context)
     val first = doc.orderedPages.firstOrNull()
-    Column(Modifier.testTag("doc_card").clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.testTag("doc_card").clip(RoundedCornerShape(RadiusContainer)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(14.dp)),
+            Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(RadiusContainer)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusContainer)),
             contentAlignment = Alignment.Center,
         ) {
             if (first != null) Paper(store.thumb(first.id), first.version, Modifier.size(112.dp, 152.dp), radius = 2.dp)

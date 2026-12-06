@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 private data class FormatRow(val format: ExportFormat, val ext: String, val label: Int, val desc: Int, val tint: Color, val ink: Color, val share: Int)
 
 private val formats = listOf(
-    FormatRow(ExportFormat.PDF, "PDF", R.string.format_pdf, R.string.format_pdf_desc, Color(0xFFE8EEFF), Color(0xFF1C3FD1), R.string.share_pdf),
+    FormatRow(ExportFormat.PDF, "PDF", R.string.format_pdf, R.string.format_pdf_desc, AccentMuted, Color(0xFF042F97), R.string.share_pdf),
     FormatRow(ExportFormat.IMAGES, "JPG", R.string.format_images, R.string.format_images_desc, Color(0xFFFFF1E6), Color(0xFF9A3412), R.string.share_images),
     FormatRow(ExportFormat.TEXT, "TXT", R.string.format_text, R.string.format_text_desc, Color(0xFFECEEF1), Color(0xFF3D4350), R.string.share_text),
     FormatRow(ExportFormat.XLSX, "XLS", R.string.format_excel, R.string.format_excel_desc, Color(0xFFE6F5EC), Color(0xFF166534), R.string.share_excel),
@@ -94,12 +94,12 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 for (f in formats) {
                     val on = f.format == picked
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(Card)
-                            .border(if (on) 2.dp else 1.dp, if (on) Accent else Line, RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(RadiusContainer)).background(Card)
+                            .border(if (on) 2.dp else 1.dp, if (on) Accent else Line, RoundedCornerShape(RadiusContainer))
                             .clickable { picked = f.format }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(f.tint), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(RadiusElement)).background(f.tint), contentAlignment = Alignment.Center) {
                             Text(f.ext, style = txt(11, FontWeight.Bold, f.ink))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

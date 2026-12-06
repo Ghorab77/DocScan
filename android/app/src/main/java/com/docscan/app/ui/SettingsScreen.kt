@@ -186,7 +186,7 @@ private fun PasswordDialog(confirm: Boolean, body: String, onDismiss: () -> Unit
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (error != null) Text(error, style = txt(13, color = Color(0xFFD92D20)))
+                if (error != null) Text(error, style = txt(13, color = ErrorText))
             }
         },
         confirmButton = { TextButton(enabled = ok, onClick = { onOk(a) }) { Text(stringResource(R.string.done)) } },

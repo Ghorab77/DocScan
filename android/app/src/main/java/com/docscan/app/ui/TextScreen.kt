@@ -71,7 +71,7 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
         .filter { it.isNotBlank() }.joinToString("\n\n")
 
     Box(Modifier.fillMaxSize().background(Night)) {
-        Box(Modifier.fillMaxWidth().height(120.dp).background(Color(0xFF2A2E36)))
+        Box(Modifier.fillMaxWidth().height(120.dp).background(DarkTile))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp)
                 .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(Card)
@@ -115,7 +115,7 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
                     pages.forEach { vm.readPageAgain(it) }
                 }
                 Box(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent)
+                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(Accent)
                         .clickable(enabled = !working) {
                             if (!tableTab) {
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -177,7 +177,7 @@ private fun TableBody(pages: List<List<com.docscan.app.ocr.OcrLine>>, headers: B
             if (table == null) return@forEachIndexed
             if (headers) Text(stringResource(R.string.page_n, i + 1), style = txt(12, FontWeight.SemiBold, Accent))
             CompositionLocalProvider(LocalLayoutDirection provides if (table.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp))) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RadiusContainer)).border(1.dp, Line, RoundedCornerShape(RadiusContainer))) {
                     table.rows.forEachIndexed { r, row ->
                         if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
                         Row(Modifier.fillMaxWidth().background(if (r == 0) Ground else Color.White)) {

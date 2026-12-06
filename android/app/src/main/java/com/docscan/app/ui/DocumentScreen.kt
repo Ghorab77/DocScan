@@ -147,7 +147,7 @@ fun DocumentScreen(
                     DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = { menu = false; print(doc) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.read_text_again)) }, onClick = { menu = false; vm.readAgain(doc) })
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete_document), color = Color(0xFFD92D20)) },
+                        text = { Text(stringResource(R.string.delete_document), color = ErrorText) },
                         onClick = { menu = false; deleting = true },
                     )
                 }
@@ -156,7 +156,7 @@ fun DocumentScreen(
         }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(doc.document.title, style = txt(28, FontWeight.Bold), maxLines = 2,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { renaming = true })
+                modifier = Modifier.clip(RoundedCornerShape(RadiusInner)).clickable { renaming = true })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
                 val meta = txt(13, color = Sub)
                 Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), style = meta)
@@ -181,13 +181,13 @@ fun DocumentScreen(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in doc.document.tagList) {
                     Box(
-                        Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(8.dp))
+                        Modifier.height(28.dp).clip(RoundedCornerShape(RadiusElement)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusElement))
                             .clickable { tagging = true }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(tagLabel(t), style = txt(12, FontWeight.SemiBold, Muted)) }
                 }
                 Box(
-                    Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).dashedBorder().clickable { tagging = true }.padding(horizontal = 10.dp),
+                    Modifier.height(28.dp).clip(RoundedCornerShape(RadiusElement)).dashedBorder().clickable { tagging = true }.padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(R.string.add_tag), style = txt(12, FontWeight.SemiBold, Muted)) }
             }
@@ -202,7 +202,7 @@ fun DocumentScreen(
             itemsIndexed(pages, key = { _, p -> p.id }) { i, page ->
                 val on = page.id in chosen
                 Column(
-                    Modifier.testTag("page_$i").clip(RoundedCornerShape(8.dp)).clickable {
+                    Modifier.testTag("page_$i").clip(RoundedCornerShape(RadiusElement)).clickable {
                         if (selecting) { if (on) chosen.remove(page.id) else chosen.add(page.id) } else vm.open(Screen.Page(id, i))
                     },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -227,7 +227,7 @@ fun DocumentScreen(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
             if (selecting) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 val some = chosen.isNotEmpty()
-                val tint = if (some) Muted else Faint
+                val tint = if (some) Muted else TextDisabled
                 NavItem(Icons.AutoMirrored.Outlined.NoteAdd, stringResource(R.string.new_document), tint) {
                     if (some) { vm.extractPages(chosenInOrder(), context.getString(R.string.extract_title, doc.document.title)); endSelection() }
                 }
@@ -235,7 +235,7 @@ fun DocumentScreen(
                 NavItem(Icons.Outlined.Dashboard, stringResource(R.string.collage), tint) {
                     if (some) { vm.collage(id, chosenInOrder()); endSelection() }
                 }
-                NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) Color(0xFFD92D20) else Faint) { if (some) deletingPages = true }
+                NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled) { if (some) deletingPages = true }
             } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.add_pages), Accent, onAddPages)
                 NavItem(Icons.Outlined.SwapVert, stringResource(R.string.reorder), Muted) { reordering = true }
@@ -272,7 +272,7 @@ fun DocumentScreen(
             title = { Text(stringResource(R.string.delete_document_q)) },
             text = { Text(stringResource(R.string.delete_document_body)) },
             confirmButton = {
-                TextButton(onClick = { deleting = false; vm.deleteDocument(id) }) { Text(stringResource(R.string.delete), color = Color(0xFFD92D20)) }
+                TextButton(onClick = { deleting = false; vm.deleteDocument(id) }) { Text(stringResource(R.string.delete), color = ErrorText) }
             },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -290,7 +290,7 @@ fun DocumentScreen(
         title = { Text(pluralStringResource(R.plurals.delete_pages_q, chosen.size, chosen.size)) },
         confirmButton = {
             TextButton(onClick = { deletingPages = false; vm.deletePages(chosenInOrder()); endSelection() }) {
-                Text(stringResource(R.string.delete), color = Color(0xFFD92D20))
+                Text(stringResource(R.string.delete), color = ErrorText)
             }
         },
         dismissButton = { TextButton(onClick = { deletingPages = false }) { Text(stringResource(R.string.cancel)) } },
@@ -309,7 +309,7 @@ fun DocumentScreen(
 }
 
 private fun Modifier.dashedBorder() = this.then(
-    Modifier.border(1.dp, Control, RoundedCornerShape(8.dp))
+    Modifier.border(1.dp, Control, RoundedCornerShape(RadiusElement))
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -360,10 +360,10 @@ private fun ReorderSheet(doc: DocumentWithPages, store: PageStore, onDone: (List
                     Spacer(Modifier.width(14.dp))
                     Text(stringResource(R.string.page_n, i + 1), style = txt(15), modifier = Modifier.weight(1f))
                     IconButton(enabled = i > 0, onClick = { order.add(i - 1, order.removeAt(i)) }) {
-                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up), tint = if (i > 0) Ink else Line)
+                        Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.move_up), tint = if (i > 0) Ink else TextDisabled)
                     }
                     IconButton(enabled = i < order.lastIndex, onClick = { order.add(i + 1, order.removeAt(i)) }) {
-                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down), tint = if (i < order.lastIndex) Ink else Line)
+                        Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.move_down), tint = if (i < order.lastIndex) Ink else TextDisabled)
                     }
                 }
             }
@@ -390,15 +390,15 @@ private fun DocumentPicker(
                 itemsIndexed(others, key = { _, d -> d.document.id }) { _, d ->
                     val on = d.document.id in picked
                     Row(
-                        Modifier.fillMaxWidth().testTag("pick_doc").clip(RoundedCornerShape(8.dp)).clickable {
+                        Modifier.fillMaxWidth().testTag("pick_doc").clip(RoundedCornerShape(RadiusElement)).clickable {
                             if (!multiple) picked.clear()
                             if (on) picked.remove(d.document.id) else picked.add(d.document.id)
                         }.heightIn(min = 52.dp).padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
-                            Modifier.size(22.dp).clip(if (multiple) RoundedCornerShape(5.dp) else CircleShape)
-                                .background(if (on) Accent else Card).border(2.dp, if (on) Accent else Control, if (multiple) RoundedCornerShape(5.dp) else CircleShape),
+                            Modifier.size(22.dp).clip(if (multiple) RoundedCornerShape(RadiusInner) else CircleShape)
+                                .background(if (on) Accent else Card).border(2.dp, if (on) Accent else Control, if (multiple) RoundedCornerShape(RadiusInner) else CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(15.dp), tint = Color.White) }
                         Column(Modifier.weight(1f)) {
@@ -427,7 +427,7 @@ private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Uni
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 itemsIndexed(listOf("") + folders, key = { _, f -> "f:$f" }) { _, f ->
                     Row(
-                        Modifier.fillMaxWidth().testTag("pick_folder").clip(RoundedCornerShape(8.dp)).clickable { onPick(f) }
+                        Modifier.fillMaxWidth().testTag("pick_folder").clip(RoundedCornerShape(RadiusElement)).clickable { onPick(f) }
                             .padding(vertical = 12.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -438,7 +438,7 @@ private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Uni
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { making = true }.padding(vertical = 12.dp, horizontal = 4.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(RadiusElement)).clickable { making = true }.padding(vertical = 12.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(Icons.Outlined.CreateNewFolder, null, tint = Accent)
