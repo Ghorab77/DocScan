@@ -189,9 +189,9 @@
     <string name="locked">DocScan is locked</string>
     <string name="unlock">Unlock</string>
     <string name="unlock_reason">Unlock your documents</string>
-    <string name="save_to_photos">Save to Photos</string>
-    <string name="saved_to_photos">Saved to Photos, album DocScan: %1$d</string>
-    <string name="save_photos_failed">Could not save to Photos: %1$s</string>
+    <string name="save_to_photos">Save to gallery</string>
+    <string name="saved_to_photos">Saved to the gallery, album DocScan: %1$d</string>
+    <string name="save_photos_failed">Could not save to the gallery: %1$s</string>
     <string name="mode_text">Text</string>
     <string name="help_text">One shot, then the text is read and shown.</string>
     <string name="adjust">Adjust</string>

@@ -397,7 +397,7 @@ class FunctionsTest {
         PDDocument.load(file).use { assertEquals(2, it.numberOfPages) } // no password
     }
 
-    // ---- Save to Photos (gallery album DocScan)
+    // ---- Save to gallery (album DocScan)
 
     @Test fun savesPagesToThePhoneGallery() = runBlocking {
         TestData.allowGalleryWrites()

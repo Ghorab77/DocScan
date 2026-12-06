@@ -193,9 +193,9 @@
     <string name="locked">DocScan مقفل</string>
     <string name="unlock">فتح</string>
     <string name="unlock_reason">افتح مستنداتك</string>
-    <string name="save_to_photos">حفظ في الصور</string>
-    <string name="saved_to_photos">تم الحفظ في الصور، ألبوم DocScan: %1$d</string>
-    <string name="save_photos_failed">تعذر الحفظ في الصور: %1$s</string>
+    <string name="save_to_photos">حفظ في المعرض</string>
+    <string name="saved_to_photos">تم الحفظ في المعرض، ألبوم DocScan: %1$d</string>
+    <string name="save_photos_failed">تعذر الحفظ في المعرض: %1$s</string>
     <string name="mode_text">نص</string>
     <string name="help_text">لقطة واحدة، ثم يُقرأ النص ويُعرض.</string>
     <string name="adjust">ضبط</string>
