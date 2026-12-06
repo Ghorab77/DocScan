@@ -129,8 +129,11 @@ object TestData {
     /** Lets the app write to the gallery on Android 8-9 (Android 10+ needs no permission). */
     fun allowGalleryWrites() {
         if (android.os.Build.VERSION.SDK_INT < 29) {
+            // grantRuntimePermission(String, String) only exists from Android 9; "pm grant" works on 8 too.
+            // Read the output to the end so the command has finished before the test goes on.
             InstrumentationRegistry.getInstrumentation().uiAutomation
-                .grantRuntimePermission(context.packageName, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                .executeShellCommand("pm grant ${context.packageName} ${android.Manifest.permission.WRITE_EXTERNAL_STORAGE}")
+                .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { s -> s.readBytes() } }
         }
     }
 
