@@ -157,16 +157,41 @@ class Exporter(private val context: Context) {
             } else {
                 @Suppress("DEPRECATION")
                 val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), GALLERY_ALBUM)
-                if (!album.isDirectory && !album.mkdirs()) error("Cannot create the $GALLERY_ALBUM album in Pictures")
                 var out = File(album, fileName)
                 var n = 2
                 while (out.exists()) out = File(album, "${name}_${i + 1} ($n).jpg").also { n++ }
-                jpeg.copyTo(out)
-                MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf("image/jpeg"), null)
+                if ((album.isDirectory || album.mkdirs()) && runCatching { jpeg.copyTo(out) }.isSuccess) {
+                    MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf("image/jpeg"), null)
+                } else {
+                    // Android 8-9 applies a storage permission granted while the app runs only to new
+                    // processes. The media store already sees it, so let it create and write the file.
+                    out.delete()
+                    saveThroughMediaStore(jpeg, out)
+                }
             }
             saved++
         }
         return saved
+    }
+
+    /** Android 8-9: the media store creates [target] (and its album) and the app writes into it. */
+    private fun saveThroughMediaStore(jpeg: File, target: File) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, target.name)
+            put(MediaStore.Images.Media.TITLE, target.nameWithoutExtension)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            @Suppress("DEPRECATION") put(MediaStore.Images.Media.DATA, target.path)
+            put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Cannot create the $GALLERY_ALBUM album in Pictures")
+        try {
+            (resolver.openOutputStream(uri) ?: error("Cannot write to the gallery")).use { out -> jpeg.inputStream().use { it.copyTo(out) } }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.SIZE, jpeg.length()) }, null, null)
+        } catch (t: Throwable) {
+            resolver.delete(uri, null, null); throw t
+        }
     }
 
     /** A plain PDF of the document for printing (no password, no watermark). */

@@ -76,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
@@ -369,6 +370,8 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
     val ink = Color(0xFF1B2A6B)
     AlertDialog(
         onDismissRequest = onCancel,
+        // A stroke that runs past the pad must not throw the signature away: only Cancel or Back close it.
+        properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.new_signature)) },
         text = {
             Box(

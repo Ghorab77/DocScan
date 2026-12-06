@@ -139,7 +139,7 @@ object TestData {
             @Suppress("DEPRECATION")
             val pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
             val probe = java.io.File(pictures, ".docscan-probe")
-            val end = System.currentTimeMillis() + 15_000
+            val end = System.currentTimeMillis() + 3_000
             while (System.currentTimeMillis() < end) {
                 if (runCatching { pictures.mkdirs(); probe.writeText("ok"); probe.delete() }.getOrDefault(false)) break
                 Thread.sleep(300)
