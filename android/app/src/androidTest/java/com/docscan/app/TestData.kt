@@ -134,6 +134,16 @@ object TestData {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .executeShellCommand("pm grant ${context.packageName} ${android.Manifest.permission.WRITE_EXTERNAL_STORAGE}")
                 .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { s -> s.readBytes() } }
+            // Android applies a new storage permission to a running app a moment later: wait until
+            // shared storage is writable, as it is by the time a person has tapped Allow.
+            @Suppress("DEPRECATION")
+            val pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
+            val probe = java.io.File(pictures, ".docscan-probe")
+            val end = System.currentTimeMillis() + 15_000
+            while (System.currentTimeMillis() < end) {
+                if (runCatching { pictures.mkdirs(); probe.writeText("ok"); probe.delete() }.getOrDefault(false)) break
+                Thread.sleep(300)
+            }
         }
     }
 

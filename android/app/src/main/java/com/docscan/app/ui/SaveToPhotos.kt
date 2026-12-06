@@ -17,7 +17,9 @@ import androidx.core.content.ContextCompat
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
 import com.docscan.app.export.Quality
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Saving pages to the phone's gallery (album "DocScan"), with the storage permission on Android 8-9. */
 class SaveToPhotos(val run: (DocumentWithPages, Quality) -> Unit, val working: () -> Boolean)
@@ -32,10 +34,14 @@ fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
     fun save(doc: DocumentWithPages, quality: Quality) {
         working = true
         scope.launch {
-            vm.saveToGallery(doc, quality)
-                .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
-            working = false
+            val result = vm.saveToGallery(doc, quality)
+            // A toast needs the main thread; the scope's thread is not guaranteed to be it.
+            withContext(Dispatchers.Main) {
+                result
+                    .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                working = false
+            }
         }
     }
 

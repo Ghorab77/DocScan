@@ -156,7 +156,8 @@ class Exporter(private val context: Context) {
                 }
             } else {
                 @Suppress("DEPRECATION")
-                val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), GALLERY_ALBUM).apply { mkdirs() }
+                val album = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), GALLERY_ALBUM)
+                if (!album.isDirectory && !album.mkdirs()) error("Cannot create the $GALLERY_ALBUM album in Pictures")
                 var out = File(album, fileName)
                 var n = 2
                 while (out.exists()) out = File(album, "${name}_${i + 1} ($n).jpg").also { n++ }

@@ -116,12 +116,23 @@ class ScreensTest {
     @Test fun signDrawsSavesAndPlacesASignature() {
         val id = openNewDocument()
         click(s(R.string.sign))
-        waitText(s(R.string.sign_here))
-        waitTag("signature_pad")
-        rule.onAllNodesWithTag("signature_pad").onFirst().performTouchInput {
-            swipe(centerLeft + Offset(width * 0.1f, 0f), centerRight - Offset(width * 0.1f, height * 0.2f), 500)
+        // Draw on the pad; if a phone took the swipe as a dismiss, open the pad again and redraw.
+        for (attempt in 1..3) {
+            waitText(s(R.string.sign_here))
+            waitTag("signature_pad")
+            rule.onAllNodesWithTag("signature_pad").onFirst().performTouchInput {
+                swipe(centerLeft + Offset(width * 0.15f, 0f), centerRight - Offset(width * 0.15f, height * 0.2f), 500)
+            }
+            rule.waitForIdle()
+            val inked = runCatching {
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithText(s(R.string.sign_here)).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isNotEmpty()
+                }
+            }.isSuccess
+            if (inked) break
+            if (rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isEmpty()) click(s(R.string.sign))
         }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText(s(R.string.sign_here)).fetchSemanticsNodes().isEmpty() } // ink on the pad
         click(s(R.string.save))
         click(s(R.string.done))
         waitFor("signature placed") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.SIGN } }
