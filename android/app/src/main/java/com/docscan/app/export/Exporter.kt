@@ -163,14 +163,20 @@ class Exporter(private val context: Context) {
                 if ((album.isDirectory || album.mkdirs()) && runCatching { jpeg.copyTo(out) }.isSuccess) {
                     MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf("image/jpeg"), null)
                 } else {
-                    // Android 8-9 applies a storage permission granted while the app runs only to new
-                    // processes. The media store already sees it, so let it create and write the file.
+                    // Android 8-9 can leave the app's own view of shared storage read-only even with the
+                    // permission granted. The media store writes for it, but cannot make the album folder,
+                    // so the picture goes straight into Pictures if the album is missing.
                     out.delete()
+                    val pictures = album.parentFile
+                    val target = if (album.isDirectory || pictures == null) out else {
+                        var p = File(pictures, fileName); var m = 2
+                        while (p.exists()) p = File(pictures, "${name}_${i + 1} ($m).jpg").also { m++ }
+                        p
+                    }
                     try {
-                        saveThroughMediaStore(jpeg, out)
+                        saveThroughMediaStore(jpeg, target)
                     } catch (t: Throwable) {
                         // Say why, so a report from an Android 8-9 phone can be acted on.
-                        val pictures = album.parentFile
                         val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                             context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
