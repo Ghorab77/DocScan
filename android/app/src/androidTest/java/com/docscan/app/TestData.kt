@@ -134,7 +134,8 @@ object TestData {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .executeShellCommand("pm grant ${context.packageName} ${android.Manifest.permission.WRITE_EXTERNAL_STORAGE}")
                 .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { s -> s.readBytes() } }
-            // Android applies a new storage permission to a running app a moment later: wait until
+            // Android 8-9 may apply the grant only to new processes (the app then saves through the
+            // media store); give it a moment in case this process does pick it up. Wait until
             // shared storage is writable, as it is by the time a person has tapped Allow.
             @Suppress("DEPRECATION")
             val pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES)
