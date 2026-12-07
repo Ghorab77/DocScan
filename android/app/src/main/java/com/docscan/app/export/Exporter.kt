@@ -166,7 +166,19 @@ class Exporter(private val context: Context) {
                     // Android 8-9 applies a storage permission granted while the app runs only to new
                     // processes. The media store already sees it, so let it create and write the file.
                     out.delete()
-                    saveThroughMediaStore(jpeg, out)
+                    try {
+                        saveThroughMediaStore(jpeg, out)
+                    } catch (t: Throwable) {
+                        // Say why, so a report from an Android 8-9 phone can be acted on.
+                        val pictures = album.parentFile
+                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        throw IllegalStateException(
+                            "Cannot save to the gallery: ${t.message}; storage ${Environment.getExternalStorageState()}, " +
+                                "Pictures exists ${pictures?.exists()} writable ${pictures?.canWrite()}, permission $granted", t,
+                        )
+                    }
                 }
             }
             saved++

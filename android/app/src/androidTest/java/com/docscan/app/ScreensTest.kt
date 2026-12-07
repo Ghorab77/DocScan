@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -52,6 +54,9 @@ class ScreensTest {
         rule.waitUntil(ms) { rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
     private fun waitTag(tag: String, ms: Long = 20_000) =
         rule.waitUntil(ms) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    /** Every text on screen (all windows), for failure messages. */
+    private fun screenText(): String = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+        .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" | ") { it.text }
     private fun count(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
     /** Seeds a one-page document and opens it from the library. */
@@ -133,7 +138,7 @@ class ScreensTest {
             if (inked) break
             if (rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isEmpty()) click(s(R.string.sign))
         }
-        click(s(R.string.save))
+        runCatching { click(s(R.string.save)) }.onFailure { throw AssertionError("Save not on screen; visible text: ${screenText()}", it) }
         click(s(R.string.done))
         waitFor("signature placed") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.SIGN } }
     }
