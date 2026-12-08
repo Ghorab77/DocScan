@@ -353,7 +353,7 @@ class ScreensTest {
         try {
             rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
             click(s(R.string.save_to_photos))
-            waitFor("page in the gallery", 30) { TestData.galleryCount(prefix) == 1 }
+            waitFor("page in the gallery", 30, { TestData.galleryDump(prefix) }) { TestData.galleryCount(prefix) == 1 }
         } finally {
             TestData.galleryDelete(prefix)
         }

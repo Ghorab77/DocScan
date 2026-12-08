@@ -89,13 +89,14 @@ object TestData {
     fun document(id: Long): DocumentWithPages? = runBlocking { repo.document(id) }
 
     /** Waits until [check] passes, or fails with [what] after [seconds]. */
-    fun waitFor(what: String, seconds: Int = 60, check: () -> Boolean) = runBlocking {
+    fun waitFor(what: String, seconds: Int = 60, explain: (() -> String)? = null, check: () -> Boolean) = runBlocking {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < end) {
             if (runCatching(check).getOrDefault(false)) return@runBlocking
             delay(250)
         }
-        throw AssertionError("Timed out after $seconds s waiting for: $what")
+        val more = explain?.let { "; " + runCatching(it).getOrElse { e -> "($e)" } } ?: ""
+        throw AssertionError("Timed out after $seconds s waiting for: $what$more")
     }
 
     /** Waits for text recognition of every page of the document. */
@@ -148,17 +149,33 @@ object TestData {
         }
     }
 
+    // Android 8-9 may name the row after the file path only, so match the name or the path.
+    @Suppress("DEPRECATION")
+    private val GALLERY_MATCH = "${android.provider.MediaStore.Images.Media.DISPLAY_NAME} LIKE ? OR ${android.provider.MediaStore.Images.Media.DATA} LIKE ?"
+    private fun galleryArgs(prefix: String) = arrayOf("$prefix%", "%/$prefix%")
+
     /** Pictures in the gallery whose file name starts with [prefix]. */
     fun galleryCount(prefix: String): Int {
         val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val name = android.provider.MediaStore.Images.Media.DISPLAY_NAME
-        return context.contentResolver.query(images, arrayOf(name), "$name LIKE ?", arrayOf("$prefix%"), null)?.use { it.count } ?: 0
+        return context.contentResolver.query(images, arrayOf(android.provider.MediaStore.Images.Media._ID), GALLERY_MATCH, galleryArgs(prefix), null)?.use { it.count } ?: 0
+    }
+
+    /** What the gallery holds for [prefix] plus the newest pictures, for failure messages. */
+    fun galleryDump(prefix: String): String {
+        val m = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val cols = arrayOf(android.provider.MediaStore.Images.Media.DISPLAY_NAME, android.provider.MediaStore.Images.Media.DATA, android.provider.MediaStore.Images.Media.SIZE)
+        fun rows(sel: String?, args: Array<String>?) = context.contentResolver.query(m, cols, sel, args, "${android.provider.MediaStore.Images.Media._ID} DESC")?.use { c ->
+            buildList { while (c.moveToNext() && size < 5) add("${c.getString(0)} @ ${c.getString(1)} (${c.getLong(2)} B)") }
+        }
+        @Suppress("DEPRECATION")
+        val files = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES).path)
+            .listFiles()?.filter { it.name.startsWith(prefix) }?.map { "${it.name} ${it.length()} B" }
+        return "matching rows ${rows(GALLERY_MATCH, galleryArgs(prefix))}, newest rows ${rows(null, null)}, files in Pictures $files"
     }
 
     /** Removes the test pictures again. */
     fun galleryDelete(prefix: String) {
         val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val name = android.provider.MediaStore.Images.Media.DISPLAY_NAME
-        runCatching { context.contentResolver.delete(images, "$name LIKE ?", arrayOf("$prefix%")) }
+        runCatching { context.contentResolver.delete(images, GALLERY_MATCH, galleryArgs(prefix)) }
     }
 }

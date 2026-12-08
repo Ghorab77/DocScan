@@ -408,7 +408,7 @@ class FunctionsTest {
         try {
             val saved = Exporter(context).saveToGallery(document(id)!!, Quality.SMALL)
             assertEquals(2, saved)
-            waitFor("2 pictures in the gallery", 30) { TestData.galleryCount(prefix) == 2 }
+            waitFor("2 pictures in the gallery", 30, { TestData.galleryDump(prefix) }) { TestData.galleryCount(prefix) == 2 }
         } finally {
             TestData.galleryDelete(prefix)
         }
