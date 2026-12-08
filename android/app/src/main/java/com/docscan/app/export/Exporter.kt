@@ -129,7 +129,8 @@ class Exporter(private val context: Context) {
 
     /**
      * Saves every page as a JPEG in the phone's gallery, album "DocScan" (Pictures/DocScan).
-     * Android 10+ needs no permission; Android 8-9 needs WRITE_EXTERNAL_STORAGE (asked on screen).
+     * Android 10+ needs no permission; Android 8-9 needs WRITE_EXTERNAL_STORAGE (asked on screen) and,
+     * if the album folder cannot be made, saves straight into Pictures.
      * Returns the number of pages saved.
      */
     fun saveToGallery(doc: DocumentWithPages, quality: Quality): Int {
