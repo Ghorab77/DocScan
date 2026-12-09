@@ -538,7 +538,8 @@ class FunctionsTest {
         val copies = all.filter { it.document.title == "Backup test" }
         assertEquals(2, copies.size)
         val copy = copies.first { it.document.id != id }
-        assertEquals(listOf(Tags.CONTRACTS), copy.document.tagList)
+        // Reading the restored page may add a tag of its own (the test photo looks like a receipt).
+        assertTrue("Restored tags ${copy.document.tagList}", Tags.CONTRACTS in copy.document.tagList)
         assertTrue(repo.store.rendered(copy.orderedPages.first().id).length() > 0)
         assertEquals(20, copy.orderedPages.first().brightness)
         assertEquals(-10, copy.orderedPages.first().contrast)

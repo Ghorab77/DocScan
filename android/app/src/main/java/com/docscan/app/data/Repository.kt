@@ -254,10 +254,11 @@ class Repository private constructor(private val context: Context) {
             try {
                 val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
                 val lines = OcrEngine.get(context).recognize(bitmap)
-                val page = dao.page(pageId) ?: return@launch
+                val docId = dao.page(pageId)?.documentId ?: return@launch
                 val text = lines.joinToString("\n") { it.text }
-                dao.updatePage(page.copy(ocrText = text, ocrJson = lines.toJson()))
-                autoTag(page.documentId, text)
+                // Write the text alone: writing the whole page row would undo an edit made meanwhile.
+                dao.setPageText(pageId, text, lines.toJson())
+                autoTag(docId, text)
             } catch (t: Throwable) {
                 Log.e("DocScan", "OCR failed", t)
             } finally {
@@ -281,7 +282,7 @@ class Repository private constructor(private val context: Context) {
     suspend fun addTags(docId: Long, tags: List<String>) {
         val doc = dao.document(docId)?.document ?: return
         val merged = Tags.join(doc.tagList + tags)
-        if (merged != doc.tags) dao.updateDocument(doc.copy(tags = merged))
+        if (merged != doc.tags) dao.setDocumentTags(docId, merged)
     }
 
     suspend fun setTags(docId: Long, tags: List<String>) = withContext(Dispatchers.IO) {

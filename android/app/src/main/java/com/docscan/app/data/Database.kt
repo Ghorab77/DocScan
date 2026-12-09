@@ -105,6 +105,11 @@ interface DocDao {
 
     @Insert suspend fun insertPages(pages: List<PageEntity>)
     @Update suspend fun updatePage(page: PageEntity)
+    /** Text only, so an edit made while the page was being read (filter, crop, rotate) is kept. */
+    @Query("UPDATE pages SET ocrText = :text, ocrJson = :json WHERE id = :id")
+    suspend fun setPageText(id: String, text: String, json: String?)
+    @Query("UPDATE documents SET tags = :tags WHERE id = :id")
+    suspend fun setDocumentTags(id: Long, tags: String)
     @Update suspend fun updatePages(pages: List<PageEntity>)
     @Query("DELETE FROM pages WHERE id = :id") suspend fun deletePage(id: String)
 
