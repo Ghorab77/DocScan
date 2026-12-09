@@ -107,7 +107,17 @@ jobs:
           set -o pipefail
           REF=android/app/src/screenshotTestDebug/reference
           if [ "${{ inputs.update_screenshots }}" = "true" ] || ! ls "$REF"/*.png >/dev/null 2>&1; then
+            touch shots.start
             gradle -p android updateDebugScreenshotTest --console=plain 2>&1 | tee shots.log
+            # Where the plugin wrote its pictures differs between versions: find them.
+            NEW=$(find android/app/src -name '*.png' -newer shots.start | head -1)
+            if [ -n "$NEW" ]; then REF=$(dirname "$NEW"); fi
+            if ! ls "$REF"/*.png >/dev/null 2>&1; then
+              echo "::error::No reference pictures were made. New pictures anywhere:"
+              find android/app -name '*.png' -newer shots.start | head -10 | while read -r f; do echo "::error::$f"; done
+              grep -E "screenshot|Screenshot|preview|Preview|WARN|warning" shots.log | grep -v "^> Task" | head -15 | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+              exit 1
+            fi
             n=$(ls "$REF"/*.png | wc -l)
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
