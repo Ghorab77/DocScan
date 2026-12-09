@@ -148,7 +148,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.deleteDocument(docId)
     }
 
-    suspend fun saveSignature(bitmap: Bitmap) = repo.saveSignature(bitmap)
+    /**
+     * Saves a drawn signature, then calls [done] on the main thread. Runs in the view model so the
+     * hand-over to the placing step still happens if the pad's window closes in the meantime.
+     */
+    fun saveSignature(bitmap: Bitmap, done: (String) -> Unit) {
+        viewModelScope.launch { done(repo.saveSignature(bitmap)) }
+    }
     fun signatures() = repo.store.signatureIds()
     fun deleteSignature(id: String) = repo.deleteSignature(id)
 

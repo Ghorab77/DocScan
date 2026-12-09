@@ -324,10 +324,11 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
     val store = remember { PageStore(context) }
     var ids by remember { mutableStateOf(vm.signatures()) }
     var drawing by remember { mutableStateOf(ids.isEmpty()) }
-    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     if (drawing) {
-        SignaturePad(onCancel = { if (ids.isEmpty()) onDismiss() else drawing = false }) { bmp ->
-            scope.launch { val id = vm.saveSignature(bmp); onPick(id) }
+        // Once Save is tapped the signature is on its way: ignore Cancel/Back and further taps.
+        SignaturePad(saving = saving, onCancel = { if (!saving) { if (ids.isEmpty()) onDismiss() else drawing = false } }) { bmp ->
+            if (!saving) { saving = true; vm.saveSignature(bmp, onPick) }
         }
         return
     }
@@ -363,7 +364,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
 
 /** Draw a signature with a finger; saved as a transparent PNG cropped to the ink. */
 @Composable
-fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
+fun SignaturePad(saving: Boolean = false, onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -400,7 +401,7 @@ fun SignaturePad(onCancel: () -> Unit, onSave: (Bitmap) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = strokes.isNotEmpty(), onClick = { onSave(renderSignature(strokes, size, ink)) }) { Text(stringResource(R.string.save)) }
+            TextButton(enabled = strokes.isNotEmpty() && !saving, onClick = { onSave(renderSignature(strokes, size, ink)) }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
             Row {
