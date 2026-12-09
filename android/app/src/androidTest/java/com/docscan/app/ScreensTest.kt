@@ -139,7 +139,7 @@ class ScreensTest {
             if (rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isEmpty()) click(s(R.string.sign))
         }
         runCatching { click(s(R.string.save)) }.onFailure { throw AssertionError("Save not on screen; visible text: ${screenText()}", it) }
-        click(s(R.string.done))
+        runCatching { click(s(R.string.done)) }.onFailure { throw AssertionError("Done not on screen after Save; visible text: ${screenText()}", it) }
         waitFor("signature placed") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.SIGN } }
     }
 

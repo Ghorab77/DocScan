@@ -45,7 +45,10 @@ fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
         }
     }
 
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // Android 8-9: read and write together; with write alone the app still cannot write to Pictures.
+    val storage = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = storage.all { result[it] == true || ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
         val job = pending
         pending = null
         if (granted && job != null) save(job.first, job.second)
@@ -55,10 +58,10 @@ fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
     return remember {
         SaveToPhotos(
             run = { doc, quality ->
-                val needs = Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                ) != PackageManager.PERMISSION_GRANTED
-                if (needs) { pending = doc to quality; permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+                val needs = Build.VERSION.SDK_INT < 29 && storage.any {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (needs) { pending = doc to quality; permission.launch(storage) }
                 else save(doc, quality)
             },
             working = { working },
