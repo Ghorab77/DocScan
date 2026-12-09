@@ -89,6 +89,8 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    // Robolectric looks this one up too (compileSdk 35), even though the tests run on Android 14.
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
