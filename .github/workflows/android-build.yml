@@ -50,6 +50,17 @@ jobs:
             exit 1
           fi
 
+      - name: Fetch Robolectric's Android runtimes
+        # Robolectric looks in ~/.m2 before downloading; fetching here (with retries) avoids
+        # downloads failing in the middle of the test run.
+        run: |
+          for v in 14-robolectric-10818077-i7 15-robolectric-12650502-i7; do
+            d="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+            mkdir -p "$d"
+            curl -fsSL --retry 5 --retry-all-errors -o "$d/android-all-instrumented-$v.jar"               "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.jar"
+            ls -l "$d"
+          done
+
       - name: Local tests (Robolectric, no device)
         run: |
           set -o pipefail
