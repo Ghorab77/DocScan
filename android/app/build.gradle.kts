@@ -36,6 +36,8 @@ android {
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("dev")
+            // Coverage of the local tests: gradle createDebugUnitTestCoverageReport
+            enableUnitTestCoverage = true
         }
         release {
             isMinifyEnabled = false
@@ -62,6 +64,9 @@ android {
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
         animationsDisabled = true
+        // Local tests run on GitHub's machine with Robolectric (no device, no Firebase quota).
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     packaging {
@@ -102,6 +107,15 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // Searchable PDF writer (invisible text layer).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Local tests (src/test), run on every GitHub build with Robolectric.
+    testImplementation(composeBom)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.test.ext:junit-ktx:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 
     // Instrumented tests, run on Firebase Test Lab devices.
     androidTestImplementation(composeBom)
