@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("com.android.compose.screenshot")
 }
 
 android {
@@ -55,6 +56,8 @@ android {
         compose = true
         buildConfig = true
     }
+
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
 
     androidResources {
         noCompress += listOf("onnx")
@@ -116,6 +119,11 @@ dependencies {
     testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+
+    // Screenshot tests of composable previews (src/screenshotTest), compared on every GitHub build.
+    screenshotTestImplementation(composeBom)
+    screenshotTestImplementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
+    screenshotTestImplementation("androidx.compose.ui:ui-tooling")
 
     // Instrumented tests, run on Firebase Test Lab devices.
     androidTestImplementation(composeBom)

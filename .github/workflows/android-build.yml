@@ -7,6 +7,11 @@ on:
       - "android/**"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
+    inputs:
+      update_screenshots:
+        description: "Make new reference screenshots (after an intended design change)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -93,6 +98,40 @@ jobs:
           path: |
             android/app/build/reports/tests/testDebugUnitTest
             android/app/build/reports/coverage/test/debug
+          if-no-files-found: ignore
+
+      - name: Screenshot tests
+        # Compares each preview in app/src/screenshotTest with its reference picture.
+        # With no reference pictures yet (or when asked), makes them and commits them to the repo.
+        run: |
+          set -o pipefail
+          REF=android/app/src/screenshotTestDebug/reference
+          if [ "${{ inputs.update_screenshots }}" = "true" ] || ! ls "$REF"/*.png >/dev/null 2>&1; then
+            gradle -p android updateDebugScreenshotTest --console=plain 2>&1 | tee shots.log
+            n=$(ls "$REF"/*.png | wc -l)
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$REF"
+            if ! git diff --cached --quiet; then
+              git commit -m "Screenshot references from ${GITHUB_SHA::7} ($n pictures)"
+              git pull --rebase origin main && git push origin HEAD:main
+            fi
+            echo "::notice::Screenshot references made: $n pictures (review them in $REF)"
+          elif ! gradle -p android validateDebugScreenshotTest --console=plain 2>&1 | tee shots.log; then
+            grep -E "FAILED|differ|mismatch|What went wrong|^   > " shots.log | head -20 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done
+            echo "::error::Screenshots changed. See the DocScan-screenshot-report artifact; if the change is intended, run this workflow by hand with 'Make new reference screenshots'."
+            exit 1
+          else
+            echo "::notice::Screenshot tests: all match their references"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DocScan-screenshot-report
+          path: android/app/build/reports/screenshotTest
           if-no-files-found: ignore
 
       - name: Check the APK has no network permission
