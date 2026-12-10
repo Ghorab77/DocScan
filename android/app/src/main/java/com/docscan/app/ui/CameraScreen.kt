@@ -220,8 +220,13 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 when (shotMode) {
                     ScanMode.DOCUMENT, ScanMode.TEXT -> Triple(listOf(NewPage(repo.saveCapture(bmp), q)), null, thumb)
                     ScanMode.BOOK -> {
-                        val photo = repo.saveCapture(bmp)
-                        val (left, right) = (q ?: Quad.FULL).splitVertical()
+                        // Cut the open book out, flatten its curve (UVDoc), keep that as the photo
+                        // (no corners), then split it down the middle into two pages.
+                        val cut = Geometry.warp(bmp, q)
+                        val flat = if (repo.settings.flattenCurves) com.docscan.app.image.Unwarp.flatten(context, cut) else null
+                        if (flat != null && showResult) shown = ImageProcessor.capSize(flat, 1600).asImageBitmap()
+                        val photo = repo.saveCapture(flat ?: cut)
+                        val (left, right) = Quad.FULL.splitVertical()
                         val ordered = if (rtl) listOf(right, left) else listOf(left, right)
                         Triple(ordered.map { NewPage(photo, it) }, null, thumb)
                     }

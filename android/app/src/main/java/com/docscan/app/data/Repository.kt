@@ -342,6 +342,21 @@ class Repository private constructor(private val context: Context) {
         rerender(page.copy(quad = quad?.toJson()), readText = true)
     }
 
+    /**
+     * Flattens a curved page (UVDoc model, image/Unwarp.kt): the cropped page, flattened, becomes
+     * the page's photo, with no corners. Turned upright for the model and back, so the page's
+     * rotation still applies. False when the model cannot do it (the page is left as it was).
+     */
+    suspend fun flattenCurve(page: PageEntity): Boolean = withContext(Dispatchers.Default) {
+        val source = ImageProcessor.decodeFile(store.source(page.id)) ?: return@withContext false
+        val turn = page.rotation * 90f
+        val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, Quad.fromJson(page.quad)), turn)
+        val flat = com.docscan.app.image.Unwarp.flatten(context, upright) ?: return@withContext false
+        ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 92)
+        rerender(page.copy(quad = null), readText = true)
+        true
+    }
+
     /** Redactions also remove the hidden text under them: the page is read again from the blacked-out image. */
     suspend fun setMarks(page: PageEntity, marks: List<Mark>) = withContext(Dispatchers.Default) {
         // Black boxes and white-out both hide text.

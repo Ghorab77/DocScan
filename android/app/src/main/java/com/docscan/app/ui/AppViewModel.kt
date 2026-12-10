@@ -136,6 +136,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun rotate(page: PageEntity) = viewModelScope.launch { repo.rotate(page) }
     fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = viewModelScope.launch { repo.setAdjust(page, brightness, contrast) }
     fun setQuad(page: PageEntity, quad: Quad?) = viewModelScope.launch { repo.setQuad(page, quad) }
+
+    /** Page ids being flattened right now (curved-page model, a second or so each). */
+    var flattening by mutableStateOf(emptySet<String>())
+        private set
+
+    fun flattenCurve(page: PageEntity) {
+        if (page.id in flattening) return
+        flattening = flattening + page.id
+        viewModelScope.launch {
+            val ok = try { runCatching { repo.flattenCurve(page) }.getOrDefault(false) } finally { flattening = flattening - page.id }
+            if (!ok) message = getApplication<Application>().getString(R.string.flatten_curve_failed)
+        }
+    }
     fun setMarks(page: PageEntity, marks: List<Mark>) = viewModelScope.launch { repo.setMarks(page, marks) }
     fun deletePage(page: PageEntity) = viewModelScope.launch { repo.deletePage(page) }
     fun reorder(docId: Long, ids: List<String>) = viewModelScope.launch { repo.reorder(docId, ids) }

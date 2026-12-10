@@ -18,6 +18,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatColorFill
@@ -111,8 +112,8 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
                 val preview = if (adjusting && p.id == page.id) adjustPreview(p.brightness, p.contrast, brightness, contrast) else null
                 FileImage(store.rendered(p.id), p.version, Modifier.fillMaxSize().shadow(20.dp), contentScale = ContentScale.Fit, colorFilter = preview)
-                if (p.id in ocrQueue) Text(
-                    stringResource(R.string.reading_text), style = txt(12, FontWeight.Medium, Color.White),
+                if (p.id in vm.flattening || p.id in ocrQueue) Text(
+                    stringResource(if (p.id in vm.flattening) R.string.flattening_curve else R.string.reading_text), style = txt(12, FontWeight.Medium, Color.White),
                     modifier = Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(50)).background(Color(0x99000000))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
@@ -145,6 +146,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp)) {
                 NavItem(Icons.Outlined.Crop, stringResource(R.string.crop), OnDark) { vm.open(Screen.Crop(id, page.id)) }
                 NavItem(Icons.Outlined.Rotate90DegreesCw, stringResource(R.string.rotate), OnDark) { vm.rotate(page) }
+                NavItem(Icons.Outlined.AutoFixHigh, stringResource(R.string.flatten_curve), OnDark) { vm.flattenCurve(page) }
                 NavItem(Icons.Outlined.Tune, stringResource(R.string.adjust), OnDark) {
                     brightness = page.brightness; contrast = page.contrast; adjusting = true
                 }

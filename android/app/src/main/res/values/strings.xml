@@ -102,6 +102,11 @@
     <string name="flatten">Flatten</string>
     <string name="crop_help">Drag a corner. Your photo is kept, so you can change this later.</string>
     <string name="flatten_help">Drag the middle points onto the curved page edges.</string>
+    <!-- capture-curve: curved-page flattening (UVDoc) -->
+    <string name="flatten_curve">Uncurl</string>
+    <string name="flattening_curve">Flattening the page…</string>
+    <string name="flatten_curve_failed">Couldn’t flatten this page</string>
+    <!-- end capture-curve -->
     <string name="no_page_found">No page found. Drag the corners instead.</string>
 
     <!-- Redact and sign -->

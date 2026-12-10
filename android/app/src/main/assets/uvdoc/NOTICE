@@ -1,0 +1,26 @@
+UVDoc page unwarping model (uvdoc_fp16w.onnx)
+
+Copyright (c) 2023 Tanguy MAGNE
+From UVDoc, https://github.com/tanguymagne/UVDoc
+Licensed under the MIT License (see LICENSE in this folder).
+
+Paper: Floor Verhoeven, Tanguy Magne, Olga Sorkine-Hornung,
+"UVDoc: Neural Grid-based Document Unwarping", SIGGRAPH Asia 2023.
+
+The file is DocScan's ONNX export of UVDoc's pretrained weights
+model/best_model.pkl from commit 4c9b82b537057aff2526e6dd118a847cdd072e82
+(SHA-256 7e90861b8a516eb4bc51f84bd889cb77275743d2d1d3ca8091951ec9f2b7da23),
+made with android/scripts/convert_uvdoc.py: UVDocnet(num_filter=32,
+kernel_size=5), only the 2-D grid output, opset 17, weights stored as
+float16 and cast to float32 when the model loads (the arithmetic stays
+float32). SHA-256 of the result:
+373e16e2e7b6087a4e7e7f7f99d08946f0c3d82f04be8ae6e95db4e1b7fd9d2e
+
+Input "image": 1 x 3 x 712 x 488, RGB 0..1. Output "grid": 1 x 2 x 45 x 31,
+for each point of the flat page its x and y in the photo (-1..1).
+DocScan's own code that runs it (image/Unwarp.kt) resamples the photo
+through that grid as UVDoc's bilinear_unwarping does (bilinear upsampling
+with aligned corners, then bilinear sampling).
+
+The model was trained on the Doc3D and UVDoc datasets. No dataset images
+or labels are contained in the model or in DocScan.
