@@ -2,6 +2,8 @@ package com.docscan.app
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.swipe
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.anyIntent
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.docscan.app.TestData.addDocument
 import com.docscan.app.TestData.context
@@ -181,6 +184,30 @@ class ScreensTest {
             assertTrue(Intents.getIntents().size >= formats.size)
         } finally {
             Intents.release()
+        }
+    }
+
+    @Test fun saveToPhoneOpensTheSaveDialogAndWritesThePdf() {
+        // Stands in for the place the person picks in the system Save dialog.
+        val target = java.io.File(context.filesDir, "save-to-phone-${System.currentTimeMillis()}.pdf").apply { delete() }
+        Intents.init()
+        try {
+            intending(hasAction(Intent.ACTION_CREATE_DOCUMENT)).respondWith(
+                Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(target)))
+            )
+            openNewDocument()
+            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
+            waitTag("save_to_phone")
+            rule.onAllNodesWithTag("save_to_phone").onFirst().performClick()
+            rule.waitUntil(20_000) { Intents.getIntents().any { it.action == Intent.ACTION_CREATE_DOCUMENT } }
+            val asked = Intents.getIntents().last { it.action == Intent.ACTION_CREATE_DOCUMENT }
+            assertEquals("application/pdf", asked.type)
+            assertTrue("file name: ${asked.getStringExtra(Intent.EXTRA_TITLE)}", asked.getStringExtra(Intent.EXTRA_TITLE).orEmpty().endsWith(".pdf"))
+            waitFor("PDF written to the chosen place", 60, { "size ${target.length()}" }) { target.length() > 4 }
+            assertEquals("%PDF", String(target.readBytes().copyOf(4), Charsets.US_ASCII))
+        } finally {
+            Intents.release()
+            target.delete()
         }
     }
 

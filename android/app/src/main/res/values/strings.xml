@@ -237,7 +237,7 @@
         <item quantity="other">Delete %d pages?</item>
     </plurals>
     <string name="retake">Retake</string>
-    <string name="next_page">Next page</string>
+    <string name="review_next">Next page</string>
     <string name="review_straightened">Straightened page · check it, then keep or retake</string>
     <string name="review_no_edges">No page edges found · the whole photo is kept (you can crop it later)</string>
     <string name="save_to_phone">Save to phone</string>

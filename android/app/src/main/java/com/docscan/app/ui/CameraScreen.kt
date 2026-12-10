@@ -515,7 +515,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ReviewButton(stringResource(R.string.retake), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_retake")) { retake() }
-                    ReviewButton(stringResource(R.string.next_page), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_keep")) { keep() }
+                    ReviewButton(stringResource(R.string.review_next), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_keep")) { keep() }
                     ReviewButton(stringResource(R.string.done), Accent, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
                 }
             }
