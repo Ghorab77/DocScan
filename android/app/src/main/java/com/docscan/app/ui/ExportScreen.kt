@@ -1,5 +1,7 @@
 package com.docscan.app.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +78,29 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     val row = formats.first { it.format == picked }
     val saveToPhotos = rememberSaveToPhotos(vm)
     val usesImages = picked == ExportFormat.PDF || picked == ExportFormat.IMAGES
+
+    // "Save to phone": the system's Save dialog (Downloads, Drive, a folder…), no storage permission needed.
+    fun options() = ExportOptions(
+        quality, if (picked == ExportFormat.PDF && locked) password else null,
+        if (usesImages && marked) watermark.trim().ifEmpty { null } else null,
+    )
+    fun saveInto(format: ExportFormat, target: android.net.Uri?) {
+        if (target == null) return
+        working = true
+        scope.launch {
+            vm.saveExport(doc, format, options(), target)
+                .onSuccess { Toast.makeText(context, R.string.saved_to_phone, Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+            working = false
+        }
+    }
+    val savers = mapOf(
+        ExportFormat.PDF to rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.PDF.mime)) { saveInto(ExportFormat.PDF, it) },
+        ExportFormat.TEXT to rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.TEXT.mime)) { saveInto(ExportFormat.TEXT, it) },
+        ExportFormat.XLSX to rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.XLSX.mime)) { saveInto(ExportFormat.XLSX, it) },
+        ExportFormat.DOCX to rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.DOCX.mime)) { saveInto(ExportFormat.DOCX, it) },
+    )
+    val fileExt = mapOf(ExportFormat.PDF to "pdf", ExportFormat.TEXT to "txt", ExportFormat.XLSX to "xlsx", ExportFormat.DOCX to "docx")
 
     Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
         Header(stringResource(R.string.export), start = { LinkButton(stringResource(R.string.cancel)) { vm.back() } })
@@ -154,6 +179,16 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 }
             }
         }
+        savers[picked]?.let { saver ->
+            SecondaryButton(
+                stringResource(R.string.save_to_phone),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).testTag("save_to_phone"),
+            ) {
+                if (working || (picked == ExportFormat.PDF && locked && password.length < 4)) return@SecondaryButton
+                val title = doc.document.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "DocScan" }
+                saver.launch("$title.${fileExt[picked]}")
+            }
+        }
         if (picked == ExportFormat.IMAGES) SecondaryButton(
             if (saveToPhotos.working()) stringResource(R.string.preparing) else stringResource(R.string.save_to_photos),
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
@@ -166,11 +201,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
         ) {
             working = true
             scope.launch {
-                val options = ExportOptions(
-                    quality, if (picked == ExportFormat.PDF && locked) password else null,
-                    if (usesImages && marked) watermark.trim().ifEmpty { null } else null,
-                )
-                vm.export(doc, picked, options)
+                vm.export(doc, picked, options())
                     .onSuccess { context.startActivity(it) }
                     .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
                 working = false

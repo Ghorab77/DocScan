@@ -164,7 +164,7 @@ class ScreensTest {
         try {
             intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
             openNewDocument()
-            click(s(R.string.export))
+            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
             val formats = listOf(
                 R.string.format_pdf to R.string.share_pdf,
                 R.string.format_images to R.string.share_images,
@@ -238,7 +238,7 @@ class ScreensTest {
         try {
             intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
             openNewDocument()
-            click(s(R.string.export))
+            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
             waitTag("watermark_switch")
             rule.onAllNodesWithTag("watermark_switch").onFirst().performScrollTo().performClick()
             waitTag("watermark_field")

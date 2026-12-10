@@ -163,6 +163,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { exporter.export(doc, format, options) { app.getString(R.string.page_n, it) } }
     }
 
+    suspend fun saveExport(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, target: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        runCatching { exporter.saveTo(doc, format, options, target) { app.getString(R.string.page_n, it) } }
+    }
+
     suspend fun printPdf(doc: DocumentWithPages): Result<java.io.File> =
         withContext(Dispatchers.IO) { runCatching { exporter.printPdf(doc) } }
 

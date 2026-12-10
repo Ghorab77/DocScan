@@ -134,6 +134,17 @@ fun DocumentScreen(
             } else {
             BackLink(stringResource(R.string.documents)) { vm.back() }
             Spacer(Modifier.weight(1f))
+            // Saving and sharing is what most people open a document for: always in sight.
+            Box(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).testTag("doc_save")
+                    .clickable { vm.open(Screen.Export(id)) }.padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp), tint = Color.White)
+                    Text(stringResource(R.string.save_share), style = txt(14, FontWeight.SemiBold, Color.White))
+                }
+            }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.more), tint = Accent) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -241,7 +252,7 @@ fun DocumentScreen(
                 NavItem(Icons.Outlined.SwapVert, stringResource(R.string.reorder), Muted) { reordering = true }
                 NavItem(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), Muted) { vm.open(Screen.Text(id, null)) }
                 NavItem(Icons.Outlined.Draw, stringResource(R.string.sign), Muted) { signing = true }
-                NavItem(Icons.Outlined.IosShare, stringResource(R.string.export), Muted) { vm.open(Screen.Export(id)) }
+                NavItem(Icons.Outlined.IosShare, stringResource(R.string.save_share), Accent) { vm.open(Screen.Export(id)) }
             }
         }
     }

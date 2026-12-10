@@ -248,4 +248,7 @@
     <string name="next_page">صفحة أخرى</string>
     <string name="review_straightened">الصفحة بعد التعديل · راجعها ثم احتفظ بها أو أعد الالتقاط</string>
     <string name="review_no_edges">لم يتم العثور على حواف الصفحة · تم حفظ الصورة كاملة (يمكنك قصها لاحقًا)</string>
+    <string name="save_to_phone">حفظ على الهاتف</string>
+    <string name="saved_to_phone">تم الحفظ</string>
+    <string name="save_share">حفظ / مشاركة</string>
 </resources>

@@ -54,18 +54,29 @@ class Exporter(private val context: Context) {
     private val dir get() = File(context.cacheDir, "exports").apply { mkdirs() }
 
     fun export(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): Intent {
+        val files = exportFiles(doc, format, options, pageLabel)
+        val text = if (format == ExportFormat.TEXT) files.first().readText() else null
+        return share(files, format.mime, text)
+    }
+
+    /** Writes the document in [format] to [target] (a place the person picked with the system's Save dialog). */
+    fun saveTo(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, target: Uri, pageLabel: (Int) -> String) {
+        val file = exportFiles(doc, format, options, pageLabel).first()
+        val out = context.contentResolver.openOutputStream(target, "wt") ?: throw IllegalStateException("Cannot write to the chosen place")
+        out.use { o -> file.inputStream().use { it.copyTo(o) } }
+    }
+
+    /** The exported files themselves (one file, or one JPEG per page). */
+    fun exportFiles(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): List<File> {
         dir.listFiles()?.forEach { it.deleteRecursively() }
         val name = safeName(doc.document.title)
         val pages = doc.orderedPages
         return when (format) {
-            ExportFormat.PDF -> share(listOf(writePdf(doc, File(dir, "$name.pdf"), options)), format.mime)
-            ExportFormat.IMAGES -> share(
-                pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg"), options.watermark) },
-                format.mime,
-            )
+            ExportFormat.PDF -> listOf(writePdf(doc, File(dir, "$name.pdf"), options))
+            ExportFormat.IMAGES -> pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg"), options.watermark) }
             ExportFormat.TEXT -> {
                 val text = pages.mapIndexed { i, p -> "— ${pageLabel(i + 1)} —\n${p.ocrText}" }.joinToString("\n\n")
-                share(listOf(File(dir, "$name.txt").apply { writeText(text) }), format.mime, text)
+                listOf(File(dir, "$name.txt").apply { writeText(text) })
             }
             ExportFormat.XLSX -> {
                 val sheets = pages.mapIndexed { i, p ->
@@ -76,14 +87,14 @@ class Exporter(private val context: Context) {
                 }
                 val file = File(dir, "$name.xlsx")
                 XlsxWriter.write(file, sheets)
-                share(listOf(file), format.mime)
+                listOf(file)
             }
             ExportFormat.DOCX -> {
                 val file = File(dir, "$name.docx")
                 DocxWriter.write(file, doc.document.title, pages.mapIndexed { i, p ->
                     pageLabel(i + 1) to p.ocrText.lines().filter { it.isNotBlank() }
                 })
-                share(listOf(file), format.mime)
+                listOf(file)
             }
         }
     }
