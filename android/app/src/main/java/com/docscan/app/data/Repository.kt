@@ -45,6 +45,31 @@ class AppSettings(context: Context) {
     var autoCapture: Boolean
         get() = prefs.getBoolean("auto_capture", false)
         set(v) = prefs.edit().putBoolean("auto_capture", v).apply()
+    // ---- Capture quality (docs/capture-quality-plan.md, design board 4.7). Every automatic step can be turned off.
+    /** Auto-capture shoots only on a sharp, steady frame. */
+    var waitForSharp: Boolean
+        get() = prefs.getBoolean("wait_for_sharp", true)
+        set(v) = prefs.edit().putBoolean("wait_for_sharp", v).apply()
+    /** Book mode with auto-capture: shoot the next spread after a page turn. */
+    var bookAutoTurn: Boolean
+        get() = prefs.getBoolean("book_auto_turn", true)
+        set(v) = prefs.edit().putBoolean("book_auto_turn", v).apply()
+    /** Turn sideways or upside-down pages upright (once, on the first text read). */
+    var autoRotate: Boolean
+        get() = prefs.getBoolean("auto_rotate", true)
+        set(v) = prefs.edit().putBoolean("auto_rotate", v).apply()
+    /** Book mode: flatten curved pages. */
+    var flattenCurves: Boolean
+        get() = prefs.getBoolean("flatten_curves", true)
+        set(v) = prefs.edit().putBoolean("flatten_curves", v).apply()
+    /** Remove fingers, desk edges and screen patterns after flattening. */
+    var autoClean: Boolean
+        get() = prefs.getBoolean("auto_clean", true)
+        set(v) = prefs.edit().putBoolean("auto_clean", v).apply()
+    /** Pick black-and-white for text pages, colour for pages with pictures (only while no default look was chosen). */
+    var autoLook: Boolean
+        get() = prefs.getBoolean("auto_look", true)
+        set(v) = prefs.edit().putBoolean("auto_look", v).apply()
     /** Folders the person made (kept even while empty). */
     var folders: Set<String>
         get() = prefs.getStringSet("folders", emptySet())!!.toSet()

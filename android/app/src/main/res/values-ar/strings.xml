@@ -62,6 +62,8 @@
     <string name="delete_document_q">حذف هذا المستند؟</string>
     <string name="delete_document_body">ستُحذف صفحاته من هذا الهاتف. لا يمكن التراجع عن ذلك.</string>
     <string name="delete_page_q">حذف هذه الصفحة؟</string>
+    <!-- capture-camera: strings for this part go here -->
+    <!-- end capture-camera -->
     <string name="read_text_again">قراءة النص مرة أخرى</string>
     <plurals name="page_count">
         <item quantity="zero">لا صفحات</item>
@@ -126,6 +128,8 @@
     <string name="tab_text">النص</string>
     <string name="tab_table">جدول</string>
     <string name="detected">اللغات: العربية، الإنجليزية · قُرئ على هذا الهاتف</string>
+    <!-- capture-clean: strings for this part go here -->
+    <!-- end capture-clean -->
     <string name="table_note">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</string>
     <string name="scan_text_again">قراءة النص مرة أخرى</string>
     <string name="share_text">مشاركة النص</string>
@@ -191,6 +195,8 @@
 
     <!-- Lock -->
     <string name="locked">DocScan مقفل</string>
+    <!-- capture-geometry: strings for this part go here -->
+    <!-- end capture-geometry -->
     <string name="unlock">فتح</string>
     <string name="unlock_reason">افتح مستنداتك</string>
     <string name="save_to_photos">حفظ في المعرض</string>
@@ -251,4 +257,18 @@
     <string name="save_to_phone">حفظ على الهاتف</string>
     <string name="saved_to_phone">تم الحفظ</string>
     <string name="save_share">حفظ / مشاركة</string>
+    <!-- capture-settings -->
+    <string name="auto_capture_on">يلتقط تلقائيًا عندما تكون الصفحة ثابتة</string>
+    <string name="auto_capture_off">متوقف: تضغط لالتقاط كل صورة</string>
+    <string name="wait_for_sharp">انتظار صورة واضحة</string>
+    <string name="wait_for_sharp_sub">يلتقط تلقائيًا فقط عند الثبات</string>
+    <string name="book_auto_turn">الكتاب: الصفحة التالية تلقائيًا</string>
+    <string name="book_auto_turn_sub">يلتقط مجددًا بعد قلب الصفحة</string>
+    <string name="section_after_photo">بعد كل صورة</string>
+    <string name="auto_rotate">تعديل اتجاه الصفحات</string>
+    <string name="flatten_curves">تسوية الصفحات المنحنية</string>
+    <string name="auto_clean">التنظيف التلقائي</string>
+    <string name="auto_clean_sub">الأصابع، حواف المكتب، نقوش الشاشة</string>
+    <string name="auto_look">اختيار المظهر تلقائيًا</string>
+    <string name="auto_look_sub">أبيض وأسود للنص، ألوان للصور</string>
 </resources>

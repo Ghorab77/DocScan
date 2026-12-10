@@ -67,6 +67,12 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     var autoCrop by remember { mutableStateOf(settings.autoCrop) }
     var autoCapture by remember { mutableStateOf(settings.autoCapture) }
     var autoOcr by remember { mutableStateOf(settings.autoOcr) }
+    var waitForSharp by remember { mutableStateOf(settings.waitForSharp) }
+    var bookAutoTurn by remember { mutableStateOf(settings.bookAutoTurn) }
+    var autoRotate by remember { mutableStateOf(settings.autoRotate) }
+    var flattenCurves by remember { mutableStateOf(settings.flattenCurves) }
+    var autoClean by remember { mutableStateOf(settings.autoClean) }
+    var autoLook by remember { mutableStateOf(settings.autoLook) }
     var lock by remember { mutableStateOf(settings.appLock) }
     var filterMenu by remember { mutableStateOf(false) }
     var languageMenu by remember { mutableStateOf(false) }
@@ -100,7 +106,20 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 Sep()
                 ToggleRow(stringResource(R.string.auto_crop), autoCrop) { autoCrop = it; settings.autoCrop = it }
                 Sep()
-                ToggleRow(stringResource(R.string.auto_capture), autoCapture) { autoCapture = it; settings.autoCapture = it }
+                ToggleRow(stringResource(R.string.auto_capture), autoCapture, sub = stringResource(if (autoCapture) R.string.auto_capture_on else R.string.auto_capture_off)) { autoCapture = it; settings.autoCapture = it }
+                Sep()
+                ToggleRow(stringResource(R.string.wait_for_sharp), waitForSharp, sub = stringResource(R.string.wait_for_sharp_sub)) { waitForSharp = it; settings.waitForSharp = it }
+                Sep()
+                ToggleRow(stringResource(R.string.book_auto_turn), bookAutoTurn, sub = stringResource(R.string.book_auto_turn_sub)) { bookAutoTurn = it; settings.bookAutoTurn = it }
+            }
+            Section(stringResource(R.string.section_after_photo)) {
+                ToggleRow(stringResource(R.string.auto_rotate), autoRotate) { autoRotate = it; settings.autoRotate = it }
+                Sep()
+                ToggleRow(stringResource(R.string.flatten_curves), flattenCurves) { flattenCurves = it; settings.flattenCurves = it }
+                Sep()
+                ToggleRow(stringResource(R.string.auto_clean), autoClean, sub = stringResource(R.string.auto_clean_sub)) { autoClean = it; settings.autoClean = it }
+                Sep()
+                ToggleRow(stringResource(R.string.auto_look), autoLook, sub = stringResource(R.string.auto_look_sub)) { autoLook = it; settings.autoLook = it }
             }
             Section(stringResource(R.string.section_text)) {
                 ValueRow(stringResource(R.string.ocr_languages), stringResource(R.string.ocr_languages_value), chevron = false)
@@ -206,9 +225,12 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun Sep() = Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
 
 @Composable
-private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = txt(15), modifier = Modifier.weight(1f))
+private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, sub: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(vertical = if (sub != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = txt(15))
+            if (sub != null) Text(sub, style = txt(12, color = Sub), modifier = Modifier.padding(top = 2.dp))
+        }
         Switch(value, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Color(0xFFD5D8DE), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
     }
 }

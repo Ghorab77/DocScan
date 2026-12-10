@@ -60,6 +60,8 @@
     <string name="delete">Delete</string>
     <string name="delete_document">Delete document</string>
     <string name="delete_document_q">Delete this document?</string>
+    <!-- capture-camera: strings for this part go here -->
+    <!-- end capture-camera -->
     <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
     <string name="delete_page_q">Delete this page?</string>
     <string name="read_text_again">Read text again</string>
@@ -122,6 +124,8 @@
     <string name="tab_text">Text</string>
     <string name="tab_table">Table</string>
     <string name="detected">Detected: Arabic, English · read on this phone</string>
+    <!-- capture-clean: strings for this part go here -->
+    <!-- end capture-clean -->
     <string name="table_note">Column order follows the page, right to left, and stays that way in Excel.</string>
     <string name="scan_text_again">Scan text again</string>
     <string name="share_text">Share text</string>
@@ -184,6 +188,8 @@
     <string name="language_system">Phone language</string>
     <string name="version">Version</string>
     <string name="privacy_footer">No account, ads or trackers. Scans, text and backups stay on this phone unless you share them.</string>
+    <!-- capture-geometry: strings for this part go here -->
+    <!-- end capture-geometry -->
 
     <!-- Lock -->
     <string name="locked">DocScan is locked</string>
@@ -243,4 +249,18 @@
     <string name="save_to_phone">Save to phone</string>
     <string name="saved_to_phone">Saved</string>
     <string name="save_share">Save / Share</string>
+    <!-- capture-settings -->
+    <string name="auto_capture_on">Shoots by itself when the page is steady</string>
+    <string name="auto_capture_off">Off: you tap to take each photo</string>
+    <string name="wait_for_sharp">Wait for a sharp photo</string>
+    <string name="wait_for_sharp_sub">Auto-capture shoots only when steady</string>
+    <string name="book_auto_turn">Book: next page by itself</string>
+    <string name="book_auto_turn_sub">Shoots again after you turn the page</string>
+    <string name="section_after_photo">After each photo</string>
+    <string name="auto_rotate">Turn pages upright</string>
+    <string name="flatten_curves">Flatten curved pages</string>
+    <string name="auto_clean">Clean up automatically</string>
+    <string name="auto_clean_sub">Fingers, desk edges, screen patterns</string>
+    <string name="auto_look">Choose the look automatically</string>
+    <string name="auto_look_sub">Black and white for text, colour for photos</string>
 </resources>
