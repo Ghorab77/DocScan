@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,11 +48,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.PageEntity
-import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
+import com.docscan.app.image.PageModel
 import com.docscan.app.image.PageStore
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.min
@@ -61,6 +63,7 @@ import kotlin.math.min
 fun CropScreen(page: PageEntity, vm: AppViewModel) {
     val context = LocalContext.current
     val store = remember { PageStore(context) }
+    val scope = rememberCoroutineScope()
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     val start = remember { Quad.fromJson(page.quad) ?: Quad.FULL }
     // 16 numbers: 4 corners then 4 edge middles (top, right, bottom, left).
@@ -179,8 +182,11 @@ fun CropScreen(page: PageEntity, vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DarkButton(Icons.Outlined.AutoFixHigh, stringResource(R.string.auto), Modifier.weight(1f)) {
-                val q = photo?.let { Geometry.detect(it.asAndroidBitmap()) }
-                if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
+                val image = photo?.asAndroidBitmap()
+                scope.launch {
+                    val q = image?.let { withContext(Dispatchers.Default) { PageModel.detect(context, it) } }
+                    if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
+                }
             }
             DarkButton(Icons.Outlined.Fullscreen, stringResource(R.string.full_page), Modifier.weight(1f)) { setCorners(Quad.FULL) }
             DarkButton(Icons.Outlined.Gesture, stringResource(R.string.flatten), Modifier.weight(1f)) {

@@ -106,7 +106,8 @@ dependencies {
     implementation("androidx.camera:camera-view:$camerax")
     // QR / barcode reading, model bundled in the APK (no Play services, no network).
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
-    // On-device OCR runtime for PaddleOCR PP-OCRv5 (Arabic + English).
+    // On-device runtime for PaddleOCR PP-OCRv5 (Arabic + English) and the page corner model
+    // (DocQuadNet-256, assets/docquad).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // Searchable PDF writer (invisible text layer).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
@@ -115,6 +116,8 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // Same ONNX Runtime for the JVM (Linux/Windows/macOS natives), so PageModelTest runs the model.
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")

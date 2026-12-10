@@ -1,0 +1,24 @@
+DocQuadNet-256 page corner model (docquadnet256_trained_opset17.ort)
+
+Copyright (C) 2026 Christian Kierdorf
+From MakeACopy, https://github.com/egdels/makeacopy
+Licensed under the Apache License, Version 2.0 (see LICENSE in this folder,
+or http://www.apache.org/licenses/LICENSE-2.0).
+
+The file is MakeACopy's ONNX Runtime export of the trained weights
+(training run docquad_v6_rot40_from_v2_receipts, epoch 35), taken unchanged
+from commit a72a7cfd9edeec888f6d02efad4f74790fc80777, file
+app/src/main/assets/docquad/docquadnet256_trained_opset17.ort
+(SHA-256 f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a).
+MakeACopy later ships the same weights in NCNN format.
+
+MakeACopy's NOTICE states that the Apache License covers the author's own
+rights in the model, and lists the datasets the weights were trained on
+(UVDoc, MIT; SmartDoc, CC BY 4.0; CORD, CC BY 4.0; Describable Textures
+Dataset, research use). No dataset images or labels are contained in the
+model or in DocScan.
+
+DocScan's own code that runs the model (image/PageModel.kt) follows
+MakeACopy's pre- and post-processing: 256 x 256 letterbox with black bars,
+RGB 0..1 input, heatmap peaks with a parabolic sub-cell fit, and confidence =
+weakest corner peak x agreement between the corner outline and the page mask.

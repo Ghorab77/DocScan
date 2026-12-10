@@ -4,9 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
-import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.Mark
+import com.docscan.app.image.PageModel
 import com.docscan.app.image.PageStore
 import com.docscan.app.image.Quad
 import com.docscan.app.ocr.OcrEngine
@@ -124,7 +124,7 @@ class Repository private constructor(private val context: Context) {
         val pages = uris.mapNotNull { uri ->
             runCatching {
                 val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
-                NewPage(saveCapture(bitmap), if (settings.autoCrop) Geometry.detect(bitmap) else null)
+                NewPage(saveCapture(bitmap), if (settings.autoCrop) PageModel.detect(context, bitmap) else null)
             }.getOrNull()
         }
         addPages(docId, pages, folder = folder)

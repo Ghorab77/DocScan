@@ -1,6 +1,8 @@
 """Downloads the OCR models and PDF fonts bundled into the APK.
 
 Models: PaddleOCR PP-OCRv5 mobile (Apache-2.0), official ONNX exports on Hugging Face.
+Page corners: DocQuadNet-256 from MakeACopy (Apache-2.0), ONNX Runtime format, pinned to the
+        commit before MakeACopy moved to NCNN (same trained weights; see assets/docquad/NOTICE).
 Fonts:  Noto Sans + Noto Sans Arabic for PDFs, IBM Plex Sans Arabic for the interface (SIL Open Font License).
 
 Run from anywhere:  python android/scripts/fetch_models.py
@@ -22,6 +24,13 @@ MODELS = {
     "rec.onnx": (HF.format("arabic_PP-OCRv5_mobile_rec_onnx", "inference.onnx"),
                  "799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110"),
 }
+# DocQuadNet-256 trained weights, ONNX Runtime format (assets/docquad/).
+DOCQUAD = {
+    "docquadnet256_trained_opset17.ort": (
+        "https://raw.githubusercontent.com/egdels/makeacopy/a72a7cfd9edeec888f6d02efad4f74790fc80777/"
+        "app/src/main/assets/docquad/docquadnet256_trained_opset17.ort",
+        "f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a"),
+}
 REC_CONFIG = HF.format("arabic_PP-OCRv5_mobile_rec_onnx", "inference.yml")
 FONTS = ["NotoSans", "NotoSansArabic"]
 # Interface font (Arabic + Latin), SIL Open Font License. Android resource names must be lowercase.
@@ -42,8 +51,11 @@ def main() -> None:
     ocr.mkdir(parents=True, exist_ok=True)
     fonts.mkdir(parents=True, exist_ok=True)
 
-    for name, (url, sha) in MODELS.items():
-        target = ocr / name
+    docquad = ASSETS / "docquad"
+    docquad.mkdir(parents=True, exist_ok=True)
+    files = [(ocr / n, v) for n, v in MODELS.items()] + [(docquad / n, v) for n, v in DOCQUAD.items()]
+    for target, (url, sha) in files:
+        name = target.name
         if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == sha:
             print("ok  ", name)
             continue

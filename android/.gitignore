@@ -6,4 +6,5 @@ local.properties
 # Downloaded at build time by scripts/fetch_models.py
 app/src/main/assets/ocr/
 app/src/main/assets/fonts/
+app/src/main/assets/docquad/*.ort
 app/src/main/res/font/

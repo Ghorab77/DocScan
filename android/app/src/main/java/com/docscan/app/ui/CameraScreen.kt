@@ -100,6 +100,7 @@ import com.docscan.app.data.Tags
 import com.docscan.app.image.Composer
 import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
+import com.docscan.app.image.PageModel
 import com.docscan.app.image.Quad
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
@@ -160,6 +161,8 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
+    // Load the page corner model while the camera starts, so the first shot does not wait for it.
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PageModel.get(context) } }
 
     var mode by remember { mutableStateOf(ScanMode.DOCUMENT) }
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
@@ -207,7 +210,8 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             val result = withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
-                val q = Geometry.detect(bmp) ?: liveQuad
+                // Corner model first (when sure), else the hand-written finder, else the live outline.
+                val q = PageModel.detect(context, bmp) ?: liveQuad
                 found = q != null
                 // The straightened page, shown right after the shot (unless auto-capture is on).
                 val big = if (showResult) Geometry.warp(bmp, q, 1600) else null
