@@ -93,12 +93,12 @@ class CaptureGeometryTest {
     }
 
     /** A tall page with rows of word-like blocks. */
-    private fun tallPage(w: Int, h: Int): Bitmap {
+    private fun tallPage(w: Int, h: Int, seed: Int = 3): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.WHITE)
         val ink = Paint().apply { color = Color.rgb(40, 40, 40) }
-        val rnd = Random(3)
+        val rnd = Random(seed)
         var y = 60
         while (y < h - 60) {
             var x = 80
@@ -140,5 +140,11 @@ class CaptureGeometryTest {
         val match = Composer.overlap(Bitmap.createBitmap(page, 0, 0, w, 1600), Bitmap.createBitmap(page, 0, 1100, w, 1600))
         assertTrue("overlap ${match.rows}, expected 500", abs(match.rows - 500) <= 4)
         assertTrue("shift ${match.shift}, expected 0", abs(match.shift) <= 3)
+    }
+
+    @Test fun unrelatedShotsDoNotOverlap() {
+        val w = 1240
+        val match = Composer.overlap(Bitmap.createBitmap(tallPage(w, 1600), 0, 0, w, 1600), tallPage(w, 1600, seed = 9))
+        assertEquals(0, match.rows)
     }
 }

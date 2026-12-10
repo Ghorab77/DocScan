@@ -157,6 +157,20 @@ object Composer {
         return Gray(IntArray(px.size) { (px[it] shr 16 and 0xFF) * 3 + (px[it] shr 8 and 0xFF) * 4 + (px[it] and 0xFF) shr 3 }, sw, sh)
     }
 
+    /** 3 x 3 box blur. */
+    private fun blur3(g: Gray): Gray {
+        val out = IntArray(g.px.size)
+        for (y in 0 until g.h) for (x in 0 until g.w) {
+            var s = 0; var n = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                val xx = x + dx; val yy = y + dy
+                if (xx in 0 until g.w && yy in 0 until g.h) { s += g.px[yy * g.w + xx]; n++ }
+            }
+            out[y * g.w + x] = s / n
+        }
+        return Gray(out, g.w, g.h)
+    }
+
     /**
      * Mean grey difference when the top [o] rows of [b] sit on the bottom of [a], with b's pixel x
      * showing a's pixel x + [dx]. Only the columns both shots cover count; [step] skips rows.
@@ -179,17 +193,25 @@ object Composer {
     internal fun overlap(a: Bitmap, b: Bitmap): Overlap {
         // Coarse search on small copies, over every overlap and sideways shift.
         val cw = 128
-        val ca = gray(a, cw); val cb = gray(b, cw)
+        // Slightly blurred, so rows that fall between two small pixels still compare well.
+        val ca = blur3(gray(a, cw)); val cb = blur3(gray(b, cw))
         val maxDx = (cw * MAX_SHIFT).roundToInt()
         var bestO = 0; var bestDx = 0; var bestScore = Float.MAX_VALUE
         val minO = max(4, cb.h / 10); val maxO = min(ca.h, cb.h) * 7 / 10
+        if (maxO < minO) return Overlap(0, 0)
+        val all = ArrayList<Float>()
         for (o in minO..maxO) for (dx in -maxDx..maxDx) {
             // A shift must earn its place: a slight bias keeps straight shots straight.
             val score = diff(ca, cb, o, dx) * (1f + 0.01f * abs(dx))
+            if (score < Float.MAX_VALUE) all += score
             if (score < bestScore) { bestScore = score; bestO = o; bestDx = dx }
         }
-        // A mean difference above ~14 grey levels means the shots do not really overlap.
-        if (bestScore >= 14f || bestO == 0) return Overlap(0, 0)
+        if (bestO == 0 || all.isEmpty()) return Overlap(0, 0)
+        // A real overlap matches closely (under ~14 grey levels), or at least far better than a
+        // typical placement does (fine print lands between small pixels and never matches exactly).
+        all.sort()
+        val typical = all[all.size / 2]
+        if (bestScore >= 14f && (bestScore >= 30f || bestScore >= 0.45f * typical)) return Overlap(0, 0)
         // Finer search around the coarse match.
         val fw = min(512, b.width)
         val fa = gray(a, fw); val fb = gray(b, fw)
