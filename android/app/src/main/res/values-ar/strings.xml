@@ -70,6 +70,7 @@
     <string name="cam_blurry_title">هذه الصورة غير واضحة</string>
     <string name="cam_blurry_body">قد لا يُقرأ النص جيدًا. ثبّت الهاتف وأعد الالتقاط.</string>
     <string name="cam_keep_anyway">احتفظ بها</string>
+    <string name="cam_chip_cleaned">تم التنظيف</string>
     <string name="cam_chip_flattened">تم تسويتها</string>
     <string name="cam_steadiness">الثبات %1$d من 5</string>
     <!-- end capture-camera -->
@@ -117,6 +118,7 @@
     <string name="flatten_help">اسحب النقاط الوسطى إلى حواف الصفحة المنحنية.</string>
     <!-- capture-curve: curved-page flattening (UVDoc) -->
     <string name="flatten_curve">تسوية</string>
+    <string name="flatten_curve_done">تمت تسوية الانحناء. أسطر النص مستقيمة.</string>
     <string name="flattening_curve">جارٍ تسوية الصفحة…</string>
     <string name="flatten_curve_failed">تعذّرت تسوية هذه الصفحة</string>
     <!-- end capture-curve -->

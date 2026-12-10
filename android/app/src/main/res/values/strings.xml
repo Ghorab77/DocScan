@@ -68,6 +68,7 @@
     <string name="cam_blurry_title">This shot is blurry</string>
     <string name="cam_blurry_body">The text may not read well. Hold the phone still and take it again.</string>
     <string name="cam_keep_anyway">Keep anyway</string>
+    <string name="cam_chip_cleaned">Cleaned up</string>
     <string name="cam_chip_flattened">Flattened</string>
     <string name="cam_steadiness">Steadiness %1$d of 5</string>
     <!-- end capture-camera -->
@@ -113,6 +114,7 @@
     <string name="flatten_help">Drag the middle points onto the curved page edges.</string>
     <!-- capture-curve: curved-page flattening (UVDoc) -->
     <string name="flatten_curve">Uncurl</string>
+    <string name="flatten_curve_done">Curve flattened. Text lines are straight.</string>
     <string name="flattening_curve">Flattening the page…</string>
     <string name="flatten_curve_failed">Couldn’t flatten this page</string>
     <!-- end capture-curve -->

@@ -148,7 +148,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val ok = try { runCatching { repo.flattenCurve(page) }.getOrDefault(false) } finally { flattening = flattening - page.id }
             if (!ok) message = getApplication<Application>().getString(R.string.flatten_curve_failed)
+            else flattened = page
         }
+    }
+
+    /** The page last flattened, as it was before, while its Undo is offered (design 4.5). */
+    var flattened by mutableStateOf<PageEntity?>(null)
+    fun undoFlattenCurve() {
+        val before = flattened ?: return
+        flattened = null
+        viewModelScope.launch { runCatching { repo.undoFlattenCurve(before, before.quad) } }
     }
     fun setMarks(page: PageEntity, marks: List<Mark>) = viewModelScope.launch { repo.setMarks(page, marks) }
     fun deletePage(page: PageEntity) = viewModelScope.launch { repo.deletePage(page) }

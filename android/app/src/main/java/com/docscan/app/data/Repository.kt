@@ -395,8 +395,23 @@ class Repository private constructor(private val context: Context) {
         val turn = page.rotation * 90f
         val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, Quad.fromJson(page.quad)), turn)
         val flat = com.docscan.app.image.Unwarp.flatten(context, upright) ?: return@withContext false
+        // Keep the photo as it was, so Undo (design 4.5) can bring it back with its corners.
+        store.source(page.id).copyTo(unflattened(page.id), overwrite = true)
         ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 92)
         rerender(page.copy(quad = null), readText = true)
+        true
+    }
+
+    private fun unflattened(id: String) = java.io.File(store.source(id).parentFile, "source_curved.jpg")
+
+    /** Undo of [flattenCurve]: the curved photo and its corners come back. */
+    suspend fun undoFlattenCurve(page: PageEntity, quad: String?): Boolean = withContext(Dispatchers.Default) {
+        val kept = unflattened(page.id)
+        if (!kept.exists()) return@withContext false
+        kept.copyTo(store.source(page.id), overwrite = true)
+        kept.delete()
+        val current = dao.page(page.id) ?: return@withContext false
+        rerender(current.copy(quad = quad), readText = true)
         true
     }
 

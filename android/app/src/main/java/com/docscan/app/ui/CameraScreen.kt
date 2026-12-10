@@ -289,6 +289,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             var shown: ImageBitmap? = null
             var found = false
             var blurry = false
+            var cleaned = false
             val result = withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
@@ -298,7 +299,11 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 // Manual shots: is the page clearly soft? Then the review warns and offers Retake first (design 4.2).
                 if (showResult) blurry = runCatching { Sharpness.isBlurry(bmp, q) }.getOrDefault(false)
                 // The straightened page, shown right after the shot (unless auto-capture is on).
-                val big = if (showResult) Geometry.warp(bmp, q, 1600) else null
+                var big = if (showResult) Geometry.warp(bmp, q, 1600) else null
+                // Show what the saved page will look like after clean-up, and say it was cleaned (design 4.1).
+                if (big != null && repo.settings.autoClean) runCatching { com.docscan.app.image.Cleanup.clean(big!!) }.getOrNull()?.let {
+                    big = it.bitmap; cleaned = it.report.fingers || it.report.edges || it.report.moire
+                }
                 shown = big?.asImageBitmap()
                 val thumb = ImageProcessor.capSize(big ?: Geometry.warp(bmp, q, 400), 200)
                 when (shotMode) {
@@ -320,7 +325,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             val image = shown
             if (result != null && image != null && result.first.isNotEmpty()) {
                 // What was fixed on this shot (design 4.1). Other capture steps add their chips here.
-                val chips = buildList { if (found) add(R.string.cam_chip_flattened) }
+                val chips = buildList { if (found) add(R.string.cam_chip_flattened); if (cleaned) add(R.string.cam_chip_cleaned) }
                 review = Review(result.first, image, found, blurry, chips)
                 lastThumb = result.third.asImageBitmap()
                 if (shotMode !in usedModes) usedModes += shotMode

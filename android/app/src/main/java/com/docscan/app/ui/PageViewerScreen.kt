@@ -128,6 +128,21 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 )
             }
         }
+        val flattened = vm.flattened
+        if (flattened != null && flattened.id == page.id) {
+            androidx.compose.runtime.LaunchedEffect(flattened) { kotlinx.coroutines.delay(8000); if (vm.flattened === flattened) vm.flattened = null }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).clip(RoundedCornerShape(RadiusElement))
+                    .background(Color(0xFF2A2C31)).padding(start = 14.dp).testTag("flatten_done"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.flatten_curve_done), style = txt(14, color = Color.White), modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.undo), style = txt(14, FontWeight.SemiBold, Color(0xFF7DB3FF)),
+                    modifier = Modifier.clickable { vm.undoFlattenCurve() }.testTag("flatten_undo").padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
             for (f in ScanFilter.entries) {
                 val on = page.scanFilter == f
