@@ -52,14 +52,15 @@ class CameraTest {
         while (!has("$expected")) {
             assertTrue("Camera did not take shot $expected within 60 s", System.currentTimeMillis() < end)
             compose.onAllNodesWithTag("shutter").onFirst().performClick()
-            keepReviewedShot()
+            keepReviewedShot { has("$expected") }
             runCatching { compose.waitUntil(25_000) { has("$expected") } }
         }
     }
 
-    /** Manual shots open the straightened page first; keep it to go on scanning. */
-    private fun keepReviewedShot() {
-        runCatching { compose.waitUntil(25_000) { compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty() } }
+    /** Manual shots open the straightened page first; keep it to go on scanning.
+     *  ID card and long-page shots have no review: stop waiting as soon as [counted]. */
+    private fun keepReviewedShot(counted: () -> Boolean = { false }) {
+        runCatching { compose.waitUntil(25_000) { counted() || compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty() } }
         if (compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty()) {
             compose.onAllNodesWithTag("review_keep").onFirst().performClick()
             compose.waitForIdle()
@@ -130,7 +131,7 @@ class CameraTest {
                 assertTrue("Text screen did not open", System.currentTimeMillis() < end)
                 if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {
                     runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
-                    keepReviewedShot()
+                    keepReviewedShot { has(s(R.string.tab_table)) }
                 }
                 runCatching { compose.waitUntil(25_000) { has(s(R.string.tab_table)) } }
             }
