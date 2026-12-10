@@ -277,8 +277,15 @@ class Repository private constructor(private val context: Context) {
         _ocrQueue.update { it + pageId }
         scope.launch(ocrDispatcher) {
             try {
-                val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
-                val lines = OcrEngine.get(context).recognize(bitmap)
+                val page = dao.page(pageId) ?: return@launch
+                var bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
+                val engine = OcrEngine.get(context)
+                // First read only: a sideways or upside-down page is turned upright (plan step 13).
+                if (page.ocrJson == null && settings.autoRotate && page.rotation == 0) {
+                    val turns = engine.uprightTurns(bitmap)
+                    if (turns != 0) turnUpright(page, turns)?.let { bitmap = it }
+                }
+                val lines = engine.recognize(bitmap)
                 val docId = dao.page(pageId)?.documentId ?: return@launch
                 val text = lines.joinToString("\n") { it.text }
                 // Write the text alone: writing the whole page row would undo an edit made meanwhile.
@@ -290,6 +297,25 @@ class Repository private constructor(private val context: Context) {
                 _ocrQueue.update { it - pageId }
             }
         }
+    }
+
+    /**
+     * Turns the page [turns] quarters clockwise, its marks with it, and renders it again. Only the
+     * turn, marks and version are written (never the whole row), and only if the page is unchanged
+     * since it was read, so a turn or edit the user makes always wins. Returns the new render, or
+     * null when the page had moved on.
+     */
+    private suspend fun turnUpright(page: PageEntity, turns: Int): Bitmap? {
+        var marks = Mark.listFromJson(page.markup)
+        repeat(turns) { marks = marks.map { it.rotatedClockwise() } }
+        val markup = Mark.listToJson(marks)
+        if (dao.setAutoRotation(page.id, turns, markup, page.version) == 0) return null
+        val updated = page.copy(rotation = turns, markup = markup, version = page.version + 1)
+        ImageProcessor.renderFiles(store, updated)
+        // An edit landed while this was rendering: its render must be the one on disk.
+        dao.page(page.id)?.let { now -> if (now.version != updated.version) ImageProcessor.renderFiles(store, now) }
+        dao.touch(page.documentId)
+        return ImageProcessor.decodeFile(store.rendered(page.id))
     }
 
     private val receiptWords = listOf("total", "subtotal", "receipt", "invoice", "vat", "cash", "الإجمالي", "المجموع", "ضريبة", "فاتورة", "إيصال", "نقدا")

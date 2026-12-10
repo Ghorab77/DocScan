@@ -12,6 +12,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Page outline on the source photo, normalized 0..1.
@@ -468,8 +469,12 @@ object Geometry {
         val w = src.width.toFloat(); val h = src.height.toFloat()
         val p = FloatArray(8) { if (it % 2 == 0) quad.c[it] * w else quad.c[it] * h }
         fun d(a: Int, b: Int) = hypot(p[a * 2] - p[b * 2], p[a * 2 + 1] - p[b * 2 + 1])
-        var ow = max(d(0, 1), d(3, 2))
-        var oh = max(d(0, 3), d(1, 2))
+        // The long side stays as long as the page's longest edge in the photo; the other side
+        // follows the page's true proportions (PageShape), not the sides' lengths in the photo.
+        val long = max(max(d(0, 1), d(3, 2)), max(d(0, 3), d(1, 2)))
+        val ratio = PageShape.snap(PageShape.aspect(p, w, h))
+        var ow = if (ratio >= 1f) long else long * ratio
+        var oh = if (ratio >= 1f) long / ratio else long
         val s = min(1f, maxSide / max(ow, oh))
         ow = max(16f, ow * s); oh = max(16f, oh * s)
         val outW = ow.roundToInt(); val outH = oh.roundToInt()
@@ -526,4 +531,83 @@ object Geometry {
         add(p[y1 * w + x0], (1 - fx) * fy); add(p[y1 * w + x1], fx * fy)
         return (0xFF shl 24) or (r.toInt().coerceIn(0, 255) shl 16) or (g.toInt().coerceIn(0, 255) shl 8) or b.toInt().coerceIn(0, 255)
     }
+}
+
+/**
+ * The real shape of a page seen at an angle, from its four corners in the photo.
+ *
+ * Standard whiteboard rectification (Zhang and He, "Whiteboard scanning and image enhancement",
+ * 2007): the corners of a rectangle fix the camera's focal length (from the two vanishing points)
+ * and then the rectangle's width-to-height ratio. The image centre is taken as the optical
+ * centre. When the outline is nearly a parallelogram (a vanishing point far away) the focal length
+ * cannot be measured, and a typical phone camera's is used instead.
+ */
+object PageShape {
+    /** Typical phone main camera: focal length as a share of the photo's long side (about 26 mm equivalent). */
+    const val DEFAULT_FOCAL = 0.8
+
+    /** Below this perspective strength on either axis, the focal length is not measured from the corners. */
+    private const val MIN_PERSPECTIVE = 0.1
+
+    /** Known paper shapes (long side over short side): A4 and other ISO A sizes, US Letter, ID-1 card. */
+    val KNOWN = floatArrayOf(1.4142f, 1.2941f, 1.5858f)
+
+    /** Within this share of a known shape, the page takes that shape exactly. */
+    const val SNAP = 0.03f
+
+    /**
+     * Width over height of the real page. [c] holds the corners TL, TR, BR, BL as x,y pixel pairs
+     * on a [imgW] x [imgH] photo.
+     */
+    fun aspect(c: FloatArray, imgW: Float, imgH: Float): Float {
+        val naive = naive(c)
+        val l = max(imgW, imgH).toDouble()
+        // Corners as homogeneous points, centred on the image and scaled by its long side.
+        fun pt(i: Int) = doubleArrayOf((c[i * 2] - imgW / 2.0) / l, (c[i * 2 + 1] - imgH / 2.0) / l, 1.0)
+        val m1 = pt(0); val m2 = pt(1); val m4 = pt(2); val m3 = pt(3) // TL, TR, BR, BL (paper's naming)
+        val d2 = dot(cross(m2, m4), m3); val d3 = dot(cross(m3, m4), m2)
+        if (abs(d2) < 1e-12 || abs(d3) < 1e-12) return naive
+        val k2 = dot(cross(m1, m4), m3) / d2
+        val k3 = dot(cross(m1, m4), m2) / d3
+        val n2 = DoubleArray(3) { k2 * m2[it] - m1[it] } // along the top edge
+        val n3 = DoubleArray(3) { k3 * m3[it] - m1[it] } // along the left edge
+        val len2 = hypot(n2[0], n2[1]); val len3 = hypot(n3[0], n3[1])
+        if (len2 < 1e-12 || len3 < 1e-12 || !k2.isFinite() || !k3.isFinite()) return naive
+        var f2 = DEFAULT_FOCAL * DEFAULT_FOCAL
+        if (min(abs(n2[2]) / len2, abs(n3[2]) / len3) > MIN_PERSPECTIVE) {
+            val est = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2])
+            // A believable lens only (very wide to long zoom); otherwise keep the typical one.
+            if (est.isFinite() && est > 0.4 * 0.4 && est < 3.0 * 3.0) f2 = est
+        }
+        val r = sqrt((n2[0] * n2[0] + n2[1] * n2[1] + f2 * n2[2] * n2[2]) / (n3[0] * n3[0] + n3[1] * n3[1] + f2 * n3[2] * n3[2]))
+        if (!r.isFinite() || r <= 0.0) return naive
+        // Corners that make no sense as a rectangle: trust the side lengths instead.
+        if (r > naive * 2.0 || r < naive / 2.0) return naive
+        return r.toFloat()
+    }
+
+    /** Width over height from the sides' lengths in the photo (what the page looks like, not what it is). */
+    fun naive(c: FloatArray): Float {
+        fun d(a: Int, b: Int) = hypot(c[a * 2] - c[b * 2], c[a * 2 + 1] - c[b * 2 + 1])
+        val w = (d(0, 1) + d(3, 2)) / 2f; val h = (d(0, 3) + d(1, 2)) / 2f
+        return if (w > 0f && h > 0f) w / h else 1f
+    }
+
+    /** The nearest known paper shape (either way up) when [ratio] is within [SNAP] of it. */
+    fun snap(ratio: Float): Float {
+        if (ratio <= 0f || !ratio.isFinite()) return 1f
+        val tall = ratio < 1f
+        val r = if (tall) 1f / ratio else ratio
+        var best = r; var bestErr = SNAP
+        for (k in KNOWN) {
+            val err = abs(r / k - 1f)
+            if (err <= bestErr) { bestErr = err; best = k }
+        }
+        return if (tall) 1f / best else best
+    }
+
+    private fun cross(a: DoubleArray, b: DoubleArray) =
+        doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+    private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

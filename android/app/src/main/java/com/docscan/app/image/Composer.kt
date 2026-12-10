@@ -114,53 +114,98 @@ object Composer {
     }
 
     /**
-     * Long page mode: joins shots top to bottom. Where a shot overlaps the previous one,
-     * the overlap is found by comparing the rows and drawn once.
+     * Long page mode: joins shots top to bottom. Where a shot overlaps the previous one, the
+     * overlap is found by comparing the rows and drawn once. The match also allows a small
+     * sideways shift (a shot taken a little to one side), and the shot is placed with that shift
+     * so the two line up.
      */
     fun stitch(shots: List<Bitmap>, width: Int = 1240, maxHeight: Int = 9000): Bitmap {
         val scaled = shots.map { Bitmap.createScaledBitmap(it, width, max(1, (it.height * width.toFloat() / it.width).roundToInt()), true) }
-        val offsets = ArrayList<Int>() // rows of each shot to skip (overlap with the previous)
-        offsets += 0
-        for (i in 1 until scaled.size) offsets += overlap(scaled[i - 1], scaled[i])
-        val total = min(maxHeight, scaled.indices.sumOf { scaled[it].height - offsets[it] })
-        val out = Bitmap.createBitmap(width, total, Bitmap.Config.ARGB_8888)
+        val matches = ArrayList<Overlap>() // rows of each shot to skip (overlap with the previous) and its sideways shift
+        matches += Overlap(0, 0)
+        for (i in 1 until scaled.size) matches += overlap(scaled[i - 1], scaled[i])
+        val total = min(maxHeight, scaled.indices.sumOf { scaled[it].height - matches[it].rows })
+        val out = Bitmap.createBitmap(width, max(1, total), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
         var y = 0
+        var x = 0
         for (i in scaled.indices) {
             val b = scaled[i]
-            val skip = offsets[i]
+            val skip = matches[i].rows
+            x += matches[i].shift
             val part = Bitmap.createBitmap(b, 0, skip, b.width, b.height - skip)
-            canvas.drawBitmap(part, 0f, y.toFloat(), null)
+            canvas.drawBitmap(part, x.toFloat(), y.toFloat(), null)
             y += part.height
             if (y >= total) break
         }
         return out
     }
 
-    /** Number of rows at the top of [b] that repeat the bottom of [a]; 0 when no good match. */
-    private fun overlap(a: Bitmap, b: Bitmap): Int {
-        val sw = 64
-        fun gray(bm: Bitmap): Pair<IntArray, Int> {
-            val sh = max(1, bm.height * sw / bm.width)
-            val s = Bitmap.createScaledBitmap(bm, sw, sh, true)
-            val px = IntArray(sw * sh).also { s.getPixels(it, 0, sw, 0, 0, sw, sh) }
-            return IntArray(px.size) { (px[it] shr 16 and 0xFF) * 3 + (px[it] shr 8 and 0xFF) * 4 + (px[it] and 0xFF) shr 3 } to sh
+    /** [rows] at the top of the next shot repeat the previous one, whose content sits [shift] px further right. */
+    internal data class Overlap(val rows: Int, val shift: Int)
+
+    /** Largest sideways shift searched, as a share of the width. */
+    private const val MAX_SHIFT = 0.08f
+
+    private class Gray(val px: IntArray, val w: Int, val h: Int)
+
+    private fun gray(bm: Bitmap, sw: Int): Gray {
+        val sh = max(1, bm.height * sw / bm.width)
+        val s = Bitmap.createScaledBitmap(bm, sw, sh, true)
+        val px = IntArray(sw * sh).also { s.getPixels(it, 0, sw, 0, 0, sw, sh) }
+        return Gray(IntArray(px.size) { (px[it] shr 16 and 0xFF) * 3 + (px[it] shr 8 and 0xFF) * 4 + (px[it] and 0xFF) shr 3 }, sw, sh)
+    }
+
+    /**
+     * Mean grey difference when the top [o] rows of [b] sit on the bottom of [a], with b's pixel x
+     * showing a's pixel x + [dx]. Only the columns both shots cover count; [step] skips rows.
+     */
+    private fun diff(a: Gray, b: Gray, o: Int, dx: Int, step: Int = 1): Float {
+        val x0 = max(0, -dx); val x1 = min(b.w, a.w - dx)
+        if (x1 - x0 < b.w / 2) return Float.MAX_VALUE
+        var sum = 0L; var n = 0L
+        var r = 0
+        while (r < o) {
+            val ra = (a.h - o + r) * a.w + dx; val rb = r * b.w
+            for (x in x0 until x1) sum += abs(a.px[ra + x] - b.px[rb + x])
+            n += x1 - x0
+            r += step
         }
-        val (ga, ha) = gray(a)
-        val (gb, hb) = gray(b)
-        var bestO = 0; var bestScore = Float.MAX_VALUE
-        val minO = max(4, hb / 10); val maxO = min(ha, hb) * 7 / 10
-        for (o in minO..maxO) {
-            var sum = 0L
-            for (r in 0 until o) {
-                val ra = (ha - o + r) * sw; val rb = r * sw
-                for (x in 0 until sw) sum += abs(ga[ra + x] - gb[rb + x])
-            }
-            val score = sum.toFloat() / (o * sw)
-            if (score < bestScore) { bestScore = score; bestO = o }
+        return if (n == 0L) Float.MAX_VALUE else sum.toFloat() / n
+    }
+
+    /** How the top of [b] repeats the bottom of [a]; no overlap when there is no good match. */
+    internal fun overlap(a: Bitmap, b: Bitmap): Overlap {
+        // Coarse search on small copies, over every overlap and sideways shift.
+        val cw = 128
+        val ca = gray(a, cw); val cb = gray(b, cw)
+        val maxDx = (cw * MAX_SHIFT).roundToInt()
+        var bestO = 0; var bestDx = 0; var bestScore = Float.MAX_VALUE
+        val minO = max(4, cb.h / 10); val maxO = min(ca.h, cb.h) * 7 / 10
+        for (o in minO..maxO) for (dx in -maxDx..maxDx) {
+            // A shift must earn its place: a slight bias keeps straight shots straight.
+            val score = diff(ca, cb, o, dx) * (1f + 0.01f * abs(dx))
+            if (score < bestScore) { bestScore = score; bestO = o; bestDx = dx }
         }
         // A mean difference above ~14 grey levels means the shots do not really overlap.
-        return if (bestScore < 14f) bestO * b.height / hb else 0
+        if (bestScore >= 14f || bestO == 0) return Overlap(0, 0)
+        // Finer search around the coarse match.
+        val fw = min(512, b.width)
+        val fa = gray(a, fw); val fb = gray(b, fw)
+        val k = fw.toFloat() / cw
+        val o0 = (bestO * fb.h.toFloat() / cb.h).roundToInt(); val dx0 = (bestDx * k).roundToInt()
+        val reach = k.toInt() + 1
+        var fineO = o0; var fineDx = dx0; var fineScore = Float.MAX_VALUE
+        val fineMax = (fw * MAX_SHIFT).roundToInt()
+        for (o in o0 - reach..o0 + reach) {
+            if (o < 1 || o > min(fa.h, fb.h)) continue
+            for (dx in dx0 - reach..dx0 + reach) {
+                if (abs(dx) > fineMax) continue
+                val score = diff(fa, fb, o, dx, step = 2)
+                if (score < fineScore) { fineScore = score; fineO = o; fineDx = dx }
+            }
+        }
+        return Overlap(fineO * b.height / fb.h, (fineDx * b.width.toFloat() / fw).roundToInt())
     }
 }

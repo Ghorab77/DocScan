@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.FloatBuffer
@@ -27,6 +28,56 @@ fun ocrLinesFromJson(json: String?): List<OcrLine> {
         val o = arr.getJSONObject(it)
         OcrLine(o.getString("t"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(),
             o.getDouble("w").toFloat(), o.getDouble("h").toFloat())
+    }
+}
+
+/** A text box on a page, in pixels. */
+internal data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+}
+
+/**
+ * Which way up a page is (plan step 13), from the text boxes and the reader's confidence alone.
+ * Kept apart from the models so the decision can be tested with a stand-in reader.
+ */
+internal object Upright {
+    /** Fewer text boxes than this: too little to go on. */
+    const val MIN_BOXES = 3
+    /** The widest lines are read both ways up. */
+    const val LINES = 6
+    /** The reader must be this much more confident one way up than the other. */
+    const val MARGIN = 0.12f
+
+    /** Most boxes are much taller than wide: the lines run down the page, which lies on its side. */
+    fun linesRunDown(boxes: List<Box>): Boolean {
+        val tall = boxes.count { it.height > 1.5f * it.width }
+        val wide = boxes.count { it.width > 1.5f * it.height }
+        return tall >= MIN_BOXES && tall > 2 * wide
+    }
+
+    /**
+     * [boxesAt] gives the text boxes on the page turned that many quarters clockwise.
+     * [confidence] gives the reader's mean confidence on those boxes of the page turned that many
+     * quarters, or (flipped) on the same lines with the page turned half round more.
+     */
+    fun turns(boxesAt: (Int) -> List<Box>, confidence: (turns: Int, boxes: List<Box>, flipped: Boolean) -> Float): Int {
+        var base = 0
+        var boxes = boxesAt(0)
+        if (linesRunDown(boxes)) {
+            base = 1
+            boxes = boxesAt(1)
+            if (linesRunDown(boxes)) return 0
+        }
+        if (boxes.size < MIN_BOXES) return 0
+        val widest = boxes.sortedByDescending { it.width }.take(LINES)
+        val asIs = confidence(base, widest, false)
+        val flipped = confidence(base, widest, true)
+        return when {
+            asIs - flipped >= MARGIN -> base
+            flipped - asIs >= MARGIN -> (base + 2) % 4
+            else -> 0
+        }
     }
 }
 
@@ -54,7 +105,7 @@ class OcrEngine private constructor(context: Context) {
     fun recognize(page: Bitmap): List<OcrLine> {
         val boxes = detect(page)
         return boxes.mapNotNull { box ->
-            val text = recognizeLine(page, box).trim()
+            val text = recognizeLine(page, box).text.trim()
             if (text.isEmpty()) null
             else OcrLine(
                 text,
@@ -64,7 +115,30 @@ class OcrEngine private constructor(context: Context) {
         }
     }
 
-    private data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
+    /**
+     * Clockwise quarter turns (0-3) that make [page] upright, or 0 when unsure.
+     *
+     * No extra model: the text boxes show whether lines run across or down the page, and the
+     * reader is more confident on letters the right way up than upside down (see [Upright]).
+     */
+    @Synchronized
+    fun uprightTurns(page: Bitmap): Int {
+        val turned = HashMap<Int, Bitmap>()
+        fun at(t: Int): Bitmap = turned.getOrPut(t) {
+            if (t == 0) page else Bitmap.createBitmap(page, 0, 0, page.width, page.height, Matrix().apply { postRotate(90f * t) }, true)
+        }
+        return Upright.turns(
+            boxesAt = { t -> detect(at(t)) },
+            confidence = { t, boxes, flipped ->
+                val img = at(if (flipped) (t + 2) % 4 else t)
+                // The same lines on the page turned half round: the boxes mirror through the centre.
+                val lines = if (!flipped) boxes else boxes.map {
+                    Box(img.width - it.right, img.height - it.bottom, img.width - it.left, img.height - it.top)
+                }
+                lines.map { recognizeLine(img, it).confidence }.average().toFloat()
+            },
+        )
+    }
 
     // ---- Detection (DBNet): probability map -> connected regions -> expanded boxes
 
@@ -145,7 +219,10 @@ class OcrEngine private constructor(context: Context) {
 
     // ---- Recognition (CTC)
 
-    private fun recognizeLine(page: Bitmap, box: Box): String {
+    /** A line's text and the reader's mean confidence in its letters (0 when it saw none). */
+    private class Read(val text: String, val confidence: Float)
+
+    private fun recognizeLine(page: Bitmap, box: Box): Read {
         val l = box.left.toInt().coerceIn(0, page.width - 1)
         val t = box.top.toInt().coerceIn(0, page.height - 1)
         val cw = (box.right.toInt() - l).coerceIn(1, page.width - l)
@@ -175,6 +252,8 @@ class OcrEngine private constructor(context: Context) {
                 val hasSpace = classes == dict.size + 2
                 val sb = StringBuilder()
                 var prev = -1
+                var confSum = 0f
+                var confCount = 0
                 for (s in 0 until steps) {
                     var best = 0
                     var bestP = -1f
@@ -183,6 +262,7 @@ class OcrEngine private constructor(context: Context) {
                         val v = probs[off + c]
                         if (v > bestP) { bestP = v; best = c }
                     }
+                    if (best != 0) { confSum += bestP; confCount++ }
                     if (best != prev && best != 0) {
                         val k = best - 1
                         when {
@@ -193,7 +273,8 @@ class OcrEngine private constructor(context: Context) {
                     prev = best
                 }
                 val text = sb.toString()
-                return if (ARABIC.containsMatchIn(text)) visualToLogical(text) else text
+                val confidence = if (confCount == 0) 0f else confSum / confCount
+                return Read(if (ARABIC.containsMatchIn(text)) visualToLogical(text) else text, confidence)
             }
         }
     }

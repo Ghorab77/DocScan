@@ -108,6 +108,13 @@ interface DocDao {
     /** Text only, so an edit made while the page was being read (filter, crop, rotate) is kept. */
     @Query("UPDATE pages SET ocrText = :text, ocrJson = :json WHERE id = :id")
     suspend fun setPageText(id: String, text: String, json: String?)
+    /**
+     * Turn set by the automatic upright step: only while the page is still as it was read (never
+     * turned, same version), so a turn or edit the user made meanwhile always wins. Returns the
+     * rows changed (0 when the page moved on).
+     */
+    @Query("UPDATE pages SET rotation = :rotation, markup = :markup, version = version + 1 WHERE id = :id AND rotation = 0 AND version = :version")
+    suspend fun setAutoRotation(id: String, rotation: Int, markup: String?, version: Int): Int
     @Query("UPDATE documents SET tags = :tags WHERE id = :id")
     suspend fun setDocumentTags(id: Long, tags: String)
     @Update suspend fun updatePages(pages: List<PageEntity>)
