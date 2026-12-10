@@ -123,6 +123,9 @@ enum class ScanMode(val label: Int, val help: Int) {
 
 private class Frame(val luma: IntArray, val w: Int, val h: Int)
 
+/** A shot waiting for the person: the straightened page, kept or retaken. */
+private class Review(val pages: List<NewPage>, val image: ImageBitmap, val pageFound: Boolean)
+
 /** Small upright grey frame from the camera's Y plane (about 240 px on the long side). */
 private fun smallUprightLuma(proxy: ImageProxy): Frame {
     val plane = proxy.planes[0]
@@ -171,6 +174,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val longShots = remember { mutableStateListOf<Bitmap>() }
     val usedModes = remember { mutableStateListOf<ScanMode>() }
     var lastThumb by remember { mutableStateOf<ImageBitmap?>(null) }
+    var review by remember { mutableStateOf<Review?>(null) }
     val shots = pages.size + idShots.size + longShots.size
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
@@ -196,13 +200,19 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
     // ---- Capture and processing
 
-    fun processPhoto(file: File, liveQuad: Quad?, shotMode: ScanMode) {
+    fun processPhoto(file: File, liveQuad: Quad?, shotMode: ScanMode, showResult: Boolean) {
         scope.launch {
+            var shown: ImageBitmap? = null
+            var found = false
             val result = withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
                 val q = Geometry.detect(bmp) ?: liveQuad
-                val thumb = ImageProcessor.capSize(Geometry.warp(bmp, q, 400), 200)
+                found = q != null
+                // The straightened page, shown right after the shot (unless auto-capture is on).
+                val big = if (showResult) Geometry.warp(bmp, q, 1600) else null
+                shown = big?.asImageBitmap()
+                val thumb = ImageProcessor.capSize(big ?: Geometry.warp(bmp, q, 400), 200)
                 when (shotMode) {
                     ScanMode.DOCUMENT, ScanMode.TEXT -> Triple(listOf(NewPage(repo.saveCapture(bmp), q)), null, thumb)
                     ScanMode.BOOK -> {
@@ -214,7 +224,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     else -> Triple(emptyList(), Geometry.warp(bmp, q, 1800), thumb)
                 }
             }
-            if (result != null) {
+            val image = shown
+            if (result != null && image != null && result.first.isNotEmpty()) {
+                review = Review(result.first, image, found)
+                lastThumb = result.third.asImageBitmap()
+                if (shotMode !in usedModes) usedModes += shotMode
+            } else if (result != null) {
                 pages += result.first
                 val warped = result.second
                 if (warped != null) {
@@ -232,11 +247,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         capturing = true
         val shotMode = mode
         val liveQuad = quad
+        val showResult = !auto
         val file = File(repo.captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
         imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(), mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(output: ImageCapture.OutputFileResults) = processPhoto(file, liveQuad, shotMode)
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) = processPhoto(file, liveQuad, shotMode, showResult)
                 override fun onError(exception: ImageCaptureException) {
                     capturing = false
                     Toast.makeText(context, exception.message ?: "Camera error", Toast.LENGTH_SHORT).show()
@@ -263,11 +279,22 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
 
+    fun retake() {
+        review?.pages?.map { it.photo }?.distinct()?.forEach { it.delete() }
+        review = null
+    }
+
+    fun keep() {
+        review?.let { pages += it.pages }
+        review = null
+    }
+
     fun cancel() {
+        retake()
         pages.forEach { it.photo.delete() }
         vm.back()
     }
-    BackHandler { cancel() }
+    BackHandler { if (review != null) retake() else cancel() }
 
     // ID card mode finishes by itself after the back side.
     LaunchedEffect(idShots.size) { if (idShots.size == 2 && mode == ScanMode.ID) finish() }
@@ -280,6 +307,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val autoNow by rememberUpdatedState(auto)
     val qrShowing by rememberUpdatedState(qrValue != null)
     val captureNow by rememberUpdatedState({ capture() })
+    val reviewing by rememberUpdatedState(review != null)
     DisposableEffect(granted) {
         if (!granted) return@DisposableEffect onDispose { }
         var last: Quad? = null
@@ -289,6 +317,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         var lastShot: Quad? = null
         analysis.setAnalyzer(executor) { proxy ->
             val m = modeNow
+            if (reviewing) { proxy.close(); return@setAnalyzer }
             if (m == ScanMode.QR) {
                 val media = proxy.image
                 if (media == null || qrShowing) { proxy.close(); return@setAnalyzer }
@@ -468,6 +497,31 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
 
+    // ---- The shot, straightened, in front of the person: keep it, take another, or finish.
+    review?.let { r ->
+        Box(Modifier.fillMaxSize().background(Night).testTag("review")) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Text(
+                    stringResource(if (r.pageFound) R.string.review_straightened else R.string.review_no_edges),
+                    style = txt(15, FontWeight.Medium, Color.White), textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+                Image(
+                    r.image, stringResource(R.string.review_straightened),
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), contentScale = ContentScale.Fit,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ReviewButton(stringResource(R.string.retake), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_retake")) { retake() }
+                    ReviewButton(stringResource(R.string.next_page), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_keep")) { keep() }
+                    ReviewButton(stringResource(R.string.done), Accent, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
+                }
+            }
+        }
+    }
+
     val code = qrValue
     if (code != null) {
         ModalBottomSheet(onDismissRequest = { qrValue = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
@@ -489,4 +543,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun ReviewButton(label: String, background: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(50.dp).clip(RoundedCornerShape(25.dp)).background(background).clickable(onClick = onClick).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = txt(15, FontWeight.SemiBold, Color.White), maxLines = 1) }
 }

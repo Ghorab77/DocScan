@@ -244,4 +244,8 @@
         <item quantity="many">حذف %d صفحة؟</item>
         <item quantity="other">حذف %d صفحة؟</item>
     </plurals>
+    <string name="retake">إعادة الالتقاط</string>
+    <string name="next_page">صفحة أخرى</string>
+    <string name="review_straightened">الصفحة بعد التعديل · راجعها ثم احتفظ بها أو أعد الالتقاط</string>
+    <string name="review_no_edges">لم يتم العثور على حواف الصفحة · تم حفظ الصورة كاملة (يمكنك قصها لاحقًا)</string>
 </resources>

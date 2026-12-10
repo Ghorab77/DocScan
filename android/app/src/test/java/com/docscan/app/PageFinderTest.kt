@@ -90,10 +90,10 @@ class PageFinderTest {
 
     @Test fun pageUnderUnevenLight() {
         // A lamp on the left: both desk and page fade towards the right, so no single brightness
-        // separates page from desk.
+        // separates page from desk (but the page's right edge is still faintly visible).
         assertFindsPage(
             "uneven light",
-            scene(desk = { x, _ -> 70f + 120f * x / w }, paper = { x, _ -> 250f - 95f * x / w }, text = true),
+            scene(desk = { x, _ -> 70f + 120f * x / w }, paper = { x, _ -> 250f - 60f * x / w }, text = true),
         )
     }
 

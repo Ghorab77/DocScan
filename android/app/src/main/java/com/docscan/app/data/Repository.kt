@@ -43,7 +43,7 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("auto_crop", true)
         set(v) = prefs.edit().putBoolean("auto_crop", v).apply()
     var autoCapture: Boolean
-        get() = prefs.getBoolean("auto_capture", true)
+        get() = prefs.getBoolean("auto_capture", false)
         set(v) = prefs.edit().putBoolean("auto_capture", v).apply()
     /** Folders the person made (kept even while empty). */
     var folders: Set<String>

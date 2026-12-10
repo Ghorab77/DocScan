@@ -71,25 +71,37 @@ object Geometry {
      *
      * Several candidate outlines are found in different ways, then each is scored by how much of
      * its four sides runs along a real edge in the picture; the best one wins:
-     *  - edges: the region the page's edges enclose (works on a light desk, under uneven light);
+     *  - desk light removed: the desk's light is modelled from the frame's outer band and taken
+     *    away, then the page is what stands out (a white receipt on a light grey table);
+     *  - edges: the region the page's edges enclose;
      *  - brightness: the largest region lighter (or darker) than the Otsu threshold.
      */
     fun detectLuma(lumaIn: IntArray, w: Int, h: Int): Quad? {
         val luma = blur(lumaIn, w, h)
         val grad = gradient(luma, w, h)
         val edgeT = edgeThreshold(grad)
+        // Along an outline, an edge counts when it clearly beats the photo's own grain. (A bar set
+        // from the strongest edges would be text, which is far sharper than a page's border.)
+        val supportT = max(6, (2.5f * percentile(grad, 0.5)).toInt())
         val candidates = ArrayList<Quad>()
+        val desk = deskLight(luma, w, h)
+        for (sign in intArrayOf(1, -1)) standsOutQuad(luma, desk, w, h, sign)?.let { candidates += it }
         enclosedRegionQuad(grad, w, h, edgeT)?.let { candidates += it }
         val t = otsu(luma)
         for (bright in booleanArrayOf(true, false)) largestRegionQuad(luma, w, h, t, bright)?.let { candidates += it }
+        // Of the outlines that run along real edges, the biggest wins: a line across rows of text
+        // also lies on edges, so a box inside the page can score as well as the page itself.
         var best: Quad? = null
         var bestScore = 0f
         for (q in candidates) {
             if (!plausible(q, w, h)) continue
-            val score = edgeSupport(q, grad, w, h, edgeT)
+            val support = edgeSupport(q, grad, w, h, supportT)
+            if (support < MIN_SUPPORT) continue
+            val p = List(4) { floatArrayOf(q.c[it * 2] * w, q.c[it * 2 + 1] * h) }
+            val score = support * polyArea(p) / (w * h)
             if (score > bestScore) { bestScore = score; best = q }
         }
-        return if (bestScore >= MIN_SUPPORT) best else null
+        return best
     }
 
     /** Share of the outline that must lie on a picture edge for a page to count as found. */
@@ -105,6 +117,65 @@ object Geometry {
             g[i] = (abs(gx) + abs(gy)) / 4
         }
         return g
+    }
+
+    private fun percentile(a: IntArray, p: Double): Int {
+        val hist = IntArray(1024)
+        a.forEach { hist[it.coerceIn(0, 1023)]++ }
+        var acc = 0; val want = a.size * p
+        for (v in 0 until 1024) { acc += hist[v]; if (acc >= want) return v }
+        return 1023
+    }
+
+    /**
+     * The desk's light as a smooth surface (quadratic in x and y), fitted on the outer tenth of the
+     * frame, where the desk shows. Three passes drop the worst-fitting fifth (page or shadow
+     * reaching the border).
+     */
+    private fun deskLight(l: IntArray, w: Int, h: Int): FloatArray {
+        val bx = max(2, w / 10); val by = max(2, h / 10)
+        val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
+        for (y in 0 until h) for (x in 0 until w) if (x < bx || x >= w - bx || y < by || y >= h - by) { xs += x; ys += y }
+        fun terms(x: Int, y: Int): DoubleArray { val X = x.toDouble() / w; val Y = y.toDouble() / h; return doubleArrayOf(1.0, X, Y, X * X, X * Y, Y * Y) }
+        var keep = BooleanArray(xs.size) { true }
+        var c = DoubleArray(6)
+        repeat(3) {
+            val ata = Array(6) { DoubleArray(6) }; val atb = DoubleArray(6)
+            for (i in xs.indices) if (keep[i]) {
+                val t = terms(xs[i], ys[i]); val v = l[ys[i] * w + xs[i]].toDouble()
+                for (r in 0 until 6) { atb[r] += t[r] * v; for (k in 0 until 6) ata[r][k] += t[r] * t[k] }
+            }
+            c = solve(ata, atb) ?: return FloatArray(w * h) { l[it].toFloat() }
+            val res = DoubleArray(xs.size) { i -> abs(terms(xs[i], ys[i]).foldIndexed(0.0) { k, acc, t -> acc + t * c[k] } - l[ys[i] * w + xs[i]]) }
+            val cut = res.sorted()[(res.size * 0.8).toInt().coerceAtMost(res.size - 1)]
+            keep = BooleanArray(xs.size) { res[it] <= cut }
+        }
+        return FloatArray(w * h) { i -> terms(i % w, i / w).foldIndexed(0.0) { k, acc, t -> acc + t * c[k] }.toFloat() }
+    }
+
+    /** Gaussian elimination for the small least-squares system. */
+    private fun solve(a: Array<DoubleArray>, b: DoubleArray): DoubleArray? {
+        val n = b.size
+        val m = Array(n) { r -> DoubleArray(n + 1) { k -> if (k < n) a[r][k] else b[r] } }
+        for (col in 0 until n) {
+            val piv = (col until n).maxBy { abs(m[it][col]) }
+            if (abs(m[piv][col]) < 1e-12) return null
+            val tmp = m[col]; m[col] = m[piv]; m[piv] = tmp
+            for (r in 0 until n) if (r != col) {
+                val f = m[r][col] / m[col][col]
+                for (k in col..n) m[r][k] -= f * m[col][k]
+            }
+        }
+        return DoubleArray(n) { m[it][n] / m[it][it] }
+    }
+
+    /** The largest region lighter ([sign] 1) or darker (-1) than the desk around it. */
+    private fun standsOutQuad(l: IntArray, desk: FloatArray, w: Int, h: Int, sign: Int): Quad? {
+        val diff = FloatArray(w * h) { (l[it] - desk[it]) * sign }
+        val typical = diff.map { abs(it) }.sorted()[diff.size / 2]
+        val t = max(8f, typical * 2.5f)
+        val inside = BooleanArray(w * h) { diff[it] > t }
+        return regionQuad(inside, w, h, minShare = 0.06f, maxShare = 0.97f, maxTouch = 3)
     }
 
     /** Edge strength that counts as an edge: the strongest 12 % of the picture, never below a floor. */
@@ -146,38 +217,43 @@ object Geometry {
         }
         // Everything not reached (inner areas and the edges around them) is the candidate page.
         val inside = BooleanArray(n) { !outside[it] }
-        return regionQuad(inside, w, h, minShare = 0.12f, maxShare = 0.985f)
+        return regionQuad(inside, w, h, minShare = 0.12f, maxShare = 0.985f, maxTouch = 4)
     }
 
     /** Outline of the largest connected region of [inside], as four corners. */
-    private fun regionQuad(inside: BooleanArray, w: Int, h: Int, minShare: Float, maxShare: Float): Quad? {
+    private fun regionQuad(inside: BooleanArray, w: Int, h: Int, minShare: Float, maxShare: Float, maxTouch: Int): Quad? {
         val n = w * h
         val label = IntArray(n)
         val stack = IntArray(n)
-        var bestLabel = 0; var bestArea = 0; var cur = 0
+        var bestLabel = 0; var bestArea = 0; var cur = 0; var bestTouch = 0
         for (s in 0 until n) {
             if (!inside[s] || label[s] != 0) continue
             cur++
             var sp = 0; stack[sp++] = s; label[s] = cur
             var area = 0
+            var touch = 0
             while (sp > 0) {
                 val i = stack[--sp]; area++
                 val x = i % w; val y = i / w
+                if (x == 0) touch = touch or 1
+                if (x == w - 1) touch = touch or 2
+                if (y == 0) touch = touch or 4
+                if (y == h - 1) touch = touch or 8
                 if (x > 0 && inside[i - 1] && label[i - 1] == 0) { label[i - 1] = cur; stack[sp++] = i - 1 }
                 if (x < w - 1 && inside[i + 1] && label[i + 1] == 0) { label[i + 1] = cur; stack[sp++] = i + 1 }
                 if (y > 0 && inside[i - w] && label[i - w] == 0) { label[i - w] = cur; stack[sp++] = i - w }
                 if (y < h - 1 && inside[i + w] && label[i + w] == 0) { label[i + w] = cur; stack[sp++] = i + w }
             }
-            if (area > bestArea) { bestArea = area; bestLabel = cur }
+            if (area > bestArea) { bestArea = area; bestLabel = cur; bestTouch = Integer.bitCount(touch) }
         }
-        if (bestArea < n * minShare || bestArea > n * maxShare) return null
+        if (bestArea < n * minShare || bestArea > n * maxShare || bestTouch > maxTouch) return null
         return hullQuad(label, bestLabel, w, h)
     }
 
     /** A believable page: convex, big enough, no corner squeezed flat. */
     private fun plausible(q: Quad, w: Int, h: Int): Boolean {
         val p = List(4) { floatArrayOf(q.c[it * 2] * w, q.c[it * 2 + 1] * h) }
-        if (polyArea(p) < w * h * 0.10f) return false
+        if (polyArea(p) < w * h * 0.06f) return false
         var sign = 0
         for (i in 0 until 4) {
             val a = p[i]; val b = p[(i + 1) % 4]; val c = p[(i + 2) % 4]
@@ -193,32 +269,35 @@ object Geometry {
     }
 
     /**
-     * Share of points along the outline that sit on an edge (within 2 px). Sides lying on the
-     * picture border count as supported: a page can fill the frame on one side.
+     * Share of points along the outline that sit on an edge (within 2 px). A side lying on the
+     * picture border counts half: a page can run off the frame, but so can a shadow, so at least
+     * two sides must be real edges, and none of those may be mostly missing.
      */
     private fun edgeSupport(q: Quad, grad: IntArray, w: Int, h: Int, t: Int): Float {
-        var hit = 0; var total = 0
-        var weakest = 1f
+        var hit = 0f; var total = 0
+        var weakest = 1f; var real = 0
+        val steps = 40
         for (side in 0 until 4) {
             val ax = q.c[side * 2] * (w - 1); val ay = q.c[side * 2 + 1] * (h - 1)
             val bx = q.c[(side + 1) % 4 * 2] * (w - 1); val by = q.c[(side + 1) % 4 * 2 + 1] * (h - 1)
             val onBorder = (ax < 2 && bx < 2) || (ax > w - 3 && bx > w - 3) || (ay < 2 && by < 2) || (ay > h - 3 && by > h - 3)
+            total += steps - 1
+            if (onBorder) { hit += 0.5f * (steps - 1); continue }
+            real++
             var sideHit = 0
-            val steps = 40
             for (k in 1 until steps) {
                 val x = (ax + (bx - ax) * k / steps).roundToInt(); val y = (ay + (by - ay) * k / steps).roundToInt()
-                var ok = onBorder
-                if (!ok) loop@ for (dy in -2..2) for (dx in -2..2) {
+                var ok = false
+                loop@ for (dy in -2..2) for (dx in -2..2) {
                     val xx = x + dx; val yy = y + dy
-                    if (xx in 0 until w && yy in 0 until h && grad[yy * w + xx] > t) { ok = true; break@loop }
+                    if (xx in 0 until w && yy in 0 until h && grad[yy * w + xx] >= t) { ok = true; break@loop }
                 }
                 if (ok) sideHit++
             }
-            hit += sideHit; total += steps - 1
+            hit += sideHit
             weakest = min(weakest, sideHit / (steps - 1f))
         }
-        // A real page has all four sides; one missing side means a wrong outline.
-        return if (weakest < 0.3f) 0f else hit.toFloat() / total
+        return if (real < 2 || weakest < 0.3f) 0f else hit / total
     }
 
     private fun blur(a: IntArray, w: Int, h: Int): IntArray {
@@ -312,7 +391,7 @@ object Geometry {
         if (hull.size < 4) return null
         val quad = bestQuad(hull)
         val area = polyArea(quad)
-        if (area < n * 0.12f) return null
+        if (area < n * 0.06f) return null
         val ordered = orderCorners(quad)
         val c = FloatArray(8)
         for (i in 0 until 4) {

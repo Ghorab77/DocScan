@@ -52,8 +52,32 @@ class CameraTest {
         while (!has("$expected")) {
             assertTrue("Camera did not take shot $expected within 60 s", System.currentTimeMillis() < end)
             compose.onAllNodesWithTag("shutter").onFirst().performClick()
+            keepReviewedShot()
             runCatching { compose.waitUntil(25_000) { has("$expected") } }
         }
+    }
+
+    /** Manual shots open the straightened page first; keep it to go on scanning. */
+    private fun keepReviewedShot() {
+        runCatching { compose.waitUntil(25_000) { compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty() } }
+        if (compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onAllNodesWithTag("review_keep").onFirst().performClick()
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun reviewShowsTheShotAndRetakeDropsIt() {
+        click(s(R.string.scan))
+        Thread.sleep(3000)
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("shutter").onFirst().performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("review_retake").onFirst().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isEmpty() }
+        assertTrue("Retaken shot was counted", !has("1"))
+        shoot(1)
+        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
+        compose.waitUntil(120_000) { has(s(R.string.name_document)) }
     }
 
     @Test fun everyScanModeMakesPages() {
@@ -106,6 +130,7 @@ class CameraTest {
                 assertTrue("Text screen did not open", System.currentTimeMillis() < end)
                 if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {
                     runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
+                    keepReviewedShot()
                 }
                 runCatching { compose.waitUntil(25_000) { has(s(R.string.tab_table)) } }
             }
