@@ -61,6 +61,15 @@
     <string name="delete_document">Delete document</string>
     <string name="delete_document_q">Delete this document?</string>
     <!-- capture-camera: strings for this part go here -->
+    <string name="cam_hold_steady">Hold steady</string>
+    <string name="cam_steady_sub">Focused on the page · shoots when sharp</string>
+    <string name="cam_turn_page">Turn the page</string>
+    <string name="cam_turn_page_sub">It takes the next spread by itself</string>
+    <string name="cam_blurry_title">This shot is blurry</string>
+    <string name="cam_blurry_body">The text may not read well. Hold the phone still and take it again.</string>
+    <string name="cam_keep_anyway">Keep anyway</string>
+    <string name="cam_chip_flattened">Flattened</string>
+    <string name="cam_steadiness">Steadiness %1$d of 5</string>
     <!-- end capture-camera -->
     <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
     <string name="delete_page_q">Delete this page?</string>

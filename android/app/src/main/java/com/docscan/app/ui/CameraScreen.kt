@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -17,6 +18,7 @@ import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -32,6 +34,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,8 +54,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,11 +86,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -102,16 +110,20 @@ import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageModel
 import com.docscan.app.image.Quad
+import com.docscan.app.image.Sharpness
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 enum class ScanMode(val label: Int, val help: Int) {
     DOCUMENT(R.string.mode_document, R.string.help_document),
@@ -124,8 +136,69 @@ enum class ScanMode(val label: Int, val help: Int) {
 
 private class Frame(val luma: IntArray, val w: Int, val h: Int)
 
-/** A shot waiting for the person: the straightened page, kept or retaken. */
-private class Review(val pages: List<NewPage>, val image: ImageBitmap, val pageFound: Boolean)
+/**
+ * A shot waiting for the person: the straightened page, kept or retaken.
+ * [blurry]: the page is clearly soft (design 4.2). [chips]: string resources saying what was fixed (design 4.1);
+ * each capture step that changes the page adds its own.
+ */
+private class Review(
+    val pages: List<NewPage>,
+    val image: ImageBitmap,
+    val pageFound: Boolean,
+    val blurry: Boolean = false,
+    val chips: List<Int> = emptyList(),
+)
+
+/**
+ * What the live analyser remembers between frames (main thread only), and what a shot resets.
+ * Thresholds are for the small grey frame (about 240 px on the long side), grey levels 0..255.
+ */
+private class AutoWatch {
+    var last: Quad? = null
+    var stable = 0
+    var lost = 0
+    var armed = true
+    var lastShot: Quad? = null
+    /** Sharpness of the scene: the best recent Laplacian variance, decaying so a new scene takes over. */
+    var best = 0.0
+    // Book page turns: motion (a hand turning the page), then stillness, then a page different from the last shot.
+    var motionSeen = false
+    var still = 0
+    var sig: IntArray? = null
+    var shotSig: IntArray? = null
+    var mode: ScanMode? = null
+    // Focus and exposure on the page.
+    var focusQuad: Quad? = null
+    var focusTime = 0L
+    var focusHoldUntil = 0L
+
+    /** A shot was taken (by hand or by itself): remember this page so a book spread is never shot twice. */
+    fun shot(q: Quad?, m: ScanMode) {
+        armed = false; lastShot = q; stable = 0; motionSeen = false; still = 0
+        if (m == ScanMode.BOOK) shotSig = sig
+    }
+
+    companion object {
+        /** Outline settled enough to aim focus at it. */
+        const val FOCUS_STABLE = 3
+        /** Re-aim focus when a corner moved more than this (share of the frame), at most once per [FOCUS_GAP_MS]. */
+        const val FOCUS_MOVE = 0.10f
+        const val FOCUS_GAP_MS = 1000L
+        /** A tap on the preview keeps its focus point this long before the page takes over again. */
+        const val TAP_HOLD_MS = 3000L
+        /** Frames of a still outline before auto-capture. */
+        const val STABLE_FRAMES = 8
+        /** Per-frame decay of the scene's best sharpness (about half in 1.5 s at 15 frames a second). */
+        const val BEST_DECAY = 0.97
+        /** Auto-capture with "wait for sharp": this share of the scene's best sharpness, or more. */
+        const val SHARP_ENOUGH = 0.8
+        /** Mean grey change between frames: above this something moved (a page turning). */
+        const val MOTION_DIFF = 16.0
+        /** Below this the picture is still; [STILL_FRAMES] such frames in a row before a book shot. */
+        const val STILL_DIFF = 7.0
+        const val STILL_FRAMES = 6
+    }
+}
 
 /** Small upright grey frame from the camera's Y plane (about 240 px on the long side). */
 private fun smallUprightLuma(proxy: ImageProxy): Frame {
@@ -179,6 +252,14 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     var lastThumb by remember { mutableStateOf<ImageBitmap?>(null) }
     var review by remember { mutableStateOf<Review?>(null) }
     val shots = pages.size + idShots.size + longShots.size
+    // Capture quality (design 4.3, 4.4): steadiness meter, focus ring, book page-turn hint.
+    val waitSharp = remember { repo.settings.waitForSharp }
+    val bookTurn = remember { repo.settings.bookAutoTurn }
+    val watch = remember { AutoWatch() }
+    var steady by remember { mutableIntStateOf(0) }
+    var bookWaiting by remember { mutableStateOf(false) }
+    var focusRing by remember { mutableStateOf<Offset?>(null) }
+    var focusTick by remember { mutableIntStateOf(0) }
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val ratio = remember { ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build() }
@@ -207,12 +288,15 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         scope.launch {
             var shown: ImageBitmap? = null
             var found = false
+            var blurry = false
             val result = withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
                 // Corner model first (when sure), else the hand-written finder, else the live outline.
                 val q = PageModel.detect(context, bmp) ?: liveQuad
                 found = q != null
+                // Manual shots: is the page clearly soft? Then the review warns and offers Retake first (design 4.2).
+                if (showResult) blurry = runCatching { Sharpness.isBlurry(bmp, q) }.getOrDefault(false)
                 // The straightened page, shown right after the shot (unless auto-capture is on).
                 val big = if (showResult) Geometry.warp(bmp, q, 1600) else null
                 shown = big?.asImageBitmap()
@@ -235,7 +319,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             }
             val image = shown
             if (result != null && image != null && result.first.isNotEmpty()) {
-                review = Review(result.first, image, found)
+                // What was fixed on this shot (design 4.1). Other capture steps add their chips here.
+                val chips = buildList { if (found) add(R.string.cam_chip_flattened) }
+                review = Review(result.first, image, found, blurry, chips)
                 lastThumb = result.third.asImageBitmap()
                 if (shotMode !in usedModes) usedModes += shotMode
             } else if (result != null) {
@@ -257,6 +343,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         val shotMode = mode
         val liveQuad = quad
         val showResult = !auto
+        watch.shot(liveQuad, shotMode)
         val file = File(repo.captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
         imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(), mainExecutor,
@@ -268,6 +355,26 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 }
             },
         )
+    }
+
+    /** Normalised analysis-frame point to preview-view pixels (the preview fills the view, centred, like the outline). */
+    fun frameToView(nx: Float, ny: Float): Offset {
+        val vw = previewView.width.toFloat(); val vh = previewView.height.toFloat()
+        val dw: Float; val dh: Float
+        if (vw / vh > frameAspect) { dw = vw; dh = vw / frameAspect } else { dh = vh; dw = vh * frameAspect }
+        return Offset((vw - dw) / 2 + nx * dw, (vh - dh) / 2 + ny * dh)
+    }
+
+    /** Focus and exposure on a view point (design 4.3), with the focus ring shown there briefly. */
+    fun focusAt(p: Offset) {
+        val cam = camera ?: return
+        if (previewView.width == 0 || previewView.height == 0) return
+        val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(5, TimeUnit.SECONDS).build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action) }
+        focusRing = p
+        focusTick++
     }
 
     fun finish() {
@@ -319,11 +426,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val reviewing by rememberUpdatedState(review != null)
     DisposableEffect(granted) {
         if (!granted) return@DisposableEffect onDispose { }
-        var last: Quad? = null
-        var stable = 0
-        var lost = 0
-        var armed = true
-        var lastShot: Quad? = null
+        var prevLuma: IntArray? = null // analyser thread only
         analysis.setAnalyzer(executor) { proxy ->
             val m = modeNow
             if (reviewing) { proxy.close(); return@setAnalyzer }
@@ -341,22 +444,60 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             val frame = smallUprightLuma(proxy)
             proxy.close()
             val q = Geometry.detectLuma(frame.luma, frame.w, frame.h)
+            // Sharpness of the page area, change since the last frame, and (Book) a small picture of the spread.
+            val sharp = if (q != null) Sharpness.laplacianVariance(frame.luma, frame.w, frame.h, q) else 0.0
+            val prev = prevLuma
+            val motion = if (prev != null && prev.size == frame.luma.size) Sharpness.meanAbsDiff(prev, frame.luma, 2) else 0.0
+            prevLuma = frame.luma
+            val sig = if (q != null && m == ScanMode.BOOK) Sharpness.pageSignature(frame.luma, frame.w, frame.h, q) else null
             mainExecutor.execute {
+                val w = watch
                 quad = q
                 frameAspect = frame.w.toFloat() / frame.h
+                if (w.mode != m) { w.mode = m; w.shotSig = null; w.motionSeen = false; w.best = 0.0 }
+                w.still = if (motion < AutoWatch.STILL_DIFF) w.still + 1 else 0
+                if (motion > AutoWatch.MOTION_DIFF) w.motionSeen = true
+                w.sig = sig
                 if (q == null) {
-                    stable = 0
-                    if (++lost >= 3) armed = true
+                    w.stable = 0
+                    if (++w.lost >= 2) w.motionSeen = true
+                    if (w.lost >= 3) { w.armed = true; w.best = 0.0 }
+                    steady = 0
                 } else {
-                    lost = 0
-                    stable = if (last != null && maxDelta(q, last!!) < 0.02f) stable + 1 else 0
-                    if (lastShot != null && maxDelta(q, lastShot!!) > 0.12f) armed = true
-                    if (autoNow && armed && stable >= 8 && m != ScanMode.LONG && !capturing) {
-                        armed = false; lastShot = q; stable = 0
+                    w.lost = 0
+                    val prevQ = w.last
+                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.02f) w.stable + 1 else 0
+                    val shotQ = w.lastShot
+                    if (shotQ != null && maxDelta(q, shotQ) > 0.12f) w.armed = true
+                    // Sharpness against this scene's recent best, so it compares across phones and pages.
+                    w.best = if (prevQ == null || maxDelta(q, prevQ) > 0.10f) sharp else max(sharp, w.best * AutoWatch.BEST_DECAY)
+                    val ratio = if (w.best > 0) sharp / w.best else 0.0
+                    val sharpOk = !waitSharp || ratio >= AutoWatch.SHARP_ENOUGH
+                    val stableLevel = min(5, w.stable * 5 / AutoWatch.STABLE_FRAMES)
+                    val sharpLevel = if (waitSharp) ((ratio - 0.4) / 0.4 * 5).toInt().coerceIn(0, 5) else 5
+                    steady = min(stableLevel, sharpLevel)
+                    // Focus and exposure on the page's centre once the outline settles; again when it moves.
+                    val now = SystemClock.uptimeMillis()
+                    val fq = w.focusQuad
+                    if (w.stable >= AutoWatch.FOCUS_STABLE && now >= w.focusHoldUntil &&
+                        now - w.focusTime >= AutoWatch.FOCUS_GAP_MS && (fq == null || maxDelta(q, fq) > AutoWatch.FOCUS_MOVE)
+                    ) {
+                        val cx = (q.c[0] + q.c[2] + q.c[4] + q.c[6]) / 4f
+                        val cy = (q.c[1] + q.c[3] + q.c[5] + q.c[7]) / 4f
+                        w.focusQuad = q; w.focusTime = now
+                        focusAt(frameToView(cx, cy))
+                    }
+                    // Book with page turns: after a shot, wait for motion, then stillness, then a different spread.
+                    val bookAuto = m == ScanMode.BOOK && bookTurn
+                    val ready = if (bookAuto && w.shotSig != null) {
+                        sig != null && w.motionSeen && w.still >= AutoWatch.STILL_FRAMES && Sharpness.pageChanged(w.shotSig, sig)
+                    } else w.armed
+                    if (autoNow && ready && w.stable >= AutoWatch.STABLE_FRAMES && sharpOk && m != ScanMode.LONG && !capturing) {
                         captureNow()
                     }
                 }
-                last = q
+                bookWaiting = autoNow && m == ScanMode.BOOK && bookTurn && w.shotSig != null
+                w.last = q
             }
         }
         val future = ProcessCameraProvider.getInstance(context)
@@ -376,7 +517,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); barcodes.close() } }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
-    LaunchedEffect(mode) { quad = null }
+    LaunchedEffect(mode) { quad = null; steady = 0 }
+    // The focus ring shows briefly where focus was set.
+    LaunchedEffect(focusTick) { if (focusTick > 0) { delay(1200); focusRing = null } }
 
     // ---- Layout (design: Scanner.dc.html)
 
@@ -403,6 +546,21 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     drawCircle(Color.White, 7.dp.toPx(), p)
                     drawCircle(Accent, 7.dp.toPx(), p, style = Stroke(3.dp.toPx()))
                 }
+            }
+            // Tap to focus; the focus ring (design 4.3) where focus was last set.
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTapGestures { p ->
+                        watch.focusHoldUntil = SystemClock.uptimeMillis() + AutoWatch.TAP_HOLD_MS
+                        watch.focusQuad = null
+                        focusAt(p)
+                    }
+                },
+            ) {
+                val p = focusRing ?: return@Canvas
+                if (mode == ScanMode.QR) return@Canvas
+                drawCircle(Color.White, 34.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+                drawCircle(Color.White, 3.dp.toPx(), p)
             }
         } else {
             Column(
@@ -441,21 +599,38 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xEB0B0D10)).navigationBarsPadding().padding(top = 18.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // Hint pill
+            // Hint pill; with a page in view, the steadiness meter (design 4.3) or the page-turn hint (design 4.4).
+            val pageModes = mode == ScanMode.DOCUMENT || mode == ScanMode.TEXT || mode == ScanMode.BOOK
+            val turnHint = pageModes && bookWaiting && mode == ScanMode.BOOK
+            val meter = pageModes && (quad != null || turnHint)
             val hint = when {
                 mode == ScanMode.QR -> stringResource(R.string.hint_qr)
                 mode == ScanMode.ID -> stringResource(if (idShots.isEmpty()) R.string.hint_id_front else R.string.hint_id_back)
                 mode == ScanMode.LONG -> stringResource(R.string.hint_long, longShots.size + 1)
+                turnHint -> stringResource(R.string.cam_turn_page)
                 quad == null -> stringResource(R.string.hint_searching)
-                auto -> stringResource(R.string.hint_capturing)
+                auto -> stringResource(R.string.cam_hold_steady)
                 else -> stringResource(R.string.hint_tap)
             }
-            Row(
-                Modifier.offset(y = (-6).dp).clip(RoundedCornerShape(50)).background(Color(0x8C000000)).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            val hintSub = when {
+                turnHint -> stringResource(R.string.cam_turn_page_sub)
+                meter && auto && waitSharp -> stringResource(R.string.cam_steady_sub)
+                else -> null
+            }
+            Column(
+                Modifier.offset(y = (-6).dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (quad != null || mode == ScanMode.LONG || mode == ScanMode.QR) Color(0xFF4ADE80) else Faint))
-                Text(hint, style = txt(13, FontWeight.Medium, Color.White))
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 8.dp)
+                        .testTag("hint_pill"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (meter) 10.dp else 8.dp),
+                ) {
+                    if (meter) SteadyMeter(if (turnHint && quad == null) 0 else steady)
+                    else Box(Modifier.size(8.dp).clip(CircleShape).background(if (quad != null || mode == ScanMode.LONG || mode == ScanMode.QR) Color(0xFF4ADE80) else Faint))
+                    Text(hint, style = txt(13, FontWeight.Medium, Color.White))
+                }
+                if (hintSub != null) Text(hintSub, style = txt(12, color = Color(0xFFC7CBD3)), textAlign = TextAlign.Center)
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (m in ScanMode.entries) {
@@ -519,13 +694,40 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     r.image, stringResource(R.string.review_straightened),
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), contentScale = ContentScale.Fit,
                 )
+                // What was fixed (design 4.1).
+                if (r.chips.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).testTag("review_chips"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) { for (c in r.chips) FixedChip(stringResource(c)) }
+                }
+                // Blurry shot (design 4.2): a warning, and Retake becomes the main button.
+                if (r.blurry) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp)
+                            .clip(RoundedCornerShape(RadiusContainer)).background(DarkTile)
+                            .border(1.dp, DarkLine, RoundedCornerShape(RadiusContainer))
+                            .padding(horizontal = 14.dp, vertical = 12.dp).testTag("review_blurry"),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = Color(0xFFF5B53D))
+                        Column {
+                            Text(stringResource(R.string.cam_blurry_title), style = txt(16, FontWeight.SemiBold, OnDark))
+                            Text(stringResource(R.string.cam_blurry_body), style = txt(14, color = Faint), modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ReviewButton(stringResource(R.string.retake), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_retake")) { retake() }
-                    ReviewButton(stringResource(R.string.review_next), Color(0x33FFFFFF), Modifier.weight(1f).testTag("review_keep")) { keep() }
-                    ReviewButton(stringResource(R.string.done), Accent, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
+                    val quiet = Color(0x33FFFFFF)
+                    ReviewButton(stringResource(R.string.retake), if (r.blurry) Accent else quiet, Modifier.weight(1f).testTag("review_retake")) { retake() }
+                    ReviewButton(
+                        stringResource(if (r.blurry) R.string.cam_keep_anyway else R.string.review_next), quiet,
+                        Modifier.weight(1f).testTag("review_keep"),
+                    ) { keep() }
+                    ReviewButton(stringResource(R.string.done), if (r.blurry) quiet else Accent, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
                 }
             }
         }
@@ -551,6 +753,35 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 PrimaryButton(stringResource(R.string.scan_another), Modifier.fillMaxWidth()) { qrValue = null }
             }
         }
+    }
+}
+
+/** Steadiness meter (design 4.3): five rising bars, [level] of them lit. */
+@Composable
+private fun SteadyMeter(level: Int) {
+    val label = stringResource(R.string.cam_steadiness, level)
+    Row(
+        Modifier.height(20.dp).semantics { contentDescription = label }.testTag("steady_meter"),
+        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        for (i in 0 until 5) {
+            Box(
+                Modifier.width(6.dp).height((8 + i * 3).dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (i < level) Color(0xFF26A756) else Color(0x4DFFFFFF)),
+            )
+        }
+    }
+}
+
+/** A "what was fixed" chip on the review (design 4.1). */
+@Composable
+private fun FixedChip(label: String) {
+    Row(
+        Modifier.height(32.dp).clip(RoundedCornerShape(50)).background(DarkTile).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Color(0xFF26A756))
+        Text(label, style = txt(14, FontWeight.Medium, OnDark), maxLines = 1)
     }
 }
 

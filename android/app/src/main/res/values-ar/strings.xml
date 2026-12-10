@@ -63,6 +63,15 @@
     <string name="delete_document_body">ستُحذف صفحاته من هذا الهاتف. لا يمكن التراجع عن ذلك.</string>
     <string name="delete_page_q">حذف هذه الصفحة؟</string>
     <!-- capture-camera: strings for this part go here -->
+    <string name="cam_hold_steady">ثبّت الهاتف</string>
+    <string name="cam_steady_sub">التركيز على الصفحة · يلتقط عندما تكون واضحة</string>
+    <string name="cam_turn_page">اقلب الصفحة</string>
+    <string name="cam_turn_page_sub">يلتقط الصفحتين التاليتين تلقائيًا</string>
+    <string name="cam_blurry_title">هذه الصورة غير واضحة</string>
+    <string name="cam_blurry_body">قد لا يُقرأ النص جيدًا. ثبّت الهاتف وأعد الالتقاط.</string>
+    <string name="cam_keep_anyway">احتفظ بها</string>
+    <string name="cam_chip_flattened">تم تسويتها</string>
+    <string name="cam_steadiness">الثبات %1$d من 5</string>
     <!-- end capture-camera -->
     <string name="read_text_again">قراءة النص مرة أخرى</string>
     <plurals name="page_count">
