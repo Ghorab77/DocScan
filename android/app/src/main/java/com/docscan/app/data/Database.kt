@@ -68,6 +68,7 @@ data class PageEntity(
     val markup: String? = null,     // redactions and signatures (JSON), on the final page
     val brightness: Int = 0,        // -100..100, applied after the filter
     val contrast: Int = 0,          // -100..100, applied after the filter
+    val cleanup: String? = null,    // clean-up fixes allowed on this page ("fingers,edges,moire" or "none"), null = not chosen yet
 ) {
     val scanFilter: ScanFilter get() = runCatching { ScanFilter.valueOf(filter) }.getOrDefault(ScanFilter.ORIGINAL)
 }
@@ -140,7 +141,13 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 3, exportSchema = false)
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pages ADD COLUMN cleanup TEXT")
+    }
+}
+
+@Database(entities = [DocumentEntity::class, PageEntity::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DocDao
 
@@ -148,7 +155,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "docscan.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
         }
     }

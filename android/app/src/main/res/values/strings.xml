@@ -130,6 +130,20 @@
     <string name="tab_table">Table</string>
     <string name="detected">Detected: Arabic, English · read on this phone</string>
     <!-- capture-clean: strings for this part go here -->
+    <string name="clean_up">Clean up</string>
+    <string name="clean_checking">Checking this page…</string>
+    <string name="clean_found">Found on this page: %1$s.</string>
+    <string name="clean_nothing">Nothing to clean on this page.</string>
+    <string name="clean_found_finger">a finger</string>
+    <string name="clean_found_edge">a desk edge</string>
+    <string name="clean_found_pattern">a screen pattern</string>
+    <string name="clean_list_sep">", "</string>
+    <string name="clean_fingers">Remove fingers</string>
+    <string name="clean_fingers_sub">Paints over fingers holding the page edge</string>
+    <string name="clean_edges">Clean page edges</string>
+    <string name="clean_edges_sub">Removes desk or objects left along the border</string>
+    <string name="clean_moire">Remove screen pattern</string>
+    <string name="clean_moire_sub">For photos of a screen</string>
     <!-- end capture-clean -->
     <string name="table_note">Column order follows the page, right to left, and stays that way in Excel.</string>
     <string name="scan_text_again">Scan text again</string>

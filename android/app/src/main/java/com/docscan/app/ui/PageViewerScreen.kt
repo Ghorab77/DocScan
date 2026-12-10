@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatColorFill
@@ -27,6 +28,9 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,7 +60,11 @@ import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
 import com.docscan.app.data.ScanFilter
+import com.docscan.app.image.Cleanup
+import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 private data class Look(val bg: Brush, val ink: Color)
@@ -97,6 +105,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
     var adjusting by remember { mutableStateOf(false) }
     var brightness by remember { mutableIntStateOf(0) }
     var contrast by remember { mutableIntStateOf(0) }
+    var cleaning by remember { mutableStateOf(false) }
     LaunchedEffect(pages.size) { if (pages.isEmpty()) vm.back() }
     val page = pages.getOrNull(pager.currentPage) ?: return
     val id = doc.document.id
@@ -150,6 +159,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 NavItem(Icons.Outlined.Tune, stringResource(R.string.adjust), OnDark) {
                     brightness = page.brightness; contrast = page.contrast; adjusting = true
                 }
+                NavItem(Icons.Outlined.AutoFixHigh, stringResource(R.string.clean_up), OnDark) { cleaning = true }
                 NavItem(Icons.Outlined.FormatColorFill, stringResource(R.string.redact), OnDark) { vm.open(Screen.Markup(id, pager.currentPage, sign = false)) }
                 NavItem(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), OnDark) { vm.open(Screen.Text(id, pager.currentPage)) }
                 NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), Danger) { confirmDelete = true }
@@ -180,6 +190,8 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
         }
     }
 
+    if (cleaning) CleanUpSheet(page, store, vm) { cleaning = false }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -190,6 +202,78 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** Design 4.6: the page's clean-up fixes, each switchable, with what the checks found on this page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CleanUpSheet(page: com.docscan.app.data.PageEntity, store: PageStore, vm: AppViewModel, onClose: () -> Unit) {
+    val start = remember(page.id) {
+        Cleanup.Options.decode(page.cleanup) ?: if (vm.repo.settings.autoClean) Cleanup.Options.ALL else Cleanup.Options.NONE
+    }
+    var fingers by remember(page.id) { mutableStateOf(start.fingers) }
+    var edges by remember(page.id) { mutableStateOf(start.edges) }
+    var moire by remember(page.id) { mutableStateOf(start.moire) }
+    var report by remember(page.id) { mutableStateOf<Cleanup.Report?>(null) }
+    LaunchedEffect(page.id, page.quad) {
+        report = withContext(Dispatchers.Default) { runCatching { ImageProcessor.cleanupReport(store, page) }.getOrNull() ?: Cleanup.Report() }
+    }
+    val found = report?.let { r ->
+        listOfNotNull(
+            stringResource(R.string.clean_found_finger).takeIf { r.fingers },
+            stringResource(R.string.clean_found_edge).takeIf { r.edges },
+            stringResource(R.string.clean_found_pattern).takeIf { r.moire },
+        )
+    }
+    val summary = when {
+        found == null -> stringResource(R.string.clean_checking)
+        found.isEmpty() -> stringResource(R.string.clean_nothing)
+        else -> stringResource(R.string.clean_found, found.joinToString(stringResource(R.string.clean_list_sep)))
+    }
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Night, scrimColor = Color.Transparent,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+            Text(stringResource(R.string.clean_up), style = txt(19, FontWeight.SemiBold, Color.White))
+            Text(summary, style = txt(14, color = Faint), modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+            CleanSwitch(stringResource(R.string.clean_fingers), stringResource(R.string.clean_fingers_sub), fingers, "clean_fingers") { fingers = it }
+            CleanSwitch(stringResource(R.string.clean_edges), stringResource(R.string.clean_edges_sub), edges, "clean_edges") { edges = it }
+            CleanSwitch(stringResource(R.string.clean_moire), stringResource(R.string.clean_moire_sub), moire, "clean_moire") { moire = it }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DarkSheetButton(stringResource(R.string.cancel), primary = false, onClick = onClose)
+                DarkSheetButton(stringResource(R.string.apply), primary = true) {
+                    val chosen = Cleanup.Options(fingers = fingers, edges = edges, moire = moire)
+                    onClose()
+                    if (chosen.encode() != page.cleanup) vm.setCleanup(page, chosen)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanSwitch(label: String, sub: String, value: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = txt(16, color = Color.White))
+            Text(sub, style = txt(12, color = Faint), modifier = Modifier.padding(top = 2.dp))
+        }
+        Switch(
+            value, onChange, modifier = Modifier.testTag(tag),
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = DarkLine, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(DarkLine))
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.DarkSheetButton(text: String, primary: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (primary) Accent else DarkLine).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = txt(16, FontWeight.SemiBold, Color.White), maxLines = 1) }
 }
 
 @Composable

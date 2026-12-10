@@ -89,7 +89,8 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                     .put("id", p.id).put("position", p.position).put("filter", p.filter).put("rotation", p.rotation)
                     .put("ocrText", p.ocrText).put("ocrJson", p.ocrJson ?: JSONObject.NULL)
                     .put("quad", p.quad ?: JSONObject.NULL).put("markup", p.markup ?: JSONObject.NULL)
-                    .put("brightness", p.brightness).put("contrast", p.contrast))
+                    .put("brightness", p.brightness).put("contrast", p.contrast)
+                    .put("cleanup", p.cleanup ?: JSONObject.NULL))
             }))
     })
 
@@ -167,6 +168,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                         ocrText = p.optString("ocrText"),
                         ocrJson = p.optStringOrNull("ocrJson"), quad = p.optStringOrNull("quad"), markup = p.optStringOrNull("markup"),
                         brightness = p.optInt("brightness"), contrast = p.optInt("contrast"),
+                        cleanup = p.optStringOrNull("cleanup"),
                     )
                 }
                 dao.insertPages(list)

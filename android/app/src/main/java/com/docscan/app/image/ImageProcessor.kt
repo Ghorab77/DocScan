@@ -61,10 +61,15 @@ object ImageProcessor {
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
     }
 
-    /** source -> crop -> rotation -> filter -> redactions/signatures, written to rendered.jpg and thumb.jpg. */
-    fun renderFiles(store: PageStore, page: PageEntity) {
+    /**
+     * source -> crop -> clean-up -> rotation -> filter -> redactions/signatures, written to rendered.jpg and thumb.jpg.
+     * Clean-up follows the page's own choice (PageEntity.cleanup); a page without one is cleaned when [clean] is on.
+     */
+    fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true) {
         val source = decodeFile(store.source(page.id)) ?: return
-        val cropped = Geometry.warp(source, Quad.fromJson(page.quad))
+        val warped = Geometry.warp(source, Quad.fromJson(page.quad))
+        val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
+        val cropped = Cleanup.clean(warped, options).bitmap
         val rotated = rotate(cropped, page.rotation * 90f)
         val filtered = adjust(apply(page.scanFilter, rotated), page.brightness, page.contrast)
         val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store)
@@ -79,8 +84,21 @@ object ImageProcessor {
     /** The finished page without redactions and signatures (for editing them), longest side capped. */
     fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800): Bitmap? {
         val source = decodeFile(store.source(page.id)) ?: return null
-        val cropped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
+        val warped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
+        val cropped = Cleanup.clean(warped, Cleanup.Options.decode(page.cleanup) ?: Cleanup.Options.NONE).bitmap
         return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f)), page.brightness, page.contrast)
+    }
+
+    /** What the clean-up checks find on the cut-out page (before any clean-up), for the clean-up sheet. */
+    fun cleanupReport(store: PageStore, page: PageEntity): Cleanup.Report? {
+        val source = decodeFile(store.source(page.id)) ?: return null
+        return Cleanup.report(Geometry.warp(source, Quad.fromJson(page.quad), 1600))
+    }
+
+    /** The look for a new page: black and white for text pages, Magic colour for pages with pictures. */
+    fun autoLook(store: PageStore, pageId: String, quad: Quad?): ScanFilter {
+        val source = decodeFile(store.source(pageId)) ?: return ScanFilter.MAGIC
+        return if (Cleanup.isMostlyText(Geometry.warp(source, quad, 800))) ScanFilter.BW else ScanFilter.MAGIC
     }
 
     /** Source photo for the corner editor, longest side capped. */
@@ -102,9 +120,10 @@ object ImageProcessor {
 
     fun apply(filter: ScanFilter, input: Bitmap): Bitmap = when (filter) {
         ScanFilter.ORIGINAL -> input
-        ScanFilter.MAGIC -> magic(input, grayscale = false, contrast = 1.15f)
+        // A mild unsharp mask keeps letters crisp after the background division (plan step 16).
+        ScanFilter.MAGIC -> Cleanup.sharpen(magic(input, grayscale = false, contrast = 1.15f), 0.4f)
         ScanFilter.GRAY -> gray(input)
-        ScanFilter.BW -> magic(input, grayscale = true, contrast = 1.8f)
+        ScanFilter.BW -> Cleanup.sharpen(magic(input, grayscale = true, contrast = 1.8f), 0.6f)
     }
 
     /** Brightness and contrast, each -100..100 (0 = unchanged). */

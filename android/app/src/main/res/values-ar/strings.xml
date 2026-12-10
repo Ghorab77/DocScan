@@ -134,6 +134,20 @@
     <string name="tab_table">جدول</string>
     <string name="detected">اللغات: العربية، الإنجليزية · قُرئ على هذا الهاتف</string>
     <!-- capture-clean: strings for this part go here -->
+    <string name="clean_up">تنظيف</string>
+    <string name="clean_checking">جارٍ فحص الصفحة…</string>
+    <string name="clean_found">وُجد في هذه الصفحة: %1$s.</string>
+    <string name="clean_nothing">لا يوجد ما يحتاج إلى تنظيف في هذه الصفحة.</string>
+    <string name="clean_found_finger">إصبع</string>
+    <string name="clean_found_edge">حافة مكتب</string>
+    <string name="clean_found_pattern">نمط شاشة</string>
+    <string name="clean_list_sep">"، "</string>
+    <string name="clean_fingers">إزالة الأصابع</string>
+    <string name="clean_fingers_sub">يغطي الأصابع التي تمسك حافة الصفحة</string>
+    <string name="clean_edges">تنظيف حواف الصفحة</string>
+    <string name="clean_edges_sub">يزيل المكتب أو الأشياء المتبقية على الحواف</string>
+    <string name="clean_moire">إزالة نمط الشاشة</string>
+    <string name="clean_moire_sub">لصور الشاشات</string>
     <!-- end capture-clean -->
     <string name="table_note">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</string>
     <string name="scan_text_again">قراءة النص مرة أخرى</string>

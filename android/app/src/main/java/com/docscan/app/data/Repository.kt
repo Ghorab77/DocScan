@@ -33,6 +33,8 @@ class AppSettings(context: Context) {
     var defaultFilter: ScanFilter
         get() = runCatching { ScanFilter.valueOf(prefs.getString("default_filter", null)!!) }.getOrDefault(ScanFilter.MAGIC)
         set(v) = prefs.edit().putString("default_filter", v.name).apply()
+    /** True once the person picked a default look in Settings (then the automatic look stays out of the way). */
+    val defaultFilterChosen: Boolean get() = prefs.contains("default_filter")
     var autoOcr: Boolean
         get() = prefs.getBoolean("auto_ocr", true)
         set(v) = prefs.edit().putBoolean("auto_ocr", v).apply()
@@ -121,12 +123,20 @@ class Repository private constructor(private val context: Context) {
         )
         val start = dao.document(id)?.pages?.maxOfOrNull { it.position + 1 } ?: 0
         val look = filter ?: settings.defaultFilter
+        // Text pages in black and white, pages with pictures in colour: only while no look was chosen (plan step 15).
+        val pickLook = filter == null && settings.autoLook && !settings.defaultFilterChosen
+        // PDF pages and collages (drawn, not photographed) are never cleaned.
+        val cleanup = (if (settings.autoClean && filter != ScanFilter.ORIGINAL) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
         val entities = pages.mapIndexedNotNull { i, p ->
             runCatching {
                 val pageId = UUID.randomUUID().toString()
                 p.photo.copyTo(store.source(pageId), overwrite = true)
-                val entity = PageEntity(id = pageId, documentId = id, position = start + i, filter = look.name, quad = p.quad?.toJson())
-                ImageProcessor.renderFiles(store, entity)
+                val pageLook = if (pickLook) ImageProcessor.autoLook(store, pageId, p.quad) else look
+                val entity = PageEntity(
+                    id = pageId, documentId = id, position = start + i, filter = pageLook.name, quad = p.quad?.toJson(),
+                    cleanup = cleanup,
+                )
+                ImageProcessor.renderFiles(store, entity, clean = settings.autoClean)
                 entity
             }.onFailure { Log.w("DocScan", "page failed", it) }.getOrNull()
         }
@@ -344,8 +354,10 @@ class Repository private constructor(private val context: Context) {
     fun readDocumentAgain(doc: DocumentWithPages) = doc.orderedPages.forEach { enqueueOcr(it.id) }
 
     private suspend fun rerender(page: PageEntity, readText: Boolean) {
-        val updated = page.copy(version = page.version + 1)
-        ImageProcessor.renderFiles(store, updated)
+        // A page from before clean-up existed gets the current setting, so its edit views match.
+        val cleanup = page.cleanup ?: (if (settings.autoClean) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
+        val updated = page.copy(version = page.version + 1, cleanup = cleanup)
+        ImageProcessor.renderFiles(store, updated, clean = settings.autoClean)
         dao.updatePage(updated)
         dao.touch(page.documentId)
         if (readText && (page.ocrJson != null || settings.autoOcr)) enqueueOcr(page.id)
@@ -353,6 +365,11 @@ class Repository private constructor(private val context: Context) {
 
     suspend fun setFilter(page: PageEntity, filter: ScanFilter) = withContext(Dispatchers.Default) {
         rerender(page.copy(filter = filter.name), readText = false)
+    }
+
+    /** The clean-up fixes allowed on one page (design 4.6). */
+    suspend fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = withContext(Dispatchers.Default) {
+        rerender(page.copy(cleanup = options.encode()), readText = true)
     }
 
     suspend fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = withContext(Dispatchers.Default) {

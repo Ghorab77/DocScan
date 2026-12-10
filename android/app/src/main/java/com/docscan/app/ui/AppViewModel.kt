@@ -135,6 +135,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setFilter(page: PageEntity, filter: ScanFilter) = viewModelScope.launch { repo.setFilter(page, filter) }
     fun rotate(page: PageEntity) = viewModelScope.launch { repo.rotate(page) }
     fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = viewModelScope.launch { repo.setAdjust(page, brightness, contrast) }
+    fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = viewModelScope.launch { repo.setCleanup(page, options) }
     fun setQuad(page: PageEntity, quad: Quad?) = viewModelScope.launch { repo.setQuad(page, quad) }
 
     /** Page ids being flattened right now (curved-page model, a second or so each). */
