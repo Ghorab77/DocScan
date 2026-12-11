@@ -32,8 +32,8 @@
     <string name="mode_id">ID card</string>
     <string name="mode_qr">QR code</string>
     <string name="mode_long">Long page</string>
-    <string name="help_document">Edges found automatically. Hold steady to capture.</string>
-    <string name="help_book">Two facing pages, split in two. Drag the edge middles to flatten a curve.</string>
+    <string name="help_document">Edges found automatically. It waits for a sharp, steady frame.</string>
+    <string name="help_book">Two facing pages, flattened and split in two.</string>
     <string name="help_id">Front and back placed on one page.</string>
     <string name="help_qr">Reads QR codes and barcodes on the phone.</string>
     <string name="help_long">Move down slowly. Shots are stitched together.</string>
@@ -45,7 +45,12 @@
     <string name="hint_long">Shot %1$d · overlap the last one a little</string>
     <string name="hint_qr">Point at a code</string>
     <string name="capture_page">Capture page</string>
-    <string name="captured_review">%1$d pages captured, review</string>
+    <string name="capture_spread">Capture spread</string>
+    <plurals name="captured_review">
+        <item quantity="one">%1$s page captured, review</item>
+        <item quantity="other">%1$s pages captured, review</item>
+    </plurals>
+    <string name="camera_error">The camera could not take the photo. Try again.</string>
     <string name="camera_permission">DocScan needs the camera to scan. Pictures stay on this phone.</string>
     <string name="allow_camera">Allow camera</string>
     <string name="code_found">Code found</string>
@@ -68,8 +73,10 @@
     <string name="cam_blurry_title">This shot is blurry</string>
     <string name="cam_blurry_body">The text may not read well. Hold the phone still and take it again.</string>
     <string name="cam_keep_anyway">Keep anyway</string>
-    <string name="cam_chip_cleaned">Cleaned up</string>
+    <string name="cam_chip_cleaned">Shadows cleaned</string>
     <string name="cam_chip_flattened">Flattened</string>
+    <string name="cam_chip_upright">Turned upright</string>
+    <string name="cam_chip_curve">Curve flattened</string>
     <string name="cam_steadiness">Steadiness %1$d of 5</string>
     <!-- end capture-camera -->
     <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
@@ -282,8 +289,10 @@
     </plurals>
     <string name="retake">Retake</string>
     <string name="review_next">Next page</string>
-    <string name="review_straightened">Straightened page · check it, then keep or retake</string>
-    <string name="review_no_edges">No page edges found · the whole photo is kept (you can crop it later)</string>
+    <string name="review_title">Straightened page</string>
+    <string name="review_sub">Check it, then keep it or take it again.</string>
+    <string name="review_no_edges_title">No page edges found</string>
+    <string name="review_no_edges_sub">The whole photo is kept. You can crop it later.</string>
     <string name="save_to_phone">Save to phone</string>
     <string name="saved_to_phone">Saved</string>
     <string name="save_share">Save / Share</string>

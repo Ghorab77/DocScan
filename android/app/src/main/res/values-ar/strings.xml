@@ -32,8 +32,8 @@
     <string name="mode_id">بطاقة هوية</string>
     <string name="mode_qr">رمز QR</string>
     <string name="mode_long">صفحة طويلة</string>
-    <string name="help_document">تم العثور على الحواف تلقائيًا. ثبّت الهاتف للالتقاط.</string>
-    <string name="help_book">صفحتان متقابلتان تُقسمان إلى صفحتين. اسحب منتصف الحواف لتسطيح الانحناء.</string>
+    <string name="help_document">تُكتشف الحواف تلقائيًا، وينتظر صورة واضحة وثابتة.</string>
+    <string name="help_book">صفحتان متقابلتان تُسوّيان وتُقسمان إلى صفحتين.</string>
     <string name="help_id">الوجه والظهر في صفحة واحدة.</string>
     <string name="help_qr">يقرأ رموز QR والباركود على الهاتف.</string>
     <string name="help_long">تحرّك للأسفل ببطء، وتُدمج اللقطات معًا.</string>
@@ -45,7 +45,16 @@
     <string name="hint_long">اللقطة %1$d · اجعلها تتداخل قليلًا مع السابقة</string>
     <string name="hint_qr">وجّه الكاميرا نحو رمز</string>
     <string name="capture_page">التقاط الصفحة</string>
-    <string name="captured_review">تم التقاط %1$d صفحات، راجعها</string>
+    <string name="capture_spread">التقاط الصفحتين</string>
+    <plurals name="captured_review">
+        <item quantity="zero">لم تُلتقط أي صفحة، مراجعة</item>
+        <item quantity="one">تم التقاط صفحة واحدة، مراجعة</item>
+        <item quantity="two">تم التقاط صفحتين، مراجعة</item>
+        <item quantity="few">تم التقاط %1$s صفحات، مراجعة</item>
+        <item quantity="many">تم التقاط %1$s صفحة، مراجعة</item>
+        <item quantity="other">تم التقاط %1$s صفحة، مراجعة</item>
+    </plurals>
+    <string name="camera_error">تعذّر على الكاميرا التقاط الصورة. حاول مرة أخرى.</string>
     <string name="camera_permission">يحتاج DocScan إلى الكاميرا للمسح. الصور تبقى على هذا الهاتف.</string>
     <string name="allow_camera">السماح بالكاميرا</string>
     <string name="code_found">تم العثور على رمز</string>
@@ -70,8 +79,10 @@
     <string name="cam_blurry_title">هذه الصورة غير واضحة</string>
     <string name="cam_blurry_body">قد لا يُقرأ النص جيدًا. ثبّت الهاتف وأعد الالتقاط.</string>
     <string name="cam_keep_anyway">احتفظ بها</string>
-    <string name="cam_chip_cleaned">تم التنظيف</string>
+    <string name="cam_chip_cleaned">تمت إزالة الظلال</string>
     <string name="cam_chip_flattened">تم تسويتها</string>
+    <string name="cam_chip_upright">تم تعديل الاتجاه</string>
+    <string name="cam_chip_curve">تمت تسوية الانحناء</string>
     <string name="cam_steadiness">الثبات %1$d من 5</string>
     <!-- end capture-camera -->
     <string name="read_text_again">قراءة النص مرة أخرى</string>
@@ -290,8 +301,10 @@
     </plurals>
     <string name="retake">إعادة الالتقاط</string>
     <string name="review_next">صفحة أخرى</string>
-    <string name="review_straightened">الصفحة بعد التعديل · راجعها ثم احتفظ بها أو أعد الالتقاط</string>
-    <string name="review_no_edges">لم يتم العثور على حواف الصفحة · تم حفظ الصورة كاملة (يمكنك قصها لاحقًا)</string>
+    <string name="review_title">الصفحة بعد التعديل</string>
+    <string name="review_sub">راجعها ثم احتفظ بها أو أعد الالتقاط.</string>
+    <string name="review_no_edges_title">لم يتم العثور على حواف الصفحة</string>
+    <string name="review_no_edges_sub">تم حفظ الصورة كاملة. يمكنك قصها لاحقًا.</string>
     <string name="save_to_phone">حفظ على الهاتف</string>
     <string name="saved_to_phone">تم الحفظ</string>
     <string name="save_share">حفظ / مشاركة</string>

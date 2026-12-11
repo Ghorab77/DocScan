@@ -38,7 +38,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,15 +51,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,16 +90,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,13 +121,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.docscan.app.R
 import com.docscan.app.data.NewPage
+import com.docscan.app.data.ScanFilter
 import com.docscan.app.data.Tags
+import com.docscan.app.image.Cleanup
 import com.docscan.app.image.Composer
 import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageModel
 import com.docscan.app.image.Quad
 import com.docscan.app.image.Sharpness
+import com.docscan.app.image.Unwarp
+import com.docscan.app.ocr.OcrEngine
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.Dispatchers
@@ -118,6 +139,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.NumberFormat
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -219,14 +241,16 @@ private fun smallUprightLuma(proxy: ImageProxy): Frame {
 
 private fun maxDelta(a: Quad, b: Quad): Float = (0 until 8).maxOf { abs(a.c[it] - b.c[it]) }
 
+
 @OptIn(ExperimentalGetImage::class)
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val locale = LocalConfiguration.current.locales[0]
     val repo = vm.repo
 
     var granted by remember {
@@ -289,39 +313,74 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             var shown: ImageBitmap? = null
             var found = false
             var blurry = false
-            var cleaned = false
+            val chips = ArrayList<Int>()
+            val settings = repo.settings
             // A failure here (out of memory on a small phone, a damaged photo) must not close the app or
             // leave the shutter stuck: the shot is dropped and the camera goes on.
             val result = try { withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
-                // Corner model first (when sure), else the hand-written finder, else the live outline.
-                val q = PageModel.detect(context, bmp) ?: liveQuad
+                // The page outline only with Auto-crop on, like imported photos: the corner model first
+                // (when sure), else the live outline. Off: the whole photo is the page.
+                val q = if (settings.autoCrop) PageModel.detect(context, bmp) ?: liveQuad else null
                 found = q != null
                 // Manual shots: is the page clearly soft? Then the review warns and offers Retake first (design 4.2).
                 if (showResult) blurry = runCatching { Sharpness.isBlurry(bmp, q) }.getOrDefault(false)
-                // The straightened page, shown right after the shot (unless auto-capture is on).
-                var big = if (showResult) Geometry.warp(bmp, q, 1600) else null
-                // Show what the saved page will look like after clean-up, and say it was cleaned (design 4.1).
-                if (big != null && repo.settings.autoClean) runCatching { com.docscan.app.image.Cleanup.clean(big!!) }.getOrNull()?.let {
-                    big = it.bitmap; cleaned = it.report.fingers || it.report.edges || it.report.moire
+                // The review shows what will be saved (design 4.1): cleaned, upright, in the page's look.
+                var preview: Bitmap? = null
+                var turns = 0
+                fun clean(b: Bitmap): Bitmap {
+                    if (!settings.autoClean) return b
+                    val r = runCatching { Cleanup.clean(b) }.getOrNull() ?: return b
+                    if (r.report.any) chips += R.string.cam_chip_cleaned
+                    return r.bitmap
                 }
-                shown = big?.asImageBitmap()
-                val thumb = ImageProcessor.capSize(big ?: Geometry.warp(bmp, q, 400), 200)
                 when (shotMode) {
-                    ScanMode.DOCUMENT, ScanMode.TEXT -> Triple(listOf(NewPage(repo.saveCapture(bmp), q)), null, thumb)
+                    ScanMode.DOCUMENT, ScanMode.TEXT -> {
+                        if (found) chips += R.string.cam_chip_flattened
+                        if (showResult) {
+                            // Capped: with no outline the warp is the whole photo.
+                            var big = clean(ImageProcessor.capSize(Geometry.warp(bmp, q, 1600), 1600))
+                            // Turn a sideways or upside-down page now, so the review shows it upright. The page is
+                            // saved with this turn, and a page with a turn is never turned again automatically.
+                            if (settings.autoRotate) {
+                                val t = runCatching { OcrEngine.get(context).uprightTurns(big) }.getOrDefault(0)
+                                if (t % 4 != 0) runCatching { ImageProcessor.rotate(big, t * 90f) }.getOrNull()?.let {
+                                    big = it; turns = t
+                                    chips.add(chips.indexOf(R.string.cam_chip_flattened) + 1, R.string.cam_chip_upright)
+                                }
+                            }
+                            preview = big
+                        }
+                        val thumb = ImageProcessor.capSize(preview ?: Geometry.warp(bmp, q, 400), 200)
+                        Triple(listOf(NewPage(repo.saveCapture(bmp), q, rotation = turns, soft = blurry)), null, thumb)
+                    }
                     ScanMode.BOOK -> {
                         // Cut the open book out, flatten its curve (UVDoc), keep that as the photo
                         // (no corners), then split it down the middle into two pages.
                         val cut = Geometry.warp(bmp, q)
-                        val flat = if (repo.settings.flattenCurves) com.docscan.app.image.Unwarp.flatten(context, cut) else null
-                        if (flat != null && showResult) shown = ImageProcessor.capSize(flat, 1600).asImageBitmap()
-                        val photo = repo.saveCapture(flat ?: cut)
+                        val flat = if (settings.flattenCurves) Unwarp.flatten(context, cut) else null
+                        // Say the curve was flattened only when it was; else the page was still straightened.
+                        if (flat != null) chips += R.string.cam_chip_curve else if (found) chips += R.string.cam_chip_flattened
+                        val spread = flat ?: cut
+                        // Cleaned before it is shown, like each of its pages will be when saved.
+                        if (showResult) preview = clean(ImageProcessor.capSize(spread, 1600))
+                        val thumb = ImageProcessor.capSize(preview ?: spread, 200)
+                        val photo = repo.saveCapture(spread)
                         val (left, right) = Quad.FULL.splitVertical()
                         val ordered = if (rtl) listOf(right, left) else listOf(left, right)
-                        Triple(ordered.map { NewPage(photo, it) }, null, thumb)
+                        Triple(ordered.map { NewPage(photo, it, soft = blurry) }, null, thumb)
                     }
-                    else -> Triple(emptyList(), Geometry.warp(bmp, q, 1800), thumb)
+                    else -> Triple(emptyList(), Geometry.warp(bmp, q, 1800), ImageProcessor.capSize(Geometry.warp(bmp, q, 400), 200))
+                }.also {
+                    // The look the saved page gets (Repository.addPages): picked from the page while no
+                    // default look was chosen, else the default.
+                    preview?.let { p ->
+                        val look = if (settings.autoLook && !settings.defaultFilterChosen) {
+                            if (Cleanup.isMostlyText(p)) ScanFilter.BW else ScanFilter.MAGIC
+                        } else settings.defaultFilter
+                        shown = (runCatching { ImageProcessor.apply(look, p, soft = blurry) }.getOrNull() ?: p).asImageBitmap()
+                    }
                 }
             } } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -332,9 +391,8 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             }
             val image = shown
             if (result != null && image != null && result.first.isNotEmpty()) {
-                // What was fixed on this shot (design 4.1). Other capture steps add their chips here.
-                val chips = buildList { if (found) add(R.string.cam_chip_flattened); if (cleaned) add(R.string.cam_chip_cleaned) }
-                review = Review(result.first, image, found, blurry, chips)
+                // What was fixed on this shot (design 4.1).
+                review = Review(result.first, image, found, blurry, chips.distinct())
                 lastThumb = result.third.asImageBitmap()
                 if (shotMode !in usedModes) usedModes += shotMode
             } else if (result != null) {
@@ -364,7 +422,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) = processPhoto(file, liveQuad, shotMode, showResult)
                 override fun onError(exception: ImageCaptureException) {
                     capturing = false
-                    Toast.makeText(context, exception.message ?: "Camera error", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -553,7 +611,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 if (mode == ScanMode.BOOK) {
                     val top = Offset((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2)
                     val bottom = Offset((pts[3].x + pts[2].x) / 2, (pts[3].y + pts[2].y) / 2)
-                    drawLine(Accent, top, bottom, 2.dp.toPx())
+                    // The spine guide, dashed (design 4.4).
+                    val dash = 6.dp.toPx()
+                    drawLine(Accent, top, bottom, 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
                 }
                 for (p in pts) {
                     drawCircle(Color.White, 7.dp.toPx(), p)
@@ -587,24 +647,30 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
         // Top bar
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x73000000)).clickable { cancel() }.padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.cancel), style = txt(15, FontWeight.Medium, Color.White)) }
+            // Drawn at the design's sizes (40 and 44 dp); each one is touched over 48 dp.
+            TouchTarget(RoundedCornerShape(50), onClick = { cancel() }) {
+                Box(
+                    Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(Color(0x73000000)).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.cancel), style = txt(15, FontWeight.Medium, Color.White)) }
+            }
             Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(if (torch) Color.White else Color(0x73000000)).clickable { torch = !torch },
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (torch) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff, stringResource(R.string.flash), tint = if (torch) Ink else Color.White) }
-            Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(if (auto) Color.White else Color(0x73000000))
-                    .clickable { auto = !auto; repo.settings.autoCapture = auto }.padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(stringResource(if (auto) R.string.auto else R.string.manual), style = txt(14, FontWeight.SemiBold, if (auto) Ink else Color.White)) }
+            TouchTarget(CircleShape, onClick = { torch = !torch }) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(if (torch) Color.White else Color(0x73000000)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (torch) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff, stringResource(R.string.flash), tint = if (torch) Ink else Color.White) }
+            }
+            Spacer(Modifier.width(6.dp))
+            TouchTarget(RoundedCornerShape(50), onClick = { auto = !auto; repo.settings.autoCapture = auto }) {
+                Box(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(if (auto) Color.White else Color(0x73000000)).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(if (auto) R.string.auto else R.string.manual), style = txt(14, FontWeight.SemiBold, if (auto) Ink else Color.White)) }
+            }
         }
 
         // Bottom panel
@@ -645,49 +711,64 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 }
                 if (hintSub != null) Text(hintSub, style = txt(12, color = Color(0xFFC7CBD3)), textAlign = TextAlign.Center)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Mode tabs: drawn 34 dp tall, touched over 48 dp; read out as tabs, the current one selected.
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 for (m in ScanMode.entries) {
                     val on = m == mode
                     Box(
-                        Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Color.White else Color.Transparent)
-                            .testTag("mode_${m.name}").clickable { mode = m }.padding(horizontal = 12.dp),
+                        Modifier.height(48.dp).clip(RoundedCornerShape(50)).testTag("mode_${m.name}")
+                            .selectable(selected = on, role = Role.Tab) { mode = m },
                         contentAlignment = Alignment.Center,
-                    ) { Text(stringResource(m.label), style = txt(13, FontWeight.SemiBold, if (on) Ink else Color(0xFFC7CBD3))) }
+                    ) {
+                        Box(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Transparent)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(stringResource(m.label), style = txt(13, FontWeight.SemiBold, if (on) Ink else Color(0xFFC7CBD3))) }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Captured stack
+                // The count in this language's digits (Arabic-Indic in Arabic).
+                val shotsText = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots) }
                 Box(Modifier.size(56.dp, 72.dp).clickable(enabled = shots > 0) { finish() }) {
                     if (shots > 0) {
                         Box(Modifier.offset(6.dp, 0.dp).size(48.dp, 64.dp).rotate(6f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFDADDE3)))
                         Box(Modifier.offset(2.dp, 4.dp).size(48.dp, 64.dp).rotate(-3f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFECEEF1)))
                         Box(Modifier.offset(4.dp, 6.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(RadiusInner)).background(Color.White)) {
-                            lastThumb?.let { Image(it, stringResource(R.string.captured_review, shots), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                            lastThumb?.let { Image(it, pluralStringResource(R.plurals.captured_review, shots, shotsText), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
                         Box(
                             Modifier.align(Alignment.TopEnd).offset(6.dp, (-8).dp).size(22.dp).clip(CircleShape).background(Accent),
                             contentAlignment = Alignment.Center,
-                        ) { Text("$shots", style = txt(12, FontWeight.Bold, Color.White).copy(textDirection = TextDirection.Ltr)) }
+                        ) { Text(shotsText, style = txt(12, FontWeight.Bold, Color.White), modifier = Modifier.clearAndSetSemantics { }) }
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 // Shutter
+                val shutterLabel = stringResource(if (mode == ScanMode.BOOK) R.string.capture_spread else R.string.capture_page)
                 Box(
                     Modifier.testTag("shutter").size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
-                        .clickable(enabled = mode != ScanMode.QR && !capturing) { capture() }.padding(8.dp),
+                        .semantics { contentDescription = shutterLabel }
+                        .clickable(enabled = mode != ScanMode.QR && !capturing, role = Role.Button) { capture() }.padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.fillMaxSize().clip(CircleShape).background(if (mode == ScanMode.QR) Color(0x55FFFFFF) else Color.White))
                     if (capturing) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = Accent)
                 }
                 Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.testTag("camera_done").size(64.dp, 44.dp).clip(RoundedCornerShape(22.dp)).background(if (shots > 0) Accent else Color(0x33FFFFFF))
-                        .clickable(enabled = shots > 0 && !capturing) { finish() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (finishing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                    else Text(stringResource(R.string.done), style = txt(15, FontWeight.SemiBold, Color.White))
+                TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_done"), enabled = shots > 0 && !capturing, onClick = { finish() }) {
+                    Box(
+                        Modifier.size(64.dp, 44.dp).clip(RoundedCornerShape(50)).background(if (shots > 0) Accent else Color(0x33FFFFFF)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (finishing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                        else Text(stringResource(R.string.done), style = txt(15, FontWeight.SemiBold, Color.White))
+                    }
                 }
             }
             Text(stringResource(mode.help), style = txt(12, color = Faint), textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
@@ -698,28 +779,36 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     review?.let { r ->
         Box(Modifier.fillMaxSize().background(Night).testTag("review")) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Text(
-                    stringResource(if (r.pageFound) R.string.review_straightened else R.string.review_no_edges),
-                    style = txt(15, FontWeight.Medium, Color.White), textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                )
+                // Title and a line under it (design 4.1); a blurry shot has the title alone (design 4.2).
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
+                    Text(
+                        stringResource(if (r.pageFound) R.string.review_title else R.string.review_no_edges_title),
+                        style = txt(22, FontWeight.SemiBold, OnDark), modifier = Modifier.semantics { heading() },
+                    )
+                    if (!r.blurry) Text(
+                        stringResource(if (r.pageFound) R.string.review_sub else R.string.review_no_edges_sub),
+                        style = txt(14, color = Faint), modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 Image(
-                    r.image, stringResource(R.string.review_straightened),
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp), contentScale = ContentScale.Fit,
+                    r.image, stringResource(R.string.review_title),
+                    Modifier.weight(1f).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), contentScale = ContentScale.Fit,
                 )
-                // What was fixed (design 4.1).
-                if (r.chips.isNotEmpty()) {
-                    Row(
+                // What was fixed (design 4.1), wrapping onto a second line when it does not fit. Not on a blurry shot.
+                if (r.chips.isNotEmpty() && !r.blurry) {
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).testTag("review_chips"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) { for (c in r.chips) FixedChip(stringResource(c)) }
                 }
-                // Blurry shot (design 4.2): a warning, and Retake becomes the main button.
+                // Blurry shot (design 4.2): a warning, read out when it appears, and Retake becomes the main button.
                 if (r.blurry) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp)
                             .clip(RoundedCornerShape(RadiusContainer)).background(DarkTile)
                             .border(1.dp, DarkLine, RoundedCornerShape(RadiusContainer))
+                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                             .padding(horizontal = 14.dp, vertical = 12.dp).testTag("review_blurry"),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -734,13 +823,17 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val quiet = Color(0x33FFFFFF)
-                    ReviewButton(stringResource(R.string.retake), if (r.blurry) Accent else quiet, Modifier.weight(1f).testTag("review_retake")) { retake() }
-                    ReviewButton(
-                        stringResource(if (r.blurry) R.string.cam_keep_anyway else R.string.review_next), quiet,
-                        Modifier.weight(1f).testTag("review_keep"),
-                    ) { keep() }
-                    ReviewButton(stringResource(R.string.done), if (r.blurry) quiet else Accent, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
+                    if (r.blurry) {
+                        // Exactly two: keep it anyway, or (the main button) take it again.
+                        ReviewButton(stringResource(R.string.cam_keep_anyway), false, Modifier.weight(1f).testTag("review_keep")) { keep() }
+                        ReviewButton(
+                            stringResource(R.string.retake), true, Modifier.weight(1f).testTag("review_retake"), icon = Icons.Outlined.RestartAlt,
+                        ) { retake() }
+                    } else {
+                        ReviewButton(stringResource(R.string.retake), false, Modifier.weight(1f).testTag("review_retake")) { retake() }
+                        ReviewButton(stringResource(R.string.review_next), false, Modifier.weight(1f).testTag("review_keep")) { keep() }
+                        ReviewButton(stringResource(R.string.done), true, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
+                    }
                 }
             }
         }
@@ -798,10 +891,26 @@ private fun FixedChip(label: String) {
     }
 }
 
+/** A review button (designs 4.1, 4.2): 52 dp tall, the accent for the main one, the dark surface for the others. */
 @Composable
-private fun ReviewButton(label: String, background: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun ReviewButton(label: String, primary: Boolean, modifier: Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        modifier.height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (primary) Accent else DarkTile)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+        Text(label, style = txt(15, FontWeight.SemiBold, if (primary) Color.White else OnDark), maxLines = 1)
+    }
+}
+
+/** A control drawn smaller than a finger whose touch area is still at least 48 dp. */
+@Composable
+private fun TouchTarget(
+    shape: Shape, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit,
+) {
     Box(
-        modifier.height(50.dp).clip(RoundedCornerShape(25.dp)).background(background).clickable(onClick = onClick).padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, style = txt(15, FontWeight.SemiBold, Color.White), maxLines = 1) }
+        modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center, content = content,
+    )
 }
