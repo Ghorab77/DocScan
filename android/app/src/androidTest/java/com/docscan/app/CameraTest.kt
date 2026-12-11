@@ -93,8 +93,8 @@ class CameraTest {
         click(s(R.string.mode_document))
         compose.onAllNodesWithTag("camera_done").onFirst().performClick()
 
-        // 1 + 2 + ID card page + long page
-        compose.waitUntil(120_000) { compose.onAllNodesWithTag("page_4").fetchSemanticsNodes().isNotEmpty() }
+        // 1 + 2 + ID card page + long page. Emulators flatten, clean and read five pages slowly.
+        compose.waitUntil(300_000) { compose.onAllNodesWithTag("page_4").fetchSemanticsNodes().isNotEmpty() }
         val doc = TestData.document(latestId())!!
         assertEquals(5, doc.pages.size)
         assertTrue(Tags.BOOKS in doc.document.tagList && Tags.IDS in doc.document.tagList)

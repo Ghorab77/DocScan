@@ -88,10 +88,14 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
         if (target == null) return
         working = true
         scope.launch {
-            vm.saveExport(doc, format, options(), target)
-                .onSuccess { Toast.makeText(context, R.string.saved_to_phone, Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
-            working = false
+            val result = vm.saveExport(doc, format, options(), target)
+            // Toasts need the main thread; the coroutine may come back on another one.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                result
+                    .onSuccess { Toast.makeText(context, R.string.saved_to_phone, Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                working = false
+            }
         }
     }
     val savers = mapOf(

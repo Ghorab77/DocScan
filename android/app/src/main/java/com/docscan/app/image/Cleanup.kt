@@ -427,38 +427,51 @@ object Cleanup {
         return Px(px.w, px.h, unsharp(px, amount)).toBitmap()
     }
 
+    /**
+     * Unsharp mask against a [1 2 3 2 1]/9 blur in both directions (the same as two 3 x 3 box passes),
+     * edges clamped. Works through the page with five blurred rows at a time, so a full page needs
+     * only one extra pixel array: small phones have a 48 MB heap.
+     */
     private fun unsharp(src: Px, amount: Float): IntArray {
-        val w = src.w; val h = src.h
+        val w = src.w; val h = src.h; val p = src.p
         val out = IntArray(w * h)
-        val chan = IntArray(w * h)
-        val blur = IntArray(w * h)
-        for (shift in intArrayOf(16, 8, 0)) {
-            for (i in chan.indices) chan[i] = src.p[i] shr shift and 0xFF
-            blur3(chan, blur, w, h)
-            for (i in chan.indices) {
-                val v = (chan[i] + amount * (chan[i] - blur[i])).roundToInt().coerceIn(0, 255)
-                out[i] = out[i] or (v shl shift)
+        val k = intArrayOf(1, 2, 3, 2, 1)
+        val rows = Array(5) { IntArray(w * 3) }
+        val held = IntArray(5) { -1 }
+        fun row(y: Int): IntArray {
+            val slot = y % 5
+            val r = rows[slot]
+            if (held[slot] == y) return r
+            held[slot] = y
+            val base = y * w
+            for (x in 0 until w) {
+                var sr = 0; var sg = 0; var sb = 0
+                for (j in 0 until 5) {
+                    val c = p[base + (x + j - 2).coerceIn(0, w - 1)]
+                    sr += k[j] * (c shr 16 and 0xFF); sg += k[j] * (c shr 8 and 0xFF); sb += k[j] * (c and 0xFF)
+                }
+                r[x * 3] = sr; r[x * 3 + 1] = sg; r[x * 3 + 2] = sb
+            }
+            return r
+        }
+        val window = arrayOfNulls<IntArray>(5)
+        for (y in 0 until h) {
+            for (j in 0 until 5) window[j] = row((y + j - 2).coerceIn(0, h - 1))
+            val base = y * w
+            for (x in 0 until w) {
+                val c = p[base + x]
+                var v = 0xFF shl 24
+                for ((ci, shift) in intArrayOf(16, 8, 0).withIndex()) {
+                    var s = 0
+                    for (j in 0 until 5) s += k[j] * window[j]!![x * 3 + ci]
+                    val orig = c shr shift and 0xFF
+                    val blur = s / 81f
+                    v = v or ((orig + amount * (orig - blur)).roundToInt().coerceIn(0, 255) shl shift)
+                }
+                out[base + x] = v
             }
         }
-        for (i in out.indices) out[i] = out[i] or (0xFF shl 24)
         return out
-    }
-
-    /** Two passes of a 3 x 3 box blur (close to a Gaussian with sigma 1.15), edges clamped. */
-    private fun blur3(src: IntArray, dst: IntArray, w: Int, h: Int) {
-        val a = src.copyOf()
-        val tmp = IntArray(w * h)
-        repeat(2) {
-            for (y in 0 until h) {
-                val row = y * w
-                for (x in 0 until w) tmp[row + x] = (a[row + max(0, x - 1)] + a[row + x] + a[row + min(w - 1, x + 1)] + 1) / 3
-            }
-            for (y in 0 until h) {
-                val up = max(0, y - 1) * w; val row = y * w; val dn = min(h - 1, y + 1) * w
-                for (x in 0 until w) a[row + x] = (tmp[up + x] + tmp[row + x] + tmp[dn + x] + 1) / 3
-            }
-        }
-        a.copyInto(dst)
     }
 
     // ---- Step 15: text page or picture page
