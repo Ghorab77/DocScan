@@ -321,9 +321,9 @@ class Repository private constructor(private val context: Context) {
         val markup = Mark.listToJson(marks)
         if (dao.setAutoRotation(page.id, turns, markup, page.version) == 0) return null
         val updated = page.copy(rotation = turns, markup = markup, version = page.version + 1)
-        ImageProcessor.renderFiles(store, updated)
+        ImageProcessor.renderFiles(store, updated, clean = settings.autoClean)
         // An edit landed while this was rendering: its render must be the one on disk.
-        dao.page(page.id)?.let { now -> if (now.version != updated.version) ImageProcessor.renderFiles(store, now) }
+        dao.page(page.id)?.let { now -> if (now.version != updated.version) ImageProcessor.renderFiles(store, now, clean = settings.autoClean) }
         dao.touch(page.documentId)
         return ImageProcessor.decodeFile(store.rendered(page.id))
     }

@@ -184,7 +184,8 @@ object Cleanup {
         val paper = paperIn ?: paperOf(s)
         val depths = edgeDepths(s, paper)
         if (depths.all { it == null }) return null
-        val out = full.p.copyOf()
+        // Painted in place: every caller hands over its own fresh pixel array (48 MB heaps have no room for a copy).
+        val out = full.p
         val w = full.w; val h = full.h
         val kx = w.toDouble() / s.w; val ky = h.toDouble() / s.h
         depths[0]?.let { d -> for (y in 0 until h) { val n = ceil(d[min(s.h - 1, (y / ky).toInt())] * kx).toInt().coerceAtMost(w); for (x in 0 until n) out[y * w + x] = paper } }
@@ -223,17 +224,17 @@ object Cleanup {
         val seen = BooleanArray(n)
         val mask = BooleanArray(n)
         val stack = IntArray(n)
+        val members = IntArray(n) // one region's pixels (reused: no boxing per pixel)
         var found = false
         for (start in 0 until n) {
             if (!skin[start] || seen[start]) continue
             // Flood one region (4-connected).
             var top = 0; var count = 0
             stack[top++] = start; seen[start] = true
-            val members = ArrayList<Int>()
             var touches = false
             while (top > 0) {
                 val i = stack[--top]
-                members += i; count++
+                members[count++] = i
                 val x = i % s.w; val y = i / s.w
                 if (x == 0 || x == s.w - 1 || y == s.h - 1) touches = true
                 if (x > 0 && skin[i - 1] && !seen[i - 1]) { seen[i - 1] = true; stack[top++] = i - 1 }
@@ -242,7 +243,7 @@ object Cleanup {
                 if (y < s.h - 1 && skin[i + s.w] && !seen[i + s.w]) { seen[i + s.w] = true; stack[top++] = i + s.w }
             }
             if (touches && count >= n * FINGER_MIN && count <= n * FINGER_MAX) {
-                for (i in members) mask[i] = true
+                for (k in 0 until count) mask[members[k]] = true
                 found = true
             }
         }
@@ -259,7 +260,7 @@ object Cleanup {
         val s = small(full)
         val paper = paperIn ?: paperOf(s)
         val mask = fingerMask(s, paper) ?: return null
-        val out = full.p.copyOf()
+        val out = full.p // in place, as in edgesOn
         for (y in 0 until full.h) {
             val sy = min(s.h - 1, y * s.h / full.h)
             for (x in 0 until full.w) {
@@ -429,12 +430,13 @@ object Cleanup {
 
     /**
      * Unsharp mask against a [1 2 3 2 1]/9 blur in both directions (the same as two 3 x 3 box passes),
-     * edges clamped. Works through the page with five blurred rows at a time, so a full page needs
-     * only one extra pixel array: small phones have a 48 MB heap.
+     * edges clamped. Works through the page with five blurred rows at a time and writes back into
+     * [src]'s own array (each row is blurred before it is overwritten), so a full page needs no
+     * extra pixel array: small phones have a 48 MB heap. Callers hand over a fresh array.
      */
     private fun unsharp(src: Px, amount: Float): IntArray {
         val w = src.w; val h = src.h; val p = src.p
-        val out = IntArray(w * h)
+        val out = p
         val k = intArrayOf(1, 2, 3, 2, 1)
         val rows = Array(5) { IntArray(w * 3) }
         val held = IntArray(5) { -1 }

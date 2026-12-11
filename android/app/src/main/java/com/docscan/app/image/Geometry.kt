@@ -135,23 +135,32 @@ object Geometry {
      */
     private fun deskLight(l: IntArray, w: Int, h: Int): FloatArray {
         val bx = max(2, w / 10); val by = max(2, h / 10)
-        val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
-        for (y in 0 until h) for (x in 0 until w) if (x < bx || x >= w - bx || y < by || y >= h - by) { xs += x; ys += y }
-        fun terms(x: Int, y: Int): DoubleArray { val X = x.toDouble() / w; val Y = y.toDouble() / h; return doubleArrayOf(1.0, X, Y, X * X, X * Y, Y * Y) }
+        // Runs on every camera frame: primitive arrays and no allocation per pixel (low-end phones).
+        var count = 0
+        for (y in 0 until h) for (x in 0 until w) if (x < bx || x >= w - bx || y < by || y >= h - by) count++
+        val xs = IntArray(count); val ys = IntArray(count)
+        count = 0
+        for (y in 0 until h) for (x in 0 until w) if (x < bx || x >= w - bx || y < by || y >= h - by) { xs[count] = x; ys[count] = y; count++ }
+        val t = DoubleArray(6)
+        fun terms(x: Int, y: Int) { val X = x.toDouble() / w; val Y = y.toDouble() / h; t[0] = 1.0; t[1] = X; t[2] = Y; t[3] = X * X; t[4] = X * Y; t[5] = Y * Y }
+        fun fit(c: DoubleArray): Double { var acc = 0.0; for (k in 0 until 6) acc += t[k] * c[k]; return acc }
         var keep = BooleanArray(xs.size) { true }
         var c = DoubleArray(6)
+        val res = DoubleArray(xs.size)
+        val sorted = DoubleArray(xs.size)
         repeat(3) {
             val ata = Array(6) { DoubleArray(6) }; val atb = DoubleArray(6)
             for (i in xs.indices) if (keep[i]) {
-                val t = terms(xs[i], ys[i]); val v = l[ys[i] * w + xs[i]].toDouble()
+                terms(xs[i], ys[i]); val v = l[ys[i] * w + xs[i]].toDouble()
                 for (r in 0 until 6) { atb[r] += t[r] * v; for (k in 0 until 6) ata[r][k] += t[r] * t[k] }
             }
             c = solve(ata, atb) ?: return FloatArray(w * h) { l[it].toFloat() }
-            val res = DoubleArray(xs.size) { i -> abs(terms(xs[i], ys[i]).foldIndexed(0.0) { k, acc, t -> acc + t * c[k] } - l[ys[i] * w + xs[i]]) }
-            val cut = res.sorted()[(res.size * 0.8).toInt().coerceAtMost(res.size - 1)]
+            for (i in xs.indices) { terms(xs[i], ys[i]); res[i] = abs(fit(c) - l[ys[i] * w + xs[i]]) }
+            res.copyInto(sorted); sorted.sort()
+            val cut = sorted[(res.size * 0.8).toInt().coerceAtMost(res.size - 1)]
             keep = BooleanArray(xs.size) { res[it] <= cut }
         }
-        return FloatArray(w * h) { i -> terms(i % w, i / w).foldIndexed(0.0) { k, acc, t -> acc + t * c[k] }.toFloat() }
+        return FloatArray(w * h) { i -> terms(i % w, i / w); fit(c).toFloat() }
     }
 
     /** Gaussian elimination for the small least-squares system. */
@@ -173,7 +182,7 @@ object Geometry {
     /** The largest region lighter ([sign] 1) or darker (-1) than the desk around it. */
     private fun standsOutQuad(l: IntArray, desk: FloatArray, w: Int, h: Int, sign: Int): Quad? {
         val diff = FloatArray(w * h) { (l[it] - desk[it]) * sign }
-        val typical = diff.map { abs(it) }.sorted()[diff.size / 2]
+        val typical = FloatArray(diff.size) { abs(diff[it]) }.also { it.sort() }[diff.size / 2]
         val t = max(8f, typical * 2.5f)
         val inside = BooleanArray(w * h) { diff[it] > t }
         return regionQuad(inside, w, h, minShare = 0.06f, maxShare = 0.97f, maxTouch = 3)

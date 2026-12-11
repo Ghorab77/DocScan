@@ -290,7 +290,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             var found = false
             var blurry = false
             var cleaned = false
-            val result = withContext(Dispatchers.Default) {
+            // A failure here (out of memory on a small phone, a damaged photo) must not close the app or
+            // leave the shutter stuck: the shot is dropped and the camera goes on.
+            val result = try { withContext(Dispatchers.Default) {
                 val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
                 file.delete()
                 // Corner model first (when sure), else the hand-written finder, else the live outline.
@@ -321,6 +323,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     }
                     else -> Triple(emptyList(), Geometry.warp(bmp, q, 1800), thumb)
                 }
+            } } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                android.util.Log.w("DocScan", "shot failed", t)
+                file.delete()
+                null
             }
             val image = shown
             if (result != null && image != null && result.first.isNotEmpty()) {

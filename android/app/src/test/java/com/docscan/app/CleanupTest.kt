@@ -244,6 +244,32 @@ class CleanupTest {
         assertEquals(180, lum(out[row + 90]))
     }
 
+    /** Sharpening works in place (no second page-sized array); it must still match the plain unsharp mask. */
+    @Test fun sharpenInPlaceMatchesReferenceAndKeepsTheInput() {
+        val w = 37; val h = 23
+        val rnd = Random(7)
+        val px = IntArray(w * h) { rgb(rnd.nextInt(256), rnd.nextInt(256), rnd.nextInt(256)) }
+        val b = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        val amount = 0.6f
+        val out = pixels(Cleanup.sharpen(b, amount))
+        assertTrue("input bitmap changed", pixels(b).contentEquals(px))
+        val k = intArrayOf(1, 2, 3, 2, 1)
+        for (y in 0 until h) for (x in 0 until w) {
+            val c = px[y * w + x]
+            var exp = 0xFF shl 24
+            for (s in intArrayOf(16, 8, 0)) {
+                var sum = 0
+                for (j in 0 until 5) for (i in 0 until 5) {
+                    val q = px[(y + j - 2).coerceIn(0, h - 1) * w + (x + i - 2).coerceIn(0, w - 1)]
+                    sum += k[j] * k[i] * (q shr s and 0xFF)
+                }
+                val v = c shr s and 0xFF
+                exp = exp or ((v + amount * (v - sum / 81f) + 0.5f).toInt().coerceIn(0, 255) shl s)
+            }
+            assertEquals("pixel $x,$y", exp, out[y * w + x])
+        }
+    }
+
     @Test fun optionsRoundTrip() {
         assertEquals(Cleanup.Options.ALL, Cleanup.Options.decode(Cleanup.Options.ALL.encode()))
         assertEquals(Cleanup.Options.NONE, Cleanup.Options.decode(Cleanup.Options.NONE.encode()))

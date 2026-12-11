@@ -81,11 +81,15 @@ object ImageProcessor {
         save(thumb, store.thumb(page.id), 80)
     }
 
-    /** The finished page without redactions and signatures (for editing them), longest side capped. */
-    fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800): Bitmap? {
+    /**
+     * The finished page without redactions and signatures (for editing them), longest side capped.
+     * A page without its own clean-up choice is cleaned when [clean] is on, as in [renderFiles].
+     */
+    fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800, clean: Boolean = true): Bitmap? {
         val source = decodeFile(store.source(page.id)) ?: return null
         val warped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
-        val cropped = Cleanup.clean(warped, Cleanup.Options.decode(page.cleanup) ?: Cleanup.Options.NONE).bitmap
+        val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
+        val cropped = Cleanup.clean(warped, options).bitmap
         return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f)), page.brightness, page.contrast)
     }
 

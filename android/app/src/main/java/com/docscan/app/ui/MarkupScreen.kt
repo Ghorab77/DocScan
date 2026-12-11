@@ -114,7 +114,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
     val pageActions = actions.getOrPut(page.id) { mutableStateListOf() }
     LaunchedEffect(page.id) {
         selected = -1
-        if (page.id !in bases) withContext(Dispatchers.Default) { ImageProcessor.renderBase(store, page) }?.let { bases[page.id] = it.asImageBitmap() }
+        if (page.id !in bases) withContext(Dispatchers.Default) { ImageProcessor.renderBase(store, page, clean = vm.repo.settings.autoClean) }?.let { bases[page.id] = it.asImageBitmap() }
     }
     LaunchedEffect(list.size, pendingSignature, bases[page.id]) {
         val ids = list.mapNotNull { it.signature } + listOfNotNull(pendingSignature)
