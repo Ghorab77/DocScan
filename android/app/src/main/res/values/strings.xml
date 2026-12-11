@@ -155,6 +155,14 @@
     <string name="clean_edges_sub">Removes desk or objects left along the border</string>
     <string name="clean_moire">Remove screen pattern</string>
     <string name="clean_moire_sub">For photos of a screen</string>
+    <string name="clean_moire_sub_none">For photos of a screen. Not found here.</string>
+    <string name="clean_list_last">" and "</string>
+    <!-- page viewer: back label, More tools, before/after of Uncurl -->
+    <string name="pages_back">Pages</string>
+    <string name="more_tools">More</string>
+    <string name="before">Before</string>
+    <string name="after">After</string>
+    <string name="before_label">Curved page before flattening</string>
     <!-- end capture-clean -->
     <string name="table_note">Column order follows the page, right to left, and stays that way in Excel.</string>
     <string name="scan_text_again">Scan text again</string>

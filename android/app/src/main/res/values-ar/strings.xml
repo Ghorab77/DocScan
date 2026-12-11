@@ -152,13 +152,21 @@
     <string name="clean_found_finger">إصبع</string>
     <string name="clean_found_edge">حافة مكتب</string>
     <string name="clean_found_pattern">نقوش الشاشة</string>
-    <string name="clean_list_sep">"، "</string>
+    <string name="clean_list_sep">" و"</string>
     <string name="clean_fingers">إزالة الأصابع</string>
     <string name="clean_fingers_sub">يغطي الأصابع التي تمسك حافة الصفحة</string>
     <string name="clean_edges">تنظيف حواف الصفحة</string>
     <string name="clean_edges_sub">يزيل المكتب أو الأشياء المتبقية على الحواف</string>
     <string name="clean_moire">إزالة نقوش الشاشة</string>
     <string name="clean_moire_sub">لصور الشاشات</string>
+    <string name="clean_moire_sub_none">لصور الشاشات. غير موجودة هنا.</string>
+    <string name="clean_list_last">" و"</string>
+    <!-- page viewer: back label, More tools, before/after of Uncurl -->
+    <string name="pages_back">الصفحات</string>
+    <string name="more_tools">المزيد</string>
+    <string name="before">قبل</string>
+    <string name="after">بعد</string>
+    <string name="before_label">صفحة منحنية قبل التسوية</string>
     <!-- end capture-clean -->
     <string name="table_note">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</string>
     <string name="scan_text_again">قراءة النص مرة أخرى</string>

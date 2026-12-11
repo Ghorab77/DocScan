@@ -159,6 +159,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         flattened = null
         viewModelScope.launch { runCatching { repo.undoFlattenCurve(before, before.quad) } }
     }
+
+    /**
+     * The page as it was before [flattenCurve] (the kept curved photo, cropped to its old corners and
+     * turned like the page), for the before/after of design 4.5. Null once Undo has used it.
+     */
+    suspend fun curvedPreview(before: PageEntity, rotation: Int): Bitmap? = withContext(Dispatchers.Default) {
+        runCatching {
+            val kept = java.io.File(repo.store.source(before.id).parentFile, "source_curved.jpg")
+            val photo = com.docscan.app.image.ImageProcessor.decodeFile(kept) ?: return@runCatching null
+            val page = com.docscan.app.image.Geometry.warp(photo, Quad.fromJson(before.quad), 1000)
+            com.docscan.app.image.ImageProcessor.rotate(page, rotation * 90f)
+        }.getOrNull()
+    }
+
     fun setMarks(page: PageEntity, marks: List<Mark>) = viewModelScope.launch { repo.setMarks(page, marks) }
     fun deletePage(page: PageEntity) = viewModelScope.launch { repo.deletePage(page) }
     fun reorder(docId: Long, ids: List<String>) = viewModelScope.launch { repo.reorder(docId, ids) }

@@ -98,7 +98,8 @@ class ScreensTest {
         click(s(R.string.apply))
         waitText(s(R.string.rotate))
 
-        // Redact: draw a box, done
+        // Redact (under More): draw a box, done
+        click(s(R.string.more_tools))
         click(s(R.string.redact))
         waitText(s(R.string.done))
         rule.waitForIdle()
@@ -108,13 +109,14 @@ class ScreensTest {
         waitFor("redaction saved") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.REDACT } }
 
         // Text of this page, table tab, close
-        waitText(s(R.string.text))
+        click(s(R.string.more_tools))
         click(s(R.string.text))
         click(s(R.string.tab_table))
         click(s(R.string.tab_text))
         click(s(R.string.close))
 
-        // Delete the page (confirm in the dialog)
+        // Delete the page (under More; confirm in the sheet)
+        click(s(R.string.more_tools))
         click(s(R.string.delete))
         waitText(s(R.string.delete_page_q))
         rule.onAllNodesWithText(s(R.string.delete)).onLast().performClick()
@@ -360,6 +362,7 @@ class ScreensTest {
     @Test fun whiteOutBrushPaintsOnThePage() {
         val id = openNewDocument()
         rule.onAllNodesWithTag("page_0").onFirst().performClick()
+        click(s(R.string.more_tools))
         click(s(R.string.redact))
         waitTag("tool_whiteout")
         rule.onAllNodesWithTag("tool_whiteout").onFirst().performClick()
