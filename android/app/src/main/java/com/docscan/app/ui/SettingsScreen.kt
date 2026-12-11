@@ -99,6 +99,9 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                     val chosen = filter
                     ValueRow(stringResource(R.string.default_look), if (chosen == null) stringResource(R.string.look_automatic) else filterLabel(chosen)) { filterMenu = true }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.look_automatic)) }, onClick = {
+                            filter = null; settings.clearDefaultFilter(); filterMenu = false
+                        })
                         for (f in ScanFilter.entries) DropdownMenuItem(text = { Text(filterLabel(f)) }, onClick = {
                             filter = f; settings.defaultFilter = f; filterMenu = false
                         })
