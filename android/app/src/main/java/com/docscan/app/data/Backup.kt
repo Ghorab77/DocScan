@@ -90,7 +90,8 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                     .put("ocrText", p.ocrText).put("ocrJson", p.ocrJson ?: JSONObject.NULL)
                     .put("quad", p.quad ?: JSONObject.NULL).put("markup", p.markup ?: JSONObject.NULL)
                     .put("brightness", p.brightness).put("contrast", p.contrast)
-                    .put("cleanup", p.cleanup ?: JSONObject.NULL))
+                    .put("cleanup", p.cleanup ?: JSONObject.NULL)
+                    .put("soft", p.soft))
             }))
     })
 
@@ -169,6 +170,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                         ocrJson = p.optStringOrNull("ocrJson"), quad = p.optStringOrNull("quad"), markup = p.optStringOrNull("markup"),
                         brightness = p.optInt("brightness"), contrast = p.optInt("contrast"),
                         cleanup = p.optStringOrNull("cleanup"),
+                        soft = p.optBoolean("soft"),
                     )
                 }
                 dao.insertPages(list)

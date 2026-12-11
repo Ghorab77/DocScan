@@ -75,7 +75,7 @@ class Exporter(private val context: Context) {
             ExportFormat.PDF -> listOf(writePdf(doc, File(dir, "$name.pdf"), options))
             ExportFormat.IMAGES -> pages.mapIndexed { i, page -> pageJpeg(page, options.quality, File(dir, "${name}_${i + 1}.jpg"), options.watermark) }
             ExportFormat.TEXT -> {
-                val text = pages.mapIndexed { i, p -> "— ${pageLabel(i + 1)} —\n${p.ocrText}" }.joinToString("\n\n")
+                val text = pages.mapIndexed { i, p -> "--- ${pageLabel(i + 1)} ---\n${p.ocrText}" }.joinToString("\n\n")
                 listOf(File(dir, "$name.txt").apply { writeText(text) })
             }
             ExportFormat.XLSX -> {

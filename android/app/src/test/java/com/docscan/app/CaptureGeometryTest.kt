@@ -70,6 +70,14 @@ class CaptureGeometryTest {
         assertTrue(abs(PageShape.naive(seen(35.0, 10.0, focal = 0.65)) / a4 - 1f) > 0.1f)
     }
 
+    @Test fun knownFocalLengthIsUsed() {
+        // A long lens tilted one way only: the corners cannot measure it, the lens data can.
+        val focal = 1.6
+        val c = seen(40.0, 0.0, focal = focal)
+        val r = PageShape.aspect(c, photoW, photoH, focalPx = (focal * maxOf(photoW, photoH)).toFloat())
+        assertTrue("recovered $r, page is $a4", abs(r / a4 - 1f) < 0.01f)
+    }
+
     @Test fun squareSeenHeadOnStaysSquare() {
         val c = seen(0.0, 0.0, pw = 200.0, ph = 200.0)
         assertEquals(1f, PageShape.aspect(c, photoW, photoH), 0.005f)

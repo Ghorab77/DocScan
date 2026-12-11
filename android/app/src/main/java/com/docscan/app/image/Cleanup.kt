@@ -195,6 +195,112 @@ object Cleanup {
         return Px(w, h, out)
     }
 
+    // ---- Step 19: loose specks near the border
+
+    /** The border band where specks are looked for: this share of the page on each side. */
+    private const val SPECK_BAND = 0.05
+    /** Most specks found on one page; more than this is a pattern or texture, left alone. */
+    private const val MAX_SPECKS = 64
+
+    /**
+     * Loose specks near the border (dust, punch-hole crumbs, staple marks): small connected
+     * non-paper blobs lying wholly in the outer 5 % of the page, with no other ink within about
+     * 3 % of the page (so dots, page numbers and margin notes next to text stay). Found on the
+     * small copy; returns their boxes (x0, y0, x1, y1 on the small copy, inclusive) and the local
+     * paper colour around each, or null when there are none.
+     */
+    private class Specks(val boxes: IntArray, val colours: IntArray, val count: Int)
+
+    private fun findSpecks(s: Px, paper: Int): Specks? {
+        val w = s.w; val h = s.h
+        if (w < 32 || h < 32) return null
+        val n = w * h
+        val longest = max(w, h)
+        val bandX = max(2, (w * SPECK_BAND).toInt()); val bandY = max(2, (h * SPECK_BAND).toInt())
+        val maxSide = max(3, longest / 128)          // about 0.8 % of the page
+        val maxArea = maxSide * maxSide
+        val reach = max(4, longest / 32)              // no other ink this close (about 3 % of the page)
+        fun inBand(x: Int, y: Int) = x < bandX || x >= w - bandX || y < bandY || y >= h - bandY
+        val label = IntArray(n)
+        val stack = IntArray(n)
+        val boxes = IntArray(MAX_SPECKS * 4)
+        val colours = IntArray(MAX_SPECKS)
+        var count = 0
+        var id = 0
+        for (start in 0 until n) {
+            val sx = start % w; val sy = start / w
+            if (label[start] != 0 || !inBand(sx, sy) || !differs(s.p[start], paper)) continue
+            id++
+            // Flood one blob (8-connected), keeping only its box and size.
+            var top = 0; var area = 0; var whollyInBand = true
+            var x0 = sx; var x1 = sx; var y0 = sy; var y1 = sy
+            stack[top++] = start; label[start] = id
+            while (top > 0) {
+                val i = stack[--top]
+                val x = i % w; val y = i / w
+                area++
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+                if (!inBand(x, y)) whollyInBand = false
+                for (dy in -1..1) {
+                    val yy = y + dy
+                    if (yy < 0 || yy >= h) continue
+                    for (dx in -1..1) {
+                        val xx = x + dx
+                        if (xx < 0 || xx >= w) continue
+                        val j = yy * w + xx
+                        if (label[j] == 0 && differs(s.p[j], paper)) { label[j] = id; stack[top++] = j }
+                    }
+                }
+            }
+            if (!whollyInBand || area > maxArea || x1 - x0 >= maxSide || y1 - y0 >= maxSide) continue
+            // Near other ink (a line of text, a page number, a picture): keep it.
+            var alone = true
+            var r = 0L; var g = 0L; var b = 0L; var k = 0
+            val ax0 = max(0, x0 - reach); val ax1 = min(w - 1, x1 + reach)
+            val ay0 = max(0, y0 - reach); val ay1 = min(h - 1, y1 + reach)
+            search@ for (yy in ay0..ay1) {
+                val row = yy * w
+                for (xx in ax0..ax1) {
+                    val c = s.p[row + xx]
+                    if (differs(c, paper)) {
+                        if (label[row + xx] != id) { alone = false; break@search }
+                    } else if (xx >= x0 - 3 && xx <= x1 + 3 && yy >= y0 - 3 && yy <= y1 + 3) {
+                        r += c shr 16 and 0xFF; g += c shr 8 and 0xFF; b += c and 0xFF; k++
+                    }
+                }
+            }
+            if (!alone) continue
+            if (count == MAX_SPECKS) return null
+            boxes[count * 4] = x0; boxes[count * 4 + 1] = y0; boxes[count * 4 + 2] = x1; boxes[count * 4 + 3] = y1
+            colours[count] = if (k > 0) rgb((r / k).toInt(), (g / k).toInt(), (b / k).toInt()) else paper
+            count++
+        }
+        return if (count == 0) null else Specks(boxes, colours, count)
+    }
+
+    /** Paints the loose specks near the border with the paper around them, in place. True when any were found. */
+    private fun specksOn(full: Px, paper: Int): Boolean {
+        val s = small(full)
+        val specks = findSpecks(s, paper) ?: return false
+        val kx = full.w.toDouble() / s.w; val ky = full.h.toDouble() / s.h
+        for (i in 0 until specks.count) {
+            // The box on the small copy, one small pixel wider each way, on the full page.
+            val fx0 = ((specks.boxes[i * 4] - 1) * kx).toInt().coerceIn(0, full.w)
+            val fy0 = ((specks.boxes[i * 4 + 1] - 1) * ky).toInt().coerceIn(0, full.h)
+            val fx1 = ceil((specks.boxes[i * 4 + 2] + 2) * kx).toInt().coerceIn(0, full.w)
+            val fy1 = ceil((specks.boxes[i * 4 + 3] + 2) * ky).toInt().coerceIn(0, full.h)
+            val c = specks.colours[i]
+            for (y in fy0 until fy1) { val row = y * full.w; for (x in fx0 until fx1) full.p[row + x] = c }
+        }
+        return true
+    }
+
+    /** Loose specks near the border painted with the paper around them (part of the "edges" fix). */
+    fun removeSpecks(bmp: Bitmap): Bitmap {
+        val px = pixels(bmp)
+        return if (specksOn(px, paperOf(small(px)))) px.toBitmap() else bmp
+    }
+
     // ---- Step 17: fingers
 
     /** Skin colour in YCrCb (the widely used Chai and Ngan ranges, with a minimum brightness). */
@@ -524,18 +630,22 @@ object Cleanup {
         val paper = paperOf(s)
         return Report(
             fingers = fingerMask(s, paper) != null,
-            edges = edgeDepths(s, paper).any { it != null },
+            edges = edgeDepths(s, paper).any { it != null } || findSpecks(s, paper) != null,
             moire = findPeak(full) != null,
         )
     }
 
-    /** Desk edges, then fingers, then screen pattern, each only when allowed by [options]. */
+    /** Desk edges and loose specks near the border, then fingers, then screen pattern, each only when allowed by [options]. */
     fun clean(bmp: Bitmap, options: Options = Options.ALL): Result {
         if (!options.any) return Result(bmp, Report())
         var cur = pixels(bmp)
         val paper = paperOf(small(cur))
         var edges = false; var fingers = false; var moire = false
-        if (options.edges) edgesOn(cur, paper)?.let { cur = it; edges = true }
+        if (options.edges) {
+            edgesOn(cur, paper)?.let { cur = it; edges = true }
+            // cur is this call's own pixel copy, so the specks are painted in place.
+            if (specksOn(cur, paper)) edges = true
+        }
         if (options.fingers) fingersOn(cur, paper)?.let { cur = it; fingers = true }
         if (options.moire) moireOn(cur)?.let { cur = it; moire = true }
         val report = Report(fingers, edges, moire)

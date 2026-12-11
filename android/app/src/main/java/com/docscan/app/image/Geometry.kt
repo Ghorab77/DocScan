@@ -566,9 +566,11 @@ object PageShape {
 
     /**
      * Width over height of the real page. [c] holds the corners TL, TR, BR, BL as x,y pixel pairs
-     * on a [imgW] x [imgH] photo.
+     * on a [imgW] x [imgH] photo. [focalPx]: the camera's focal length in pixels of this photo when
+     * known (from the camera's lens data); 0 = unknown, then it is measured from the corners or
+     * the typical one is used.
      */
-    fun aspect(c: FloatArray, imgW: Float, imgH: Float): Float {
+    fun aspect(c: FloatArray, imgW: Float, imgH: Float, focalPx: Float = 0f): Float {
         val naive = naive(c)
         val l = max(imgW, imgH).toDouble()
         // Corners as homogeneous points, centred on the image and scaled by its long side.
@@ -583,7 +585,8 @@ object PageShape {
         val len2 = hypot(n2[0], n2[1]); val len3 = hypot(n3[0], n3[1])
         if (len2 < 1e-12 || len3 < 1e-12 || !k2.isFinite() || !k3.isFinite()) return naive
         var f2 = DEFAULT_FOCAL * DEFAULT_FOCAL
-        if (min(abs(n2[2]) / len2, abs(n3[2]) / len3) > MIN_PERSPECTIVE) {
+        if (focalPx > 0f && focalPx.isFinite()) f2 = (focalPx / l) * (focalPx / l)
+        else if (min(abs(n2[2]) / len2, abs(n3[2]) / len3) > MIN_PERSPECTIVE) {
             val est = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2])
             // A believable lens only (very wide to long zoom); otherwise keep the typical one.
             if (est.isFinite() && est > 0.4 * 0.4 && est < 3.0 * 3.0) f2 = est

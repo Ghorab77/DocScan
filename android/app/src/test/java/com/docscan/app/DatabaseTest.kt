@@ -3,6 +3,7 @@ package com.docscan.app
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.docscan.app.data.ALL_MIGRATIONS
 import com.docscan.app.data.AppDatabase
 import com.docscan.app.data.DocDao
 import com.docscan.app.data.DocumentEntity
@@ -12,7 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,5 +84,41 @@ class DatabaseTest {
         dao.setPageText(pages[1].id, "second", null)
         dao.setPageText(pages[0].id, "first", null)
         assertEquals("first\n\nsecond", dao.document(id)!!.allText)
+    }
+
+    @Test fun pagesRememberBeingSoft() = runTest {
+        val id = dao.insertDocument(DocumentEntity(title = "Doc", createdAt = 1, updatedAt = 1))
+        dao.insertPages(listOf(PageEntity("s", id, 0, soft = true), PageEntity("t", id, 1)))
+        assertTrue(dao.page("s")!!.soft)
+        assertFalse(dao.page("t")!!.soft)
+    }
+
+    /** A database from version 4 (before the soft flag) opens with its pages kept, none of them soft. */
+    @Test fun version4DatabaseMigrates() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "migrate-test.db"
+        context.deleteDatabase(name)
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null).use { old ->
+            // The tables as Room made them at version 4.
+            old.execSQL("CREATE TABLE IF NOT EXISTS `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `tags` TEXT NOT NULL, `folder` TEXT NOT NULL)")
+            old.execSQL("CREATE TABLE IF NOT EXISTS `pages` (`id` TEXT NOT NULL, `documentId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `filter` TEXT NOT NULL, `rotation` INTEGER NOT NULL, `ocrText` TEXT NOT NULL, `ocrJson` TEXT, `version` INTEGER NOT NULL, `quad` TEXT, `markup` TEXT, `brightness` INTEGER NOT NULL, `contrast` INTEGER NOT NULL, `cleanup` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            old.execSQL("CREATE INDEX IF NOT EXISTS `index_pages_documentId` ON `pages` (`documentId`)")
+            old.execSQL("INSERT INTO documents (id, title, createdAt, updatedAt, tags, folder) VALUES (7, 'Old', 1, 1, '', '')")
+            old.execSQL("INSERT INTO pages (id, documentId, position, filter, rotation, ocrText, version, brightness, contrast, cleanup) VALUES ('old', 7, 0, 'BW', 1, 'text', 3, 0, 0, 'edges')")
+            old.version = 4
+        }
+        val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*ALL_MIGRATIONS).allowMainThreadQueries().build()
+        try {
+            val page = migrated.dao().page("old")!!
+            assertFalse(page.soft)
+            assertEquals(ScanFilter.BW, page.scanFilter)
+            assertEquals(1, page.rotation)
+            assertEquals("edges", page.cleanup)
+            assertEquals("Old", migrated.dao().document(7)!!.document.title)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
     }
 }

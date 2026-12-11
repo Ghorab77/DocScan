@@ -99,6 +99,27 @@ class CleanupTest {
         assertTrue(darkCount(p.px, p.w, left, 0 until p.h) > 100)
     }
 
+    @Test fun looseSpecksNearTheBorderArePaintedButTextIsKept() {
+        // Text from 40 px in; a dark 4 x 4 speck alone in the left margin, another in the bottom margin,
+        // and a page number in the bottom margin made of three small marks side by side.
+        val p = page()
+        fun dot(x0: Int, y0: Int, size: Int) { for (y in y0 until y0 + size) for (x in x0 until x0 + size) p.px[y * p.w + x] = rgb(30, 30, 30) }
+        dot(8, 300, 4)
+        dot(90, p.h - 10, 4)
+        dot(196, p.h - 14, 3); dot(201, p.h - 14, 3); dot(206, p.h - 14, 3)
+        val before = p.bitmap()
+        assertTrue(Cleanup.report(before).edges)
+        val out = pixels(Cleanup.clean(before, Cleanup.Options(fingers = false, edges = true, moire = false)).bitmap)
+        assertEquals(0, darkCount(out, p.w, 0 until 20, 290 until 315))
+        assertEquals(0, darkCount(out, p.w, 80 until 105, p.h - 20 until p.h))
+        // The page number (marks next to each other) and all the text stay.
+        assertEquals(darkCount(p.px, p.w, 190 until 215, p.h - 20 until p.h), darkCount(out, p.w, 190 until 215, p.h - 20 until p.h))
+        assertTrue(darkCount(out, p.w, 190 until 215, p.h - 20 until p.h) >= 27)
+        assertEquals(darkCount(p.px, p.w, 30 until p.w - 30, 30 until p.h - 30), darkCount(out, p.w, 30 until p.w - 30, 30 until p.h - 30))
+        // Turned off with the "edges" fix.
+        assertSame(before, Cleanup.clean(before, Cleanup.Options(fingers = false, edges = false, moire = false)).bitmap)
+    }
+
     @Test fun cleanPageHasNothingToClean() {
         val p = page(x0 = 12, x1 = 388)
         val report = Cleanup.report(p.bitmap())

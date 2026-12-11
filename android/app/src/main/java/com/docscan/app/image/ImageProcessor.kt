@@ -71,7 +71,7 @@ object ImageProcessor {
         val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
         val cropped = Cleanup.clean(warped, options).bitmap
         val rotated = rotate(cropped, page.rotation * 90f)
-        val filtered = adjust(apply(page.scanFilter, rotated), page.brightness, page.contrast)
+        val filtered = adjust(apply(page.scanFilter, rotated, page.soft), page.brightness, page.contrast)
         val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store)
         save(output, store.rendered(page.id))
         val scale = 480f / max(output.width, output.height)
@@ -90,7 +90,7 @@ object ImageProcessor {
         val warped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
         val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
         val cropped = Cleanup.clean(warped, options).bitmap
-        return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f)), page.brightness, page.contrast)
+        return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f), page.soft), page.brightness, page.contrast)
     }
 
     /** What the clean-up checks find on the cut-out page (before any clean-up), for the clean-up sheet. */
@@ -122,13 +122,20 @@ object ImageProcessor {
         return Bitmap.createScaledBitmap(bitmap, (bitmap.width * s).roundToInt(), (bitmap.height * s).roundToInt(), true)
     }
 
-    fun apply(filter: ScanFilter, input: Bitmap): Bitmap = when (filter) {
+    /**
+     * The page's look. A mild unsharp mask keeps letters crisp after the background division
+     * (plan step 16); a page taken [soft] (the blur check at capture) gets a stronger one.
+     */
+    fun apply(filter: ScanFilter, input: Bitmap, soft: Boolean = false): Bitmap = when (filter) {
         ScanFilter.ORIGINAL -> input
-        // A mild unsharp mask keeps letters crisp after the background division (plan step 16).
-        ScanFilter.MAGIC -> Cleanup.sharpen(magic(input, grayscale = false, contrast = 1.15f), 0.4f)
+        ScanFilter.MAGIC -> Cleanup.sharpen(magic(input, grayscale = false, contrast = 1.15f), if (soft) SOFT_SHARPEN_MAGIC else 0.4f)
         ScanFilter.GRAY -> gray(input)
-        ScanFilter.BW -> Cleanup.sharpen(magic(input, grayscale = true, contrast = 1.8f), 0.6f)
+        ScanFilter.BW -> Cleanup.sharpen(magic(input, grayscale = true, contrast = 1.8f), if (soft) SOFT_SHARPEN_BW else 0.6f)
     }
+
+    /** Unsharp amounts for soft pages (plan step 16). */
+    const val SOFT_SHARPEN_MAGIC = 0.9f
+    const val SOFT_SHARPEN_BW = 1.0f
 
     /** Brightness and contrast, each -100..100 (0 = unchanged). */
     fun adjust(input: Bitmap, brightness: Int, contrast: Int): Bitmap {

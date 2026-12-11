@@ -35,6 +35,11 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putString("default_filter", v.name).apply()
     /** True once the person picked a default look in Settings (then the automatic look stays out of the way). */
     val defaultFilterChosen: Boolean get() = prefs.contains("default_filter")
+    /**
+     * Back to "Automatic": forgets the chosen default look, so new pages get the automatic look again
+     * (black and white for text, Magic colour for pictures) while [autoLook] is on, and Magic otherwise.
+     */
+    fun clearDefaultFilter() = prefs.edit().remove("default_filter").apply()
     var autoOcr: Boolean
         get() = prefs.getBoolean("auto_ocr", true)
         set(v) = prefs.edit().putBoolean("auto_ocr", v).apply()
@@ -78,8 +83,13 @@ class AppSettings(context: Context) {
         set(v) = prefs.edit().putStringSet("folders", v.toSet()).apply()
 }
 
-/** A page ready to be added: a photo file (never changed later) and where the page is on it. */
-data class NewPage(val photo: File, val quad: Quad?)
+/**
+ * A page ready to be added: a photo file (never changed later) and where the page is on it.
+ * [rotation]: quarter turns clockwise already chosen (e.g. turned upright on the review screen);
+ * a page with a turn is never turned again automatically. [soft]: the blur check at capture found
+ * the photo soft (Sharpness.isBlurry), so Magic and Black-and-white sharpen it harder (plan step 16).
+ */
+data class NewPage(val photo: File, val quad: Quad?, val rotation: Int = 0, val soft: Boolean = false)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Repository private constructor(private val context: Context) {
@@ -134,7 +144,7 @@ class Repository private constructor(private val context: Context) {
                 val pageLook = if (pickLook) ImageProcessor.autoLook(store, pageId, p.quad) else look
                 val entity = PageEntity(
                     id = pageId, documentId = id, position = start + i, filter = pageLook.name, quad = p.quad?.toJson(),
-                    cleanup = cleanup,
+                    cleanup = cleanup, rotation = ((p.rotation % 4) + 4) % 4, soft = p.soft,
                 )
                 ImageProcessor.renderFiles(store, entity, clean = settings.autoClean)
                 entity
@@ -151,6 +161,8 @@ class Repository private constructor(private val context: Context) {
             dao.touch(docId)
         }
         if (settings.autoOcr) entities.forEach { enqueueOcr(it.id) }
+        // No text reading: sideways or upside-down pages are still turned upright (plan step 13).
+        else if (settings.autoRotate) entities.forEach { if (it.rotation == 0) enqueueUpright(it.id) }
         id
     }
 
@@ -305,6 +317,24 @@ class Repository private constructor(private val context: Context) {
                 Log.e("DocScan", "OCR failed", t)
             } finally {
                 _ocrQueue.update { it - pageId }
+            }
+        }
+    }
+
+    /**
+     * The upright check alone, for new pages while text reading is off: the same first-time-only
+     * rule as in [enqueueOcr] (never read, never turned), on the same worker.
+     */
+    private fun enqueueUpright(pageId: String) {
+        scope.launch(ocrDispatcher) {
+            try {
+                val page = dao.page(pageId) ?: return@launch
+                if (page.ocrJson != null || !settings.autoRotate || page.rotation != 0) return@launch
+                val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
+                val turns = OcrEngine.get(context).uprightTurns(bitmap)
+                if (turns != 0) turnUpright(page, turns)
+            } catch (t: Throwable) {
+                Log.e("DocScan", "Upright check failed", t)
             }
         }
     }

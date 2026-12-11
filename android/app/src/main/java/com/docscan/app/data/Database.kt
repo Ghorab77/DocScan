@@ -69,6 +69,7 @@ data class PageEntity(
     val brightness: Int = 0,        // -100..100, applied after the filter
     val contrast: Int = 0,          // -100..100, applied after the filter
     val cleanup: String? = null,    // clean-up fixes allowed on this page ("fingers,edges,moire" or "none"), null = not chosen yet
+    val soft: Boolean = false,      // the photo was soft (blurry) when taken: Magic and Black-and-white sharpen harder
 ) {
     val scanFilter: ScanFilter get() = runCatching { ScanFilter.valueOf(filter) }.getOrDefault(ScanFilter.ORIGINAL)
 }
@@ -147,7 +148,17 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-@Database(entities = [DocumentEntity::class, PageEntity::class], version = 4, exportSchema = false)
+/** Step 16: pages taken soft (the blur check at capture) are sharpened harder. Old pages were not soft. */
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE pages ADD COLUMN soft INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** Every migration, oldest first (also used by the migration test). */
+internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
+@Database(entities = [DocumentEntity::class, PageEntity::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): DocDao
 
@@ -155,7 +166,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "docscan.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(*ALL_MIGRATIONS)
                 .build().also { instance = it }
         }
     }
