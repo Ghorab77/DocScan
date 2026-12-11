@@ -173,7 +173,7 @@
     <string name="format_excel_desc">Tables found on the pages, right-to-left kept</string>
     <string name="format_word">Word document</string>
     <string name="format_word_desc">Editable text with headings</string>
-    <string name="no_watermark">%1$s · no watermark unless you add one</string>
+    <string name="no_watermark">%1$s · no watermark</string>
     <string name="quality">Quality</string>
     <string name="quality_small">Small</string>
     <string name="quality_balanced">Balanced</string>
@@ -188,10 +188,10 @@
     <string name="export_failed">Export failed: %1$s</string>
 
     <!-- Settings -->
-    <string name="section_scanning">Scanning</string>
+    <string name="section_scanning">Camera</string>
     <string name="default_look">Default look</string>
     <string name="auto_crop">Auto-crop imported photos</string>
-    <string name="auto_capture">Capture automatically</string>
+    <string name="auto_capture">Auto-capture</string>
     <string name="section_text">Text recognition</string>
     <string name="auto_ocr">Read text after scanning</string>
     <string name="ocr_languages">Languages</string>
@@ -293,4 +293,30 @@
     <string name="auto_clean_sub">Fingers, desk edges, screen patterns</string>
     <string name="auto_look">Choose the look automatically</string>
     <string name="auto_look_sub">Black and white for text, colour for photos</string>
+
+    <!-- Save / Share, Settings: default look, licences -->
+    <string name="save_to_phone_note">Save to phone opens the system Save dialog: Downloads, Drive or any folder.</string>
+    <string name="pdf_password_short">Use at least %1$d characters for the password</string>
+    <string name="auto_rotate_sub">Sideways and upside-down pages are turned the right way</string>
+    <string name="flatten_curves_sub">Applies to Book mode</string>
+    <string name="look_automatic">Automatic</string>
+    <string name="licences">Licences</string>
+    <string name="licences_intro">DocScan is built with these models, libraries and fonts.</string>
+    <string name="licence_apache">Apache License 2.0</string>
+    <string name="licence_mit">MIT License</string>
+    <string name="licence_ofl">SIL Open Font License 1.1</string>
+    <string name="licence_mlkit">ML Kit Terms of Service</string>
+    <string name="licence_use_docquad">Finds the corners of the page</string>
+    <string name="licence_use_uvdoc">Flattens curved pages</string>
+    <string name="licence_use_paddle">Reads Arabic and English text</string>
+    <string name="licence_use_onnx">Runs the models on the phone</string>
+    <string name="licence_use_pdfbox">Writes searchable PDFs</string>
+    <string name="licence_use_mlkit">Reads QR codes and barcodes</string>
+    <string name="licence_use_camerax">Camera</string>
+    <string name="licence_use_compose">Screens and controls</string>
+    <string name="licence_use_room">Stores your documents list</string>
+    <string name="licence_use_androidx">App basics, fingerprint lock, photo orientation</string>
+    <string name="licence_use_kotlin">Programming language and background work</string>
+    <string name="licence_use_plex">Interface font</string>
+    <string name="licence_use_noto">Text in PDFs</string>
 </resources>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,6 +55,9 @@ import com.docscan.app.export.ExportFormat
 import com.docscan.app.export.ExportOptions
 import com.docscan.app.export.Quality
 import kotlinx.coroutines.launch
+
+/** Shortest PDF password Save and Share accept. */
+private const val PDF_PASSWORD_MIN = 4
 
 private data class FormatRow(val format: ExportFormat, val ext: String, val label: Int, val desc: Int, val tint: Color, val ink: Color, val share: Int)
 
@@ -78,6 +83,8 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     val row = formats.first { it.format == picked }
     val saveToPhotos = rememberSaveToPhotos(vm)
     val usesImages = picked == ExportFormat.PDF || picked == ExportFormat.IMAGES
+    // A PDF password that is switched on but too short blocks Save and Share, and says why.
+    val passwordTooShort = picked == ExportFormat.PDF && locked && password.length < PDF_PASSWORD_MIN
 
     // "Save to phone": the system's Save dialog (Downloads, Drive, a folder…), no storage permission needed.
     fun options() = ExportOptions(
@@ -107,15 +114,16 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     val fileExt = mapOf(ExportFormat.PDF to "pdf", ExportFormat.TEXT to "txt", ExportFormat.XLSX to "xlsx", ExportFormat.DOCX to "docx")
 
     Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
-        Header(stringResource(R.string.export), start = { LinkButton(stringResource(R.string.cancel)) { vm.back() } })
+        Header(stringResource(R.string.save_share), start = { LinkButton(stringResource(R.string.cancel)) { vm.back() } })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Column {
                 Text(doc.document.title, style = txt(26, FontWeight.Bold), maxLines = 2)
+                val pages = pluralStringResource(R.plurals.page_count, doc.pages.size, doc.pages.size)
                 Text(
-                    stringResource(R.string.no_watermark, pluralStringResource(R.plurals.page_count, doc.pages.size, doc.pages.size)),
+                    if (usesImages && marked) pages else stringResource(R.string.no_watermark, pages),
                     style = txt(13, color = Sub), modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -175,7 +183,8 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                         password, { password = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        isError = passwordTooShort,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("pdf_password"),
                     )
                 }
                 if (!usesImages && picked != ExportFormat.PDF) Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,32 +192,46 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 }
             }
         }
-        savers[picked]?.let { saver ->
-            SecondaryButton(
-                stringResource(R.string.save_to_phone),
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).testTag("save_to_phone"),
-            ) {
-                if (working || (picked == ExportFormat.PDF && locked && password.length < 4)) return@SecondaryButton
-                val title = doc.document.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "DocScan" }
-                saver.launch("$title.${fileExt[picked]}")
-            }
-        }
-        if (picked == ExportFormat.IMAGES) SecondaryButton(
-            if (saveToPhotos.working()) stringResource(R.string.preparing) else stringResource(R.string.save_to_photos),
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
-        ) { if (!saveToPhotos.working()) saveToPhotos.run(doc, quality) }
-        PrimaryButton(
-            if (working) stringResource(R.string.preparing) else stringResource(row.share),
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-            icon = Icons.Outlined.IosShare,
-            enabled = !working && !(picked == ExportFormat.PDF && locked && password.length < 4),
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            working = true
-            scope.launch {
-                vm.export(doc, picked, options())
-                    .onSuccess { context.startActivity(it) }
-                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
-                working = false
+            savers[picked]?.let { saver ->
+                SecondaryButton(
+                    stringResource(R.string.save_to_phone), Modifier.fillMaxWidth().testTag("save_to_phone"),
+                    icon = Icons.Outlined.Download, enabled = !working && !passwordTooShort,
+                ) {
+                    val title = doc.document.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "DocScan" }
+                    saver.launch("$title.${fileExt[picked]}")
+                }
+            }
+            if (picked == ExportFormat.IMAGES) SecondaryButton(
+                if (saveToPhotos.working()) stringResource(R.string.preparing) else stringResource(R.string.save_to_photos),
+                Modifier.fillMaxWidth(), icon = Icons.Outlined.Download,
+            ) { if (!saveToPhotos.working()) saveToPhotos.run(doc, quality) }
+            PrimaryButton(
+                if (working) stringResource(R.string.preparing) else stringResource(row.share),
+                Modifier.fillMaxWidth(),
+                icon = Icons.Outlined.IosShare,
+                enabled = !working && !passwordTooShort,
+            ) {
+                working = true
+                scope.launch {
+                    vm.export(doc, picked, options())
+                        .onSuccess { context.startActivity(it) }
+                        .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                    working = false
+                }
+            }
+            when {
+                passwordTooShort -> Text(
+                    stringResource(R.string.pdf_password_short, PDF_PASSWORD_MIN), style = txt(12, color = ErrorText),
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag("pdf_password_hint"),
+                )
+                savers[picked] != null -> Text(
+                    stringResource(R.string.save_to_phone_note), style = txt(12, color = Sub),
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

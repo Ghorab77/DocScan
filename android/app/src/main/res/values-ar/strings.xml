@@ -151,13 +151,13 @@
     <string name="clean_nothing">لا يوجد ما يحتاج إلى تنظيف في هذه الصفحة.</string>
     <string name="clean_found_finger">إصبع</string>
     <string name="clean_found_edge">حافة مكتب</string>
-    <string name="clean_found_pattern">نمط شاشة</string>
+    <string name="clean_found_pattern">نقوش الشاشة</string>
     <string name="clean_list_sep">"، "</string>
     <string name="clean_fingers">إزالة الأصابع</string>
     <string name="clean_fingers_sub">يغطي الأصابع التي تمسك حافة الصفحة</string>
     <string name="clean_edges">تنظيف حواف الصفحة</string>
     <string name="clean_edges_sub">يزيل المكتب أو الأشياء المتبقية على الحواف</string>
-    <string name="clean_moire">إزالة نمط الشاشة</string>
+    <string name="clean_moire">إزالة نقوش الشاشة</string>
     <string name="clean_moire_sub">لصور الشاشات</string>
     <!-- end capture-clean -->
     <string name="table_note">ترتيب الأعمدة يتبع الصفحة من اليمين إلى اليسار، ويبقى كذلك في Excel.</string>
@@ -177,7 +177,7 @@
     <string name="format_excel_desc">الجداول الموجودة في الصفحات، مع الحفاظ على الاتجاه من اليمين لليسار</string>
     <string name="format_word">مستند Word</string>
     <string name="format_word_desc">نص قابل للتحرير مع العناوين</string>
-    <string name="no_watermark">%1$s · بدون علامة مائية إلا إذا أضفتها</string>
+    <string name="no_watermark">%1$s · بدون علامة مائية</string>
     <string name="quality">الجودة</string>
     <string name="quality_small">صغير</string>
     <string name="quality_balanced">متوازن</string>
@@ -192,10 +192,10 @@
     <string name="export_failed">فشل التصدير: %1$s</string>
 
     <!-- Settings -->
-    <string name="section_scanning">المسح</string>
+    <string name="section_scanning">الكاميرا</string>
     <string name="default_look">المظهر الافتراضي</string>
     <string name="auto_crop">قص الصور المستوردة تلقائيًا</string>
-    <string name="auto_capture">الالتقاط تلقائيًا</string>
+    <string name="auto_capture">الالتقاط التلقائي</string>
     <string name="section_text">قراءة النص</string>
     <string name="auto_ocr">قراءة النص بعد المسح</string>
     <string name="ocr_languages">اللغات</string>
@@ -301,4 +301,30 @@
     <string name="auto_clean_sub">الأصابع، حواف المكتب، نقوش الشاشة</string>
     <string name="auto_look">اختيار المظهر تلقائيًا</string>
     <string name="auto_look_sub">أبيض وأسود للنص، ألوان للصور</string>
+
+    <!-- Save / Share, Settings: default look, licences -->
+    <string name="save_to_phone_note">يفتح الحفظ على الهاتف نافذة الحفظ في النظام: التنزيلات أو Drive أو أي مجلد.</string>
+    <string name="pdf_password_short">استخدم %1$d أحرف على الأقل لكلمة المرور</string>
+    <string name="auto_rotate_sub">تُعدَّل الصفحات المقلوبة أو المائلة إلى الاتجاه الصحيح</string>
+    <string name="flatten_curves_sub">يُطبَّق في وضع الكتاب</string>
+    <string name="look_automatic">تلقائي</string>
+    <string name="licences">التراخيص</string>
+    <string name="licences_intro">بُني DocScan بهذه النماذج والمكتبات والخطوط.</string>
+    <string name="licence_apache">رخصة Apache 2.0</string>
+    <string name="licence_mit">رخصة MIT</string>
+    <string name="licence_ofl">رخصة SIL Open Font 1.1</string>
+    <string name="licence_mlkit">شروط خدمة ML Kit</string>
+    <string name="licence_use_docquad">يجد زوايا الصفحة</string>
+    <string name="licence_use_uvdoc">يسوّي الصفحات المنحنية</string>
+    <string name="licence_use_paddle">يقرأ النص العربي والإنجليزي</string>
+    <string name="licence_use_onnx">يشغّل النماذج على الهاتف</string>
+    <string name="licence_use_pdfbox">يكتب ملفات PDF قابلة للبحث</string>
+    <string name="licence_use_mlkit">يقرأ رموز QR والباركود</string>
+    <string name="licence_use_camerax">الكاميرا</string>
+    <string name="licence_use_compose">الشاشات وعناصر التحكم</string>
+    <string name="licence_use_room">يحفظ قائمة مستنداتك</string>
+    <string name="licence_use_androidx">أساسيات التطبيق، القفل بالبصمة، اتجاه الصور</string>
+    <string name="licence_use_kotlin">لغة البرمجة والعمل في الخلفية</string>
+    <string name="licence_use_plex">خط الواجهة</string>
+    <string name="licence_use_noto">النص في ملفات PDF</string>
 </resources>

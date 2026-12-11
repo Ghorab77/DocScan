@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +61,8 @@ const val LOCK_AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK o
 @Composable
 fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     val context = LocalContext.current
-    var filter by remember { mutableStateOf(settings.defaultFilter) }
+    // null: no default look chosen, so "Choose the look automatically" decides per page.
+    var filter by remember { mutableStateOf(if (settings.defaultFilterChosen) settings.defaultFilter else null) }
     var autoCrop by remember { mutableStateOf(settings.autoCrop) }
     var autoCapture by remember { mutableStateOf(settings.autoCapture) }
     var autoOcr by remember { mutableStateOf(settings.autoOcr) }
@@ -76,6 +75,7 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     var lock by remember { mutableStateOf(settings.appLock) }
     var filterMenu by remember { mutableStateOf(false) }
     var languageMenu by remember { mutableStateOf(false) }
+    var showLicences by remember { mutableStateOf(false) }
     val language = remember { AppLanguage.current(context) }
     val canLock = remember { BiometricManager.from(context).canAuthenticate(LOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS }
 
@@ -96,7 +96,8 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
             Section(stringResource(R.string.section_scanning)) {
                 Box {
-                    ValueRow(stringResource(R.string.default_look), filterLabel(filter)) { filterMenu = true }
+                    val chosen = filter
+                    ValueRow(stringResource(R.string.default_look), if (chosen == null) stringResource(R.string.look_automatic) else filterLabel(chosen)) { filterMenu = true }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                         for (f in ScanFilter.entries) DropdownMenuItem(text = { Text(filterLabel(f)) }, onClick = {
                             filter = f; settings.defaultFilter = f; filterMenu = false
@@ -113,9 +114,9 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 ToggleRow(stringResource(R.string.book_auto_turn), bookAutoTurn, sub = stringResource(R.string.book_auto_turn_sub)) { bookAutoTurn = it; settings.bookAutoTurn = it }
             }
             Section(stringResource(R.string.section_after_photo)) {
-                ToggleRow(stringResource(R.string.auto_rotate), autoRotate) { autoRotate = it; settings.autoRotate = it }
+                ToggleRow(stringResource(R.string.auto_rotate), autoRotate, sub = stringResource(R.string.auto_rotate_sub)) { autoRotate = it; settings.autoRotate = it }
                 Sep()
-                ToggleRow(stringResource(R.string.flatten_curves), flattenCurves) { flattenCurves = it; settings.flattenCurves = it }
+                ToggleRow(stringResource(R.string.flatten_curves), flattenCurves, sub = stringResource(R.string.flatten_curves_sub)) { flattenCurves = it; settings.flattenCurves = it }
                 Sep()
                 ToggleRow(stringResource(R.string.auto_clean), autoClean, sub = stringResource(R.string.auto_clean_sub)) { autoClean = it; settings.autoClean = it }
                 Sep()
@@ -147,6 +148,8 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                     }
                 }
                 Sep()
+                ValueRow(stringResource(R.string.licences), "") { showLicences = true }
+                Sep()
                 ValueRow(stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false)
             }
             if (vm.busy) Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,17 +168,18 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     }
 
     when (askPassword) {
-        true -> PasswordDialog(confirm = true, body = stringResource(R.string.backup_password_body), onDismiss = { askPassword = null }) { pw ->
+        true -> PasswordSheet(confirm = true, body = stringResource(R.string.backup_password_body), onDismiss = { askPassword = null }) { pw ->
             askPassword = null
             pendingPassword = pw
             createFile.launch("DocScan-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".docscan")
         }
-        false -> PasswordDialog(confirm = false, body = stringResource(R.string.restore_password_body), onDismiss = { askPassword = null }) { pw ->
+        false -> PasswordSheet(confirm = false, body = stringResource(R.string.restore_password_body), onDismiss = { askPassword = null }) { pw ->
             askPassword = null
             restoreUri?.let { vm.restoreBackup(pw, it) }
         }
         null -> Unit
     }
+    if (showLicences) LicencesSheet { showLicences = false }
 }
 
 @Composable
@@ -186,7 +190,7 @@ private fun languageLabel(language: String) = when (language) {
 }
 
 @Composable
-private fun PasswordDialog(confirm: Boolean, body: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
     val error = when {
@@ -195,22 +199,17 @@ private fun PasswordDialog(confirm: Boolean, body: String, onDismiss: () -> Unit
         else -> null
     }
     val ok = if (confirm) a.length >= 6 && a == b else a.isNotEmpty()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.backup_password_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(body, style = txt(14, color = Sub))
-                OutlinedTextField(a, { a = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (error != null) Text(error, style = txt(13, color = ErrorText))
-            }
-        },
-        confirmButton = { TextButton(enabled = ok, onClick = { onOk(a) }) { Text(stringResource(R.string.done)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    PickerSheet(stringResource(R.string.backup_password_title), onDismiss, buttons = {
+        SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
+        SheetButton(stringResource(R.string.done), primary = true, enabled = ok) { onOk(a) }
+    }) {
+        Text(body, style = txt(14, color = Sub))
+        OutlinedTextField(a, { a = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        if (error != null) Text(error, style = txt(13, color = ErrorText))
+    }
 }
 
 @Composable
@@ -226,9 +225,9 @@ private fun Sep() = Box(Modifier.fillMaxWidth().height(1.dp).background(Divider)
 
 @Composable
 private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, sub: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(vertical = if (sub != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = if (sub != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(label, style = txt(15))
+            Text(label, style = txt(16))
             if (sub != null) Text(sub, style = txt(12, color = Sub), modifier = Modifier.padding(top = 2.dp))
         }
         Switch(value, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Color(0xFFD5D8DE), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
@@ -238,11 +237,11 @@ private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, su
 @Composable
 private fun ValueRow(label: String, value: String, chevron: Boolean = true, valueColor: Color = Sub, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = txt(15), modifier = Modifier.weight(1f))
-        Text(value, style = txt(15, color = valueColor))
+        Text(label, style = txt(16), modifier = Modifier.weight(1f))
+        Text(value, style = txt(16, color = valueColor))
         if (chevron && onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Control)
     }
 }

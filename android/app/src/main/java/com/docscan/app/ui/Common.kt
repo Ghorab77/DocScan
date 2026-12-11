@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,7 +65,7 @@ import java.io.File
 
 // Design tokens: Astryx core theme (light and dark sets), as written in DESIGN.md.
 val Accent = Color(0xFF0064E0)         // --color-accent
-val AccentMuted = Color(0x330082FB)    // --color-accent-muted
+val AccentMuted = Color(0x1A0064E0)    // --color-accent-muted: the accent at 10%
 val Ground = Color(0xFFF1F4F7)         // --color-background-body
 val Card = Color(0xFFFFFFFF)           // --color-background-surface
 val Ink = Color(0xFF0A1317)            // --color-text-primary
@@ -216,10 +217,12 @@ fun Header(
 /** Text button in the accent colour (Cancel, Close, Copy, Done). */
 @Composable
 fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color),
-        modifier = Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 11.dp),
-    )
+    // The text looks the same as before; the touch area is at least 48 x 48 dp.
+    Box(
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color)) }
 }
 
 /** Back link with a chevron that points the right way in Arabic. */
@@ -237,8 +240,8 @@ fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
 /** Small accent pill (Done / Apply in dark headers). */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit) {
-    // Looks 36 dp tall; the touch area is 44 dp.
-    Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    // Looks 36 dp tall; the touch area is 48 dp.
+    Box(Modifier.height(48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
             Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
@@ -259,12 +262,18 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector
 }
 
 @Composable
-fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SecondaryButton(
+    text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit,
+) {
+    val ink = if (enabled) Ink else TextDisabled
     Surface(
-        onClick = onClick, modifier = modifier.height(52.dp), shape = RoundedCornerShape(RadiusContainer),
+        onClick = onClick, modifier = modifier.height(52.dp), enabled = enabled, shape = RoundedCornerShape(RadiusContainer),
         color = Card, border = BorderStroke(1.dp, Line),
     ) {
-        Box(contentAlignment = Alignment.Center) { Text(text, style = txt(15, FontWeight.SemiBold)) }
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = ink); Box(Modifier.size(8.dp)) }
+            Text(text, style = txt(15, FontWeight.SemiBold, ink))
+        }
     }
 }
 
