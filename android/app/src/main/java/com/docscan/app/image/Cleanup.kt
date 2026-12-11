@@ -448,7 +448,8 @@ object Cleanup {
                 var sr = 0; var sg = 0; var sb = 0
                 for (j in 0 until 5) {
                     val c = p[base + (x + j - 2).coerceIn(0, w - 1)]
-                    sr += k[j] * (c shr 16 and 0xFF); sg += k[j] * (c shr 8 and 0xFF); sb += k[j] * (c and 0xFF)
+                    val kj = k[j]
+                    sr += kj * (c shr 16 and 0xFF); sg += kj * (c shr 8 and 0xFF); sb += kj * (c and 0xFF)
                 }
                 r[x * 3] = sr; r[x * 3 + 1] = sg; r[x * 3 + 2] = sb
             }
@@ -458,17 +459,19 @@ object Cleanup {
         for (y in 0 until h) {
             for (j in 0 until 5) window[j] = row((y + j - 2).coerceIn(0, h - 1))
             val base = y * w
+            val r0 = window[0]!!; val r1 = window[1]!!; val r2 = window[2]!!; val r3 = window[3]!!; val r4 = window[4]!!
             for (x in 0 until w) {
                 val c = p[base + x]
-                var v = 0xFF shl 24
-                for ((ci, shift) in intArrayOf(16, 8, 0).withIndex()) {
-                    var s = 0
-                    for (j in 0 until 5) s += k[j] * window[j]!![x * 3 + ci]
-                    val orig = c shr shift and 0xFF
-                    val blur = s / 81f
-                    v = v or ((orig + amount * (orig - blur)).roundToInt().coerceIn(0, 255) shl shift)
-                }
-                out[base + x] = v
+                val i = x * 3
+                // Blurred red, green and blue: 1 2 3 2 1 down the five rows (no allocation per pixel).
+                val br = (r0[i] + 2 * r1[i] + 3 * r2[i] + 2 * r3[i] + r4[i]) / 81f
+                val bg = (r0[i + 1] + 2 * r1[i + 1] + 3 * r2[i + 1] + 2 * r3[i + 1] + r4[i + 1]) / 81f
+                val bb = (r0[i + 2] + 2 * r1[i + 2] + 3 * r2[i + 2] + 2 * r3[i + 2] + r4[i + 2]) / 81f
+                val cr = c shr 16 and 0xFF; val cg = c shr 8 and 0xFF; val cb = c and 0xFF
+                val nr = (cr + amount * (cr - br) + 0.5f).toInt().coerceIn(0, 255)
+                val ng = (cg + amount * (cg - bg) + 0.5f).toInt().coerceIn(0, 255)
+                val nb = (cb + amount * (cb - bb) + 0.5f).toInt().coerceIn(0, 255)
+                out[base + x] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
             }
         }
         return out
