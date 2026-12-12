@@ -40,6 +40,10 @@ class CameraTest {
         compose.waitForIdle()
     }
 
+    /** The captured count as the badge shows it: this language's digits (Arabic-Indic in Arabic). */
+    private fun count(n: Int): String =
+        java.text.NumberFormat.getIntegerInstance(compose.activity.resources.configuration.locales[0]).format(n)
+
     @Before fun setUp() {
         assumeTrue("Device has no camera", context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
         repo.settings.autoCapture = false // exact shot counts below
@@ -49,11 +53,11 @@ class CameraTest {
     private fun shoot(expected: Int) {
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
         val end = System.currentTimeMillis() + 60_000
-        while (!has("$expected")) {
+        while (!has(count(expected))) {
             assertTrue("Camera did not take shot $expected within 60 s", System.currentTimeMillis() < end)
             compose.onAllNodesWithTag("shutter").onFirst().performClick()
-            keepReviewedShot { has("$expected") }
-            runCatching { compose.waitUntil(25_000) { has("$expected") } }
+            keepReviewedShot { has(count(expected)) }
+            runCatching { compose.waitUntil(25_000) { has(count(expected)) } }
         }
     }
 
@@ -75,7 +79,7 @@ class CameraTest {
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("review_retake").onFirst().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isEmpty() }
-        assertTrue("Retaken shot was counted", !has("1"))
+        assertTrue("Retaken shot was counted", !has(count(1)))
         shoot(1)
         compose.onAllNodesWithTag("camera_done").onFirst().performClick()
         compose.waitUntil(120_000) { has(s(R.string.name_document)) }

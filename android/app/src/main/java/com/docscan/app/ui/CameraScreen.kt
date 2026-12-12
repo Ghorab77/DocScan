@@ -106,7 +106,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -745,7 +744,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                         Box(
                             Modifier.align(Alignment.TopEnd).offset(6.dp, (-8).dp).size(22.dp).clip(CircleShape).background(Accent),
                             contentAlignment = Alignment.Center,
-                        ) { Text(shotsText, style = txt(12, FontWeight.Bold, Color.White), modifier = Modifier.clearAndSetSemantics { }) }
+                        ) { Text(shotsText, style = txt(12, FontWeight.Bold, Color.White), modifier = Modifier.testTag("shot_count")) }
                     }
                 }
                 Spacer(Modifier.weight(1f))
