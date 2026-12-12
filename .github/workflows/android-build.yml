@@ -110,7 +110,12 @@ jobs:
           HAVE=$(find "$REF" -name '*.png' 2>/dev/null | wc -l)
           if [ "${{ inputs.update_screenshots }}" = "true" ] || [ "$HAVE" -eq 0 ]; then
             touch shots.start
-            gradle -p android updateDebugScreenshotTest --console=plain 2>&1 | tee shots.log
+            if ! gradle -p android updateDebugScreenshotTest --console=plain 2>&1 | tee shots.log; then
+              grep -E "FAILED|Exception|Error|What went wrong|^   > |^\s+at com\.docscan" shots.log | head -30 | while IFS= read -r line; do
+                echo "::error::${line//%/%25}"
+              done
+              exit 1
+            fi
             n=$(find "$REF" -name '*.png' | wc -l)
             if [ "$n" -eq 0 ]; then
               echo "::error::No reference pictures were made. New pictures anywhere:"
@@ -122,7 +127,7 @@ jobs:
             git add "$REF"
             if ! git diff --cached --quiet; then
               git commit -m "Screenshot references from ${GITHUB_SHA::7} ($n pictures)"
-              git pull --rebase origin main && git push origin HEAD:main
+              git pull --rebase origin main && git push origin HEAD:main || { echo "::error::Could not push the new screenshot references"; exit 1; }
             fi
             echo "::notice::Screenshot references made: $n pictures (review them in $REF)"
           elif ! gradle -p android validateDebugScreenshotTest --console=plain 2>&1 | tee shots.log; then
