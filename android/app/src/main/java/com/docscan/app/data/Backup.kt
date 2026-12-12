@@ -62,7 +62,9 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 zip.write(manifest(docs).toString().toByteArray())
                 zip.closeEntry()
                 for (doc in docs) for (p in doc.pages) {
-                    for (f in listOf(store.source(p.id), store.rendered(p.id), store.thumb(p.id))) {
+                    // The kept curved photos (and their corners) go too, so Undo of Uncurl survives a restore.
+                    val kept = store.folder(p.id).listFiles { f -> f.name.startsWith("source_curved") }?.toList().orEmpty()
+                    for (f in listOf(store.source(p.id), store.rendered(p.id), store.thumb(p.id)) + kept) {
                         if (!f.exists()) continue
                         zip.putNextEntry(ZipEntry("pages/${p.id}/${f.name}"))
                         f.inputStream().use { it.copyTo(zip) }

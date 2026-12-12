@@ -122,6 +122,7 @@
     <!-- capture-curve: curved-page flattening (UVDoc) -->
     <string name="flatten_curve">Uncurl</string>
     <string name="flatten_curve_done">Curve flattened. Text lines are straight.</string>
+    <string name="undo_uncurl">Bring back the curved photo</string>
     <string name="flattening_curve">Flattening the page…</string>
     <string name="flatten_curve_failed">Couldn’t flatten this page</string>
     <!-- end capture-curve -->

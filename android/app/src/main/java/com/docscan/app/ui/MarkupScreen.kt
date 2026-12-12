@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Square
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -76,7 +75,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
@@ -369,10 +367,11 @@ fun SignaturePad(saving: Boolean = false, onCancel: () -> Unit, onSave: (Bitmap)
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val ink = Color(0xFF1B2A6B)
-    AlertDialog(
+    SheetDialog(
         onDismissRequest = onCancel,
-        // A stroke that runs past the pad must not throw the signature away: only Cancel or Back close it.
-        properties = DialogProperties(dismissOnClickOutside = false),
+        // A signature being drawn is not thrown away by a tap outside or a drag: only Cancel closes it then.
+        canDismiss = { strokes.isEmpty() && current.isEmpty() },
+        gestures = false,
         title = { Text(stringResource(R.string.new_signature)) },
         text = {
             Box(

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Crop
@@ -275,6 +276,11 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 }
                 MoreRow(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), OnDark) {
                     more = false; vm.open(Screen.Text(id, pager.currentPage))
+                }
+                // Uncurl can be undone any time while its curved photo is kept, not only from the bar.
+                val canUndo by produceState(false, page.id, page.version) { value = vm.canUndoUncurl(page) }
+                if (canUndo) MoreRow(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo_uncurl), OnDark) {
+                    more = false; vm.undoUncurl(page)
                 }
                 MoreRow(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), Danger) { more = false; confirmDelete = true }
             }

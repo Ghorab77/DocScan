@@ -48,7 +48,6 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -278,7 +277,7 @@ fun DocumentScreen(
         }
     }
     if (deleting) {
-        AlertDialog(
+        SheetDialog(
             onDismissRequest = { deleting = false },
             title = { Text(stringResource(R.string.delete_document_q)) },
             text = { Text(stringResource(R.string.delete_document_body)) },
@@ -296,7 +295,7 @@ fun DocumentScreen(
         title = stringResource(R.string.move_to), others = vm.documents.value.orEmpty().filter { it.document.id != id },
         multiple = false, confirm = stringResource(R.string.move), onDismiss = { movingPages = false },
     ) { ids -> movingPages = false; ids.firstOrNull()?.let { vm.movePages(chosenInOrder(), it) }; endSelection() }
-    if (deletingPages) AlertDialog(
+    if (deletingPages) SheetDialog(
         onDismissRequest = { deletingPages = false },
         title = { Text(pluralStringResource(R.plurals.delete_pages_q, chosen.size, chosen.size)) },
         confirmButton = {
@@ -329,7 +328,7 @@ private fun TagDialog(current: List<String>, onSave: (List<String>) -> Unit, onD
     val selected = remember { mutableStateListOf(*current.toTypedArray()) }
     var newTag by remember { mutableStateOf("") }
     val options = (Tags.builtIn + current).distinct()
-    AlertDialog(
+    SheetDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tags)) },
         text = {

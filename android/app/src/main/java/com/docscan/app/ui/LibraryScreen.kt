@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -224,7 +223,7 @@ fun LibraryScreen(
     if (renameFolder && folder != null) FolderNameDialog(stringResource(R.string.rename_folder), folder, { renameFolder = false }) {
         vm.renameFolder(folder, it); renameFolder = false
     }
-    if (deleteFolder && folder != null) AlertDialog(
+    if (deleteFolder && folder != null) SheetDialog(
         onDismissRequest = { deleteFolder = false },
         title = { Text(stringResource(R.string.delete_folder_q, folder)) },
         text = { Text(stringResource(R.string.delete_folder_body)) },
@@ -254,7 +253,7 @@ private fun FolderTile(name: String, count: Int, onClick: () -> Unit) {
 @Composable
 fun FolderNameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    AlertDialog(
+    SheetDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

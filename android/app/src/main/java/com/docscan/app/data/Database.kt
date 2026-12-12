@@ -120,6 +120,9 @@ interface DocDao {
     @Query("UPDATE documents SET tags = :tags WHERE id = :id")
     suspend fun setDocumentTags(id: Long, tags: String)
     @Update suspend fun updatePages(pages: List<PageEntity>)
+    /** Where a page sits (document and order) and nothing else, so text read meanwhile is kept. */
+    @Query("UPDATE pages SET documentId = :docId, position = :position WHERE id = :id")
+    suspend fun setPlace(id: String, docId: Long, position: Int)
     @Query("DELETE FROM pages WHERE id = :id") suspend fun deletePage(id: String)
 
     @Query("UPDATE documents SET updatedAt = :time WHERE id = :id")

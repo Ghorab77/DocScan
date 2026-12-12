@@ -160,13 +160,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { repo.undoFlattenCurve(before, before.quad) } }
     }
 
+    /** True when [page] has a curved photo kept by Uncurl, so it can be brought back any time. */
+    suspend fun canUndoUncurl(page: PageEntity): Boolean = withContext(Dispatchers.IO) { repo.latestCurved(page.id) != null }
+
+    /** Brings back the newest curved photo of [page], also long after its Uncurl (More sheet). */
+    fun undoUncurl(page: PageEntity) {
+        if (flattened?.id == page.id) flattened = null
+        viewModelScope.launch { runCatching { repo.undoFlattenCurve(page) } }
+    }
+
     /**
      * The page as it was before [flattenCurve] (the kept curved photo, cropped to its old corners and
      * turned like the page), for the before/after of design 4.5. Null once Undo has used it.
      */
     suspend fun curvedPreview(before: PageEntity, rotation: Int): Bitmap? = withContext(Dispatchers.Default) {
         runCatching {
-            val kept = java.io.File(repo.store.source(before.id).parentFile, "source_curved.jpg")
+            val kept = repo.latestCurved(before.id) ?: return@runCatching null
             val photo = com.docscan.app.image.ImageProcessor.decodeFile(kept) ?: return@runCatching null
             val page = com.docscan.app.image.Geometry.warp(photo, Quad.fromJson(before.quad), 1000)
             com.docscan.app.image.ImageProcessor.rotate(page, rotation * 90f)

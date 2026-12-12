@@ -215,7 +215,7 @@ class Repository private constructor(private val context: Context) {
         val tags = ArrayList(doc.document.tagList)
         for (o in others.filter { it != target }) {
             val other = dao.document(o) ?: continue
-            dao.updatePages(other.orderedPages.map { it.copy(documentId = target, position = pos++) })
+            other.orderedPages.forEach { dao.setPlace(it.id, target, pos++) }
             tags += other.document.tagList
             dao.deleteDocument(o)
         }
@@ -229,11 +229,11 @@ class Repository private constructor(private val context: Context) {
         val start = dao.document(target)?.pages?.size ?: return@withContext
         val sources = pages.map { it.documentId }.toSet()
         val ordered = pages.sortedWith(compareBy({ it.documentId }, { it.position }))
-        dao.updatePages(ordered.mapIndexed { i, p -> p.copy(documentId = target, position = start + i) })
+        ordered.forEachIndexed { i, p -> dao.setPlace(p.id, target, start + i) }
         for (s in sources) {
             val left = dao.document(s) ?: continue
             if (left.pages.isEmpty()) dao.deleteDocument(s)
-            else { dao.updatePages(left.orderedPages.mapIndexed { i, p -> p.copy(position = i) }); dao.touch(s) }
+            else { left.orderedPages.forEachIndexed { i, p -> dao.setPlace(p.id, s, i) }; dao.touch(s) }
         }
         dao.touch(target)
     }
@@ -383,12 +383,17 @@ class Repository private constructor(private val context: Context) {
 
     fun readDocumentAgain(doc: DocumentWithPages) = doc.orderedPages.forEach { enqueueOcr(it.id) }
 
-    private suspend fun rerender(page: PageEntity, readText: Boolean) {
+    /**
+     * Renders [page] and saves it. The row in hand may be older than text read in the background
+     * since, so that text is kept unless [keepText] is false (redactions drop it on purpose).
+     */
+    private suspend fun rerender(page: PageEntity, readText: Boolean, keepText: Boolean = true) {
         // A page from before clean-up existed gets the current setting, so its edit views match.
         val cleanup = page.cleanup ?: (if (settings.autoClean) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
         val updated = page.copy(version = page.version + 1, cleanup = cleanup)
         ImageProcessor.renderFiles(store, updated, clean = settings.autoClean)
-        dao.updatePage(updated)
+        val now = if (keepText) dao.page(page.id) else null
+        dao.updatePage(if (now == null) updated else updated.copy(ocrText = now.ocrText, ocrJson = now.ocrJson))
         dao.touch(page.documentId)
         if (readText && (page.ocrJson != null || settings.autoOcr)) enqueueOcr(page.id)
     }
@@ -425,21 +430,39 @@ class Repository private constructor(private val context: Context) {
         val turn = page.rotation * 90f
         val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, Quad.fromJson(page.quad)), turn)
         val flat = com.docscan.app.image.Unwarp.flatten(context, upright) ?: return@withContext false
-        // Keep the photo as it was, so Undo (design 4.5) can bring it back with its corners.
-        store.source(page.id).copyTo(unflattened(page.id), overwrite = true)
+        // Keep the photo as it was, with its corners, so Undo (design 4.5) can bring it back.
+        // Each Uncurl adds one; each Undo takes back the newest.
+        val next = (curvedPhotos(page.id).maxOfOrNull { curvedIndex(it) } ?: 0) + 1
+        val kept = java.io.File(store.folder(page.id), "source_curved_$next.jpg")
+        store.source(page.id).copyTo(kept, overwrite = true)
+        quadOf(kept).writeText(page.quad ?: "")
         ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 92)
         rerender(page.copy(quad = null), readText = true)
         true
     }
 
-    private fun unflattened(id: String) = java.io.File(store.source(id).parentFile, "source_curved.jpg")
+    /** Curved photos kept by [flattenCurve], oldest first (backed up with the page). */
+    fun curvedPhotos(id: String): List<java.io.File> =
+        (store.folder(id).listFiles { f -> f.name.startsWith("source_curved") && f.name.endsWith(".jpg") } ?: emptyArray())
+            .sortedBy { curvedIndex(it) }
 
-    /** Undo of [flattenCurve]: the curved photo and its corners come back. */
-    suspend fun undoFlattenCurve(page: PageEntity, quad: String?): Boolean = withContext(Dispatchers.Default) {
-        val kept = unflattened(page.id)
-        if (!kept.exists()) return@withContext false
+    /** The newest kept curved photo, or null when there is nothing to undo. */
+    fun latestCurved(id: String): java.io.File? = curvedPhotos(id).lastOrNull()
+
+    // "source_curved.jpg" (from before Undo had steps) counts as the oldest.
+    private fun curvedIndex(f: java.io.File) = f.nameWithoutExtension.removePrefix("source_curved").removePrefix("_").toIntOrNull() ?: 0
+    private fun quadOf(kept: java.io.File) = java.io.File(kept.parentFile, kept.nameWithoutExtension + ".quad")
+
+    /**
+     * Undo of [flattenCurve]: the newest curved photo and its corners come back. [fallbackQuad] is
+     * used only for a photo kept before corners were saved beside it.
+     */
+    suspend fun undoFlattenCurve(page: PageEntity, fallbackQuad: String? = null): Boolean = withContext(Dispatchers.Default) {
+        val kept = latestCurved(page.id) ?: return@withContext false
+        val quadFile = quadOf(kept)
+        val quad = if (quadFile.exists()) quadFile.readText().ifBlank { null } else fallbackQuad
         kept.copyTo(store.source(page.id), overwrite = true)
-        kept.delete()
+        kept.delete(); quadFile.delete()
         val current = dao.page(page.id) ?: return@withContext false
         rerender(current.copy(quad = quad), readText = true)
         true
@@ -453,7 +476,7 @@ class Repository private constructor(private val context: Context) {
         val updated = page.copy(markup = Mark.listToJson(marks))
         if (hasRedactions || hadRedactions) {
             // Drop old text right away so nothing under a black box is exported before it is read again.
-            rerender(updated.copy(ocrText = "", ocrJson = null), readText = false)
+            rerender(updated.copy(ocrText = "", ocrJson = null), readText = false, keepText = false)
             enqueueOcr(page.id)
         } else rerender(updated, readText = false)
     }
@@ -471,7 +494,7 @@ class Repository private constructor(private val context: Context) {
         store.delete(page.id)
         val doc = dao.document(page.documentId) ?: return@withContext
         if (doc.pages.isEmpty()) deleteDocument(doc.document.id) else {
-            dao.updatePages(doc.orderedPages.mapIndexed { i, p -> p.copy(position = i) })
+            doc.orderedPages.forEachIndexed { i, p -> dao.setPlace(p.id, p.documentId, i) }
             dao.touch(page.documentId)
         }
     }
@@ -479,7 +502,7 @@ class Repository private constructor(private val context: Context) {
     suspend fun reorder(docId: Long, orderedIds: List<String>) = withContext(Dispatchers.IO) {
         val doc = dao.document(docId) ?: return@withContext
         val byId = doc.pages.associateBy { it.id }
-        dao.updatePages(orderedIds.mapIndexedNotNull { i, id -> byId[id]?.copy(position = i) })
+        orderedIds.filter { it in byId }.forEachIndexed { i, id -> dao.setPlace(id, docId, i) }
         dao.touch(docId)
     }
 

@@ -61,6 +61,22 @@ class DatabaseTest {
         assertEquals("[]", after.ocrJson)
     }
 
+    @Test fun reorderingAndMovingKeepTextReadMeanwhile() = runTest {
+        val id = newDocument(pages = 2)
+        val other = newDocument("Other", pages = 1)
+        val stale = dao.document(id)!!.orderedPages
+        // Text arrives for the first page after the pages were read for a reorder...
+        dao.setPageText(stale[0].id, "Invoice 7", "[]")
+        // ...then the reorder and a move write only where the pages sit.
+        stale.reversed().forEachIndexed { i, p -> dao.setPlace(p.id, id, i) }
+        dao.setPlace(stale[0].id, other, 1)
+        val moved = dao.page(stale[0].id)!!
+        assertEquals("Invoice 7", moved.ocrText)
+        assertEquals(other, moved.documentId)
+        assertEquals(1, moved.position)
+        assertEquals(0, dao.page(stale[1].id)!!.position)
+    }
+
     @Test fun autoTagsKeepARenameMadeMeanwhile() = runTest {
         val id = newDocument("Scan")
         dao.updateDocument(dao.document(id)!!.document.copy(title = "Rent contract"))

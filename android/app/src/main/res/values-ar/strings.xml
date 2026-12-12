@@ -130,6 +130,7 @@
     <!-- capture-curve: curved-page flattening (UVDoc) -->
     <string name="flatten_curve">تسوية</string>
     <string name="flatten_curve_done">تمت تسوية الانحناء. أسطر النص مستقيمة.</string>
+    <string name="undo_uncurl">إرجاع الصورة المنحنية</string>
     <string name="flattening_curve">جارٍ تسوية الصفحة…</string>
     <string name="flatten_curve_failed">تعذّرت تسوية هذه الصفحة</string>
     <!-- end capture-curve -->
