@@ -107,7 +107,7 @@ jobs:
           set -o pipefail
           # The plugin keeps reference pictures in sub-folders named after the test file.
           REF=android/app/src/screenshotTestDebug/reference
-          HAVE=$(find "$REF" -name '*.png' 2>/dev/null | wc -l)
+          HAVE=$( (find "$REF" -name '*.png' 2>/dev/null || true) | wc -l)
           if [ "${{ inputs.update_screenshots }}" = "true" ] || [ "$HAVE" -eq 0 ]; then
             touch shots.start
             if ! gradle -p android updateDebugScreenshotTest --console=plain 2>&1 | tee shots.log; then
