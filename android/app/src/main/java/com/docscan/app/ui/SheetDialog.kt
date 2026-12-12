@@ -36,8 +36,6 @@ fun SheetDialog(
     text: (@Composable () -> Unit)? = null,
     // False while closing would lose work (a signature being drawn): only the buttons close it then.
     canDismiss: () -> Boolean = { true },
-    // False when the content takes drags itself (drawing), so the sheet does not move under the finger.
-    gestures: Boolean = true,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -45,7 +43,6 @@ fun SheetDialog(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden || canDismiss() },
         ),
-        sheetGesturesEnabled = gestures,
         containerColor = Card,
         modifier = modifier,
     ) {

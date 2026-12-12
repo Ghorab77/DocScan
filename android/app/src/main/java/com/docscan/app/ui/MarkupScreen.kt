@@ -369,9 +369,9 @@ fun SignaturePad(saving: Boolean = false, onCancel: () -> Unit, onSave: (Bitmap)
     val ink = Color(0xFF1B2A6B)
     SheetDialog(
         onDismissRequest = onCancel,
-        // A signature being drawn is not thrown away by a tap outside or a drag: only Cancel closes it then.
+        // A signature being drawn is not thrown away by a tap outside or a drag down: only Cancel closes it
+        // then. The pad takes its own drags, so drawing does not move the sheet.
         canDismiss = { strokes.isEmpty() && current.isEmpty() },
-        gestures = false,
         title = { Text(stringResource(R.string.new_signature)) },
         text = {
             Box(
