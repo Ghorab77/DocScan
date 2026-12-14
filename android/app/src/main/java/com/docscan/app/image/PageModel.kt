@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * x how well the corner outline agrees with the page mask (intersection over union), as MakeACopy
  * does: about 0.9 for a clear page, near 0 when there is none.
  *
- * Only the final photo goes through the model; the live viewfinder stays on [Geometry.detectLuma].
+ * The live viewfinder and the final photo both use it, with the extra looks of [PageSearch].
  */
 class PageModel private constructor(bytes: ByteArray) {
     private val env = OrtEnvironment.getEnvironment()
@@ -98,15 +98,16 @@ class PageModel private constructor(bytes: ByteArray) {
         }
 
         /**
-         * The page in a photo: the model's outline when it is confident, else the hand-written
-         * finder's, else null. Runs the model (about 30-100 ms), so call it off the main thread.
+         * The page in a photo: the model's outline when it is confident, else [live] (the outline
+         * the viewfinder showed when the shot was taken), else the rule-based finder's, else null.
+         * Runs the model one or more times, so call it off the main thread.
          */
-        fun detect(context: Context, bitmap: Bitmap): Quad? {
-            val found = runCatching { get(context)?.find(bitmap) }
+        fun detect(context: Context, bitmap: Bitmap, live: Quad? = null): Quad? {
+            val found = runCatching { get(context)?.let { PageSearch.search(it, bitmap) } }
                 .onFailure { Log.w(TAG, "Page model failed on this photo", it) }
                 .getOrNull()
             if (found != null && found.confidence >= MIN_CONFIDENCE) return found.quad
-            return Geometry.detect(bitmap)
+            return live ?: Geometry.detect(bitmap)
         }
 
         /** RGB 0..1, channels first, photo scaled into the middle of a black 256 x 256 square. */

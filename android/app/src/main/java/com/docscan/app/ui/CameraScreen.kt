@@ -127,6 +127,7 @@ import com.docscan.app.image.Composer
 import com.docscan.app.image.Geometry
 import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageModel
+import com.docscan.app.image.PageSearch
 import com.docscan.app.image.Quad
 import com.docscan.app.image.Sharpness
 import com.docscan.app.image.Unwarp
@@ -207,8 +208,8 @@ private class AutoWatch {
         const val FOCUS_GAP_MS = 1000L
         /** A tap on the preview keeps its focus point this long before the page takes over again. */
         const val TAP_HOLD_MS = 3000L
-        /** Frames of a still outline before auto-capture. */
-        const val STABLE_FRAMES = 8
+        /** Frames of a still outline before auto-capture (the model runs a few frames a second). */
+        const val STABLE_FRAMES = 4
         /** Per-frame decay of the scene's best sharpness (about half in 1.5 s at 15 frames a second). */
         const val BEST_DECAY = 0.97
         /** Auto-capture with "wait for sharp": this share of the scene's best sharpness, or more. */
@@ -217,7 +218,7 @@ private class AutoWatch {
         const val MOTION_DIFF = 16.0
         /** Below this the picture is still; [STILL_FRAMES] such frames in a row before a book shot. */
         const val STILL_DIFF = 7.0
-        const val STILL_FRAMES = 6
+        const val STILL_FRAMES = 4
     }
 }
 
@@ -236,6 +237,16 @@ private fun smallUprightLuma(proxy: ImageProxy): Frame {
         270 -> Frame(IntArray(sw * sh) { i -> val xd = i % sh; val yd = i / sh; src[xd * sw + (sw - 1 - yd)] }, sh, sw)
         else -> Frame(src, sw, sh)
     }
+}
+
+/** The camera frame as an upright picture, for the page corner model. */
+private fun uprightBitmap(proxy: ImageProxy): Bitmap {
+    val raw = proxy.toBitmap()
+    val turn = proxy.imageInfo.rotationDegrees
+    if (turn == 0) return raw
+    val out = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, android.graphics.Matrix().apply { postRotate(turn.toFloat()) }, true)
+    if (out !== raw) raw.recycle()
+    return out
 }
 
 private fun maxDelta(a: Quad, b: Quad): Float = (0 until 8).maxOf { abs(a.c[it] - b.c[it]) }
@@ -321,7 +332,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 file.delete()
                 // The page outline only with Auto-crop on, like imported photos: the corner model first
                 // (when sure), else the live outline. Off: the whole photo is the page.
-                val q = if (settings.autoCrop) PageModel.detect(context, bmp) ?: liveQuad else null
+                val q = if (settings.autoCrop) PageModel.detect(context, bmp, liveQuad) else null
                 found = q != null
                 // Manual shots: is the page clearly soft? Then the review warns and offers Retake first (design 4.2).
                 if (showResult) blurry = runCatching { Sharpness.isBlurry(bmp, q) }.getOrDefault(false)
@@ -497,6 +508,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     DisposableEffect(granted) {
         if (!granted) return@DisposableEffect onDispose { }
         var prevLuma: IntArray? = null // analyser thread only
+        var finder: PageSearch.Live? = null // analyser thread only
         analysis.setAnalyzer(executor) { proxy ->
             val m = modeNow
             if (reviewing) { proxy.close(); return@setAnalyzer }
@@ -512,8 +524,20 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 return@setAnalyzer
             }
             val frame = smallUprightLuma(proxy)
+            // The page's edges, from the corner model (the same one the taken photo goes through).
+            // The rule-based finder only stands in when the model cannot load.
+            val model = PageModel.get(context)
+            val live = finder ?: model?.let { PageSearch.Live(it) }.also { finder = it }
+            var edges: Quad? = null
+            if (live != null) {
+                runCatching {
+                    val picture = uprightBitmap(proxy)
+                    edges = live.find(picture)
+                    picture.recycle()
+                }.onFailure { android.util.Log.w("DocScan", "live page search failed", it) }
+            } else edges = Geometry.detectLuma(frame.luma, frame.w, frame.h)
             proxy.close()
-            val q = Geometry.detectLuma(frame.luma, frame.w, frame.h)
+            val q = edges
             // Sharpness of the page area, change since the last frame, and (Book) a small picture of the spread.
             val sharp = if (q != null) Sharpness.laplacianVariance(frame.luma, frame.w, frame.h, q) else 0.0
             val prev = prevLuma
@@ -536,7 +560,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 } else {
                     w.lost = 0
                     val prevQ = w.last
-                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.02f) w.stable + 1 else 0
+                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.03f) w.stable + 1 else 0
                     val shotQ = w.lastShot
                     if (shotQ != null && maxDelta(q, shotQ) > 0.12f) w.armed = true
                     // Sharpness against this scene's recent best, so it compares across phones and pages.
