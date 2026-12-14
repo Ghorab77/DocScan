@@ -11,6 +11,7 @@ import kotlin.math.sin
 
 /**
  * The page corner model alone misses a page that is small in the frame, dim, sideways or tilted.
+ * Live frames and the taken photo both go through this.
  * These extra looks find it: a second run zoomed in on the first guess, and runs on turned copies.
  * The best outline, by the model's own confidence, wins.
  */
