@@ -146,10 +146,10 @@ object ImageProcessor {
         val w = input.width
         val h = input.height
         val px = IntArray(w * h).also { input.getPixels(it, 0, w, 0, 0, w, h) }
-        for (i in px.indices) {
+        Bands.rows(h) { band -> for (i in band.first * w until (band.last + 1) * w) {
             val p = px[i]
             px[i] = (p and 0xFF000000.toInt()) or (lut[p shr 16 and 0xFF] shl 16) or (lut[p shr 8 and 0xFF] shl 8) or lut[p and 0xFF]
-        }
+        } }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
@@ -185,7 +185,7 @@ object ImageProcessor {
         val px = IntArray(w * h).also { input.getPixels(it, 0, w, 0, 0, w, h) }
         val fx = (sw - 1).toFloat() / max(1, w - 1)
         val fy = (sh - 1).toFloat() / max(1, h - 1)
-        for (y in 0 until h) {
+        Bands.rows(h) { band -> for (y in band) {
             val syf = y * fy
             val sy0 = syf.toInt().coerceIn(0, sh - 1)
             val sy1 = min(sy0 + 1, sh - 1)
@@ -210,7 +210,7 @@ object ImageProcessor {
                 r = curve(r, contrast); g = curve(g, contrast); b = curve(b, contrast)
                 px[y * w + x] = (0xFF shl 24) or (to8(r) shl 16) or (to8(g) shl 8) or to8(b)
             }
-        }
+        } }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
@@ -231,11 +231,11 @@ object ImageProcessor {
         val w = input.width
         val h = input.height
         val px = IntArray(w * h).also { input.getPixels(it, 0, w, 0, 0, w, h) }
-        for (i in px.indices) {
+        Bands.rows(h) { band -> for (i in band.first * w until (band.last + 1) * w) {
             val p = px[i]
             val l = luma(p shr 16 and 0xFF, p shr 8 and 0xFF, p and 0xFF)
             px[i] = (0xFF shl 24) or (l shl 16) or (l shl 8) or l
-        }
+        } }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 

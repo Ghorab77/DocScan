@@ -4,7 +4,7 @@ An offline document scanner for Android and iPhone. No account, no ads, no water
 
 ## Android: install on your phone (no computer needed)
 
-1. On the Android phone, open **https://github.com/Ghorab77/DocScan/releases/tag/android-latest** and tap **DocScan.apk**.
+1. On the Android phone, open **https://github.com/Ghorab77/DocScan/releases/tag/android-latest** and tap **DocScan-64bit.apk** (smaller, for most recent phones) or **DocScan.apk** (every supported phone).
 2. When Android asks, allow your browser to **install unknown apps**, then tap **Install**.
 3. Newer builds go to the same page; installing one updates the app and keeps your documents.
 

@@ -16,7 +16,8 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // Both ARM kinds by default. -PoneAbi=arm64-v8a makes the smaller APK for 64-bit phones.
+        ndk { abiFilters += (findProperty("oneAbi") as String?)?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Each test starts with an empty app (no documents, default settings).
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
@@ -74,6 +75,9 @@ android {
 
     packaging {
         resources.excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES")
+        // Native libraries compressed in the APK: a much smaller download (the phone unpacks them
+        // when installing).
+        jniLibs.useLegacyPackaging = true
     }
 }
 

@@ -158,12 +158,21 @@ jobs:
             echo "::error::INTERNET permission found in the APK"; exit 1
           fi
           cp "$APK" DocScan.apk
-          ls -l DocScan.apk
+          # The same app for 64-bit phones only: smaller, without the 32-bit libraries.
+          gradle -p android assembleRelease -PoneAbi=arm64-v8a --console=plain > arm64.log 2>&1 || { grep -E "^e: |What went wrong|^   > " arm64.log | head -10; echo "::error::The 64-bit APK did not build"; exit 1; }
+          cp "$APK" DocScan-64bit.apk
+          ls -l DocScan.apk DocScan-64bit.apk
+          echo "::notice::APK sizes in MB: DocScan.apk $(( $(stat -c %s DocScan.apk) / 1048576 )), DocScan-64bit.apk $(( $(stat -c %s DocScan-64bit.apk) / 1048576 ))"
 
       - uses: actions/upload-artifact@v4
         with:
           name: DocScan-apk
           path: DocScan.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocScan-64bit-apk
+          path: DocScan-64bit.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -180,10 +189,10 @@ jobs:
           gh release delete android-latest --cleanup-tag -y || true
           # GitHub can take a moment to drop the old tag: try again, and say why if it still fails.
           for i in 1 2 3 4 5; do
-            if gh release create android-latest DocScan.apk \
+            if gh release create android-latest DocScan.apk DocScan-64bit.apk \
               --title "DocScan for Android (build ${{ github.run_number }})" \
               --target "${{ github.sha }}" \
-              --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone." 2> release.err; then
+              --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. On most phones from the last years, DocScan-64bit.apk is the smaller download; if it will not install, use DocScan.apk. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone." 2> release.err; then
               exit 0
             fi
             echo "::warning::Release attempt $i failed: $(tr '\n' ' ' < release.err)"

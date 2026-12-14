@@ -539,32 +539,50 @@ object Cleanup {
      * edges clamped. Works through the page with five blurred rows at a time and writes back into
      * [src]'s own array (each row is blurred before it is overwritten), so a full page needs no
      * extra pixel array: small phones have a 48 MB heap. Callers hand over a fresh array.
+     *
+     * The bands of rows run side by side ([Bands]). A band's blur reaches two rows into its
+     * neighbours, so those rows are blurred first, before any band overwrites them.
      */
     private fun unsharp(src: Px, amount: Float): IntArray {
         val w = src.w; val h = src.h; val p = src.p
-        val out = p
-        val k = intArrayOf(1, 2, 3, 2, 1)
+        val bands = Bands.split(h)
+        val outside = bands.map { band ->
+            listOf(band.first - 2, band.first - 1, band.last + 1, band.last + 2)
+                .filter { it in 0 until h }
+                .associateWith { y -> IntArray(w * 3).also { blurRow(p, w, y, it) } }
+        }
+        Bands.run(bands) { b, band -> unsharpBand(p, w, h, band, outside[b], amount) }
+        return p
+    }
+
+    /** One row blurred sideways: red, green and blue sums (times 9) for each pixel. */
+    private fun blurRow(p: IntArray, w: Int, y: Int, into: IntArray) {
+        val base = y * w
+        for (x in 0 until w) {
+            var sr = 0; var sg = 0; var sb = 0
+            for (j in 0 until 5) {
+                val c = p[base + (x + j - 2).coerceIn(0, w - 1)]
+                val kj = if (j < 3) j + 1 else 5 - j // 1 2 3 2 1
+                sr += kj * (c shr 16 and 0xFF); sg += kj * (c shr 8 and 0xFF); sb += kj * (c and 0xFF)
+            }
+            into[x * 3] = sr; into[x * 3 + 1] = sg; into[x * 3 + 2] = sb
+        }
+    }
+
+    private fun unsharpBand(p: IntArray, w: Int, h: Int, band: IntRange, outside: Map<Int, IntArray>, amount: Float) {
         val rows = Array(5) { IntArray(w * 3) }
         val held = IntArray(5) { -1 }
         fun row(y: Int): IntArray {
+            if (y !in band) return outside.getValue(y)
             val slot = y % 5
-            val r = rows[slot]
-            if (held[slot] == y) return r
-            held[slot] = y
-            val base = y * w
-            for (x in 0 until w) {
-                var sr = 0; var sg = 0; var sb = 0
-                for (j in 0 until 5) {
-                    val c = p[base + (x + j - 2).coerceIn(0, w - 1)]
-                    val kj = k[j]
-                    sr += kj * (c shr 16 and 0xFF); sg += kj * (c shr 8 and 0xFF); sb += kj * (c and 0xFF)
-                }
-                r[x * 3] = sr; r[x * 3 + 1] = sg; r[x * 3 + 2] = sb
+            if (held[slot] != y) {
+                held[slot] = y
+                blurRow(p, w, y, rows[slot])
             }
-            return r
+            return rows[slot]
         }
         val window = arrayOfNulls<IntArray>(5)
-        for (y in 0 until h) {
+        for (y in band) {
             for (j in 0 until 5) window[j] = row((y + j - 2).coerceIn(0, h - 1))
             val base = y * w
             val r0 = window[0]!!; val r1 = window[1]!!; val r2 = window[2]!!; val r3 = window[3]!!; val r4 = window[4]!!
@@ -579,10 +597,9 @@ object Cleanup {
                 val nr = (cr + amount * (cr - br) + 0.5f).toInt().coerceIn(0, 255)
                 val ng = (cg + amount * (cg - bg) + 0.5f).toInt().coerceIn(0, 255)
                 val nb = (cb + amount * (cb - bb) + 0.5f).toInt().coerceIn(0, 255)
-                out[base + x] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
+                p[base + x] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
             }
         }
-        return out
     }
 
     // ---- Step 15: text page or picture page

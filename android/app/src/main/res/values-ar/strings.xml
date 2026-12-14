@@ -37,7 +37,6 @@
     <string name="help_id">الوجه والظهر في صفحة واحدة.</string>
     <string name="help_qr">يقرأ رموز QR والباركود على الهاتف.</string>
     <string name="help_long">تحرّك للأسفل ببطء، وتُدمج اللقطات معًا.</string>
-    <string name="hint_capturing">تم العثور على الصفحة · جارٍ الالتقاط</string>
     <string name="hint_tap">تم العثور على الصفحة · اضغط للالتقاط</string>
     <string name="hint_searching">جارٍ البحث عن صفحة…</string>
     <string name="hint_id_front">الوجه الأمامي للبطاقة</string>

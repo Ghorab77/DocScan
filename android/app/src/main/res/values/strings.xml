@@ -37,7 +37,6 @@
     <string name="help_id">Front and back placed on one page.</string>
     <string name="help_qr">Reads QR codes and barcodes on the phone.</string>
     <string name="help_long">Move down slowly. Shots are stitched together.</string>
-    <string name="hint_capturing">Page found · capturing</string>
     <string name="hint_tap">Page found · tap to capture</string>
     <string name="hint_searching">Looking for a page…</string>
     <string name="hint_id_front">Front side of the card</string>
