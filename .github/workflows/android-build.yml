@@ -23,6 +23,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A stalled download once held this job for the 6 hour maximum.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -56,13 +58,14 @@ jobs:
           fi
 
       - name: Fetch Robolectric's Android runtimes
+        timeout-minutes: 30
         # Robolectric looks in ~/.m2 before downloading; fetching here (with retries) avoids
         # downloads failing in the middle of the test run.
         run: |
           for v in 14-robolectric-10818077-i7 15-robolectric-12650502-i7; do
             d="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
             mkdir -p "$d"
-            curl -fsSL --retry 5 --retry-all-errors -o "$d/android-all-instrumented-$v.jar"               "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.jar"
+            curl -fsSL --connect-timeout 30 --speed-limit 50000 --speed-time 60 --max-time 600 --retry 5 --retry-all-errors -o "$d/android-all-instrumented-$v.jar"               "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.jar"
             ls -l "$d"
           done
 
