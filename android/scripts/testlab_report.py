@@ -54,6 +54,9 @@ def main():
                     text = (bad.get("message") or "") + "\n" + (bad.text or "")
                     # Keep the message and the first app frames.
                     keep = [l for l in text.strip().splitlines() if "com.docscan" in l or not l.strip().startswith("at ")]
+                    # A crash with no app frame (inside a library) is only traceable by its own frames.
+                    if not any("com.docscan" in l for l in keep) and "Exception" in text:
+                        keep = text.strip().splitlines()
                     entry = failures.setdefault(name, {"devices": [], "message": "\n".join(keep[:14])[:1800]})
                     entry["devices"].append(dev)
 
