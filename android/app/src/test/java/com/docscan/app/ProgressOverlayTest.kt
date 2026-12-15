@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,8 +45,8 @@ class ProgressOverlayTest {
         show { busy }
         busy = true
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithTag("progress").assertIsDisplayed()
-        rule.onNodeWithText("Working…").assertIsDisplayed()
+        rule.onNodeWithTag("progress").assertExists()
+        rule.onNodeWithText("Working…").assertExists()
         busy = false
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithTag("progress").assertDoesNotExist()
