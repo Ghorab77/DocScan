@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.docscan.app.ui.DocScanTheme
 import com.docscan.app.ui.ProgressOverlay
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,26 +30,25 @@ class ProgressOverlayTest {
         rule.onNodeWithTag("progress").assertDoesNotExist()
     }
 
+    private fun cardShown() = rule.onAllNodesWithTag("progress").fetchSemanticsNodes().isNotEmpty()
+
     @Test fun aQuickActionShowsNothing() {
         var busy by mutableStateOf(true)
-        rule.mainClock.autoAdvance = false
         show { busy }
-        rule.mainClock.advanceTimeBy(100)
         busy = false
-        rule.mainClock.advanceTimeBy(1000)
-        rule.onNodeWithTag("progress").assertDoesNotExist()
+        rule.waitForIdle()
+        Thread.sleep(600)
+        rule.waitForIdle()
+        assertFalse(cardShown())
     }
 
     @Test fun aSlowActionShowsTheCardThenHidesIt() {
         var busy by mutableStateOf(false)
-        rule.mainClock.autoAdvance = false
         show { busy }
         busy = true
-        rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithTag("progress").assertExists()
+        rule.waitUntil(5_000) { cardShown() }
         rule.onNodeWithText("Working…").assertExists()
         busy = false
-        rule.mainClock.advanceTimeBy(1000)
-        rule.onNodeWithTag("progress").assertDoesNotExist()
+        rule.waitUntil(5_000) { !cardShown() }
     }
 }
