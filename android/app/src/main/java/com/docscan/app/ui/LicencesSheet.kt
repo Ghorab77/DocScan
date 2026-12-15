@@ -38,7 +38,8 @@ private val licences = listOf(
     Licence("AndroidX Room", R.string.licence_use_room, R.string.licence_apache),
     Licence("AndroidX Core, Activity, Lifecycle, Fragment, Biometric, ExifInterface", R.string.licence_use_androidx, R.string.licence_apache),
     Licence("Kotlin, kotlinx.coroutines", R.string.licence_use_kotlin, R.string.licence_apache),
-    Licence("IBM Plex Sans Arabic", R.string.licence_use_plex, R.string.licence_ofl),
+    Licence("Inter", R.string.licence_use_inter, R.string.licence_ofl),
+    Licence("Cairo", R.string.licence_use_cairo, R.string.licence_ofl),
     Licence("Noto Sans, Noto Sans Arabic", R.string.licence_use_noto, R.string.licence_ofl),
 )
 

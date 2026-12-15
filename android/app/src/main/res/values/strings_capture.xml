@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shot in front of the person: freeze, scanning light, result (design/prototype/capture-flow.html). -->
+<resources>
+    <string name="cap_reading">Reading the page</string>
+    <string name="cap_straightening">Straightening</string>
+    <string name="cap_cleaning">Cleaning shadows</string>
+    <string name="cap_fixed">Straightened · shadows cleaned</string>
+    <string name="cap_fixed_plain">Straightened</string>
+    <string name="cap_whole">Whole photo kept</string>
+    <string name="cap_no_edges_body">The whole photo is kept. Set the corners yourself or take it again.</string>
+    <string name="cap_retake_short">Retake</string>
+    <string name="cap_set_corners">Set corners</string>
+    <string name="cap_add_page">Add page</string>
+    <string name="cap_show_text">Show text</string>
+    <string name="cap_added">Page added</string>
+    <string name="cap_page_n">Page %1$s</string>
+    <plurals name="cap_save_pages">
+        <item quantity="one">Save</item>
+        <item quantity="other">Save %1$s pages</item>
+    </plurals>
+</resources>

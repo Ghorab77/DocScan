@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Licences sheet: the two interface fonts -->
+    <string name="licence_use_inter">خط الواجهة بالإنجليزية</string>
+    <string name="licence_use_cairo">خط الواجهة بالعربية</string>
+</resources>

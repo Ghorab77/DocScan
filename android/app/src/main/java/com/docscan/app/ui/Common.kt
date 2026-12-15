@@ -38,7 +38,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,14 +49,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.docscan.app.R
 import com.docscan.app.data.ScanFilter
@@ -92,23 +98,46 @@ val RadiusInner = 4.dp
 val RadiusElement = 8.dp
 val RadiusContainer = 12.dp
 
-val Plex = FontFamily(
-    Font(R.font.plex_regular, FontWeight.Normal),
-    Font(R.font.plex_medium, FontWeight.Medium),
-    Font(R.font.plex_semibold, FontWeight.SemiBold),
-    Font(R.font.plex_bold, FontWeight.Bold),
+// One family per script. The files are cut by scripts/fetch_models.py.
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+val Cairo = FontFamily(
+    Font(R.font.cairo_regular, FontWeight.Normal),
+    Font(R.font.cairo_medium, FontWeight.Medium),
+    Font(R.font.cairo_semibold, FontWeight.SemiBold),
+    Font(R.font.cairo_bold, FontWeight.Bold),
+)
+
+/** True while the interface is in Arabic. Set by [DocScanTheme], read by [txt]. */
+internal var arabicUi by mutableStateOf(false)
+    private set
+
+// Every line is the same height whatever it says, with the text in the middle.
+private val EvenLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+
+/** Cairo in a 1.6 em line: room for dots below and vowel marks. Letter spacing would break joined letters. */
+private fun TextStyle.arabic() = copy(
+    fontFamily = Cairo, lineHeight = 1.6.em, letterSpacing = 0.sp, lineHeightStyle = EvenLines, platformStyle = NoFontPadding,
 )
 
 @Composable
 fun DocScanTheme(content: @Composable () -> Unit) {
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    // Before the content, so everything below already reads the right language.
+    arabicUi = arabic
     val base = Typography()
-    fun TextStyle.plex() = copy(fontFamily = Plex)
+    fun TextStyle.ui() = if (arabic) this.arabic() else copy(fontFamily = Inter)
     val type = Typography(
-        displayLarge = base.displayLarge.plex(), displayMedium = base.displayMedium.plex(), displaySmall = base.displaySmall.plex(),
-        headlineLarge = base.headlineLarge.plex(), headlineMedium = base.headlineMedium.plex(), headlineSmall = base.headlineSmall.plex(),
-        titleLarge = base.titleLarge.plex(), titleMedium = base.titleMedium.plex(), titleSmall = base.titleSmall.plex(),
-        bodyLarge = base.bodyLarge.plex(), bodyMedium = base.bodyMedium.plex(), bodySmall = base.bodySmall.plex(),
-        labelLarge = base.labelLarge.plex(), labelMedium = base.labelMedium.plex(), labelSmall = base.labelSmall.plex(),
+        displayLarge = base.displayLarge.ui(), displayMedium = base.displayMedium.ui(), displaySmall = base.displaySmall.ui(),
+        headlineLarge = base.headlineLarge.ui(), headlineMedium = base.headlineMedium.ui(), headlineSmall = base.headlineSmall.ui(),
+        titleLarge = base.titleLarge.ui(), titleMedium = base.titleMedium.ui(), titleSmall = base.titleSmall.ui(),
+        bodyLarge = base.bodyLarge.ui(), bodyMedium = base.bodyMedium.ui(), bodySmall = base.bodySmall.ui(),
+        labelLarge = base.labelLarge.ui(), labelMedium = base.labelMedium.ui(), labelSmall = base.labelSmall.ui(),
     )
     val colors = lightColorScheme(
         primary = Accent, onPrimary = Color.White, background = Ground, onBackground = Ink,
@@ -119,8 +148,14 @@ fun DocScanTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
 
-fun txt(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink) =
-    TextStyle(fontFamily = Plex, fontSize = typeStep(size).sp, fontWeight = weight, color = color)
+/** Text in the interface font: Cairo in Arabic, Inter (in a 1.5 em line) otherwise. */
+fun txt(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Ink): TextStyle {
+    val style = TextStyle(
+        fontFamily = Inter, fontSize = typeStep(size).sp, fontWeight = weight, color = color,
+        lineHeight = 1.5.em, lineHeightStyle = EvenLines, platformStyle = NoFontPadding,
+    )
+    return if (arabicUi) style.arabic() else style
+}
 
 /**
  * Astryx mobile type scale: base max(14, 16) = 16, ratio 1.2 pinned at Display 1, giving

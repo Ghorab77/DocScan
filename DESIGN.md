@@ -30,8 +30,8 @@ colors:
   dark-error: "#F5394F"
 
 typography:
-  family-latin: "Inter, system-ui, sans-serif"          # design boards
-  family-arabic: "IBM Plex Sans Arabic"                 # Arabic; the Android app uses Plex for both scripts
+  family-latin: "Inter, system-ui, sans-serif"          # English; 1.5 line height
+  family-arabic: "Cairo"                                # Arabic; 1.6 line height, no letter spacing
   # Astryx mobile scale: base max(14,16)=16, ratio 1.2 pinned at Display 1
   scale: [12, 14, 16, 19, 22, 26, 30, 36, 42]
   title-screen: { size: 36px, weight: 700, letterSpacing: -0.02em }   # "Documents"
@@ -55,9 +55,12 @@ elevation:
   scan-button: "0 8px 24px rgba(0,100,224,.30)"
 
 motion:
-  fast: 175ms
-  ease: "cubic-bezier(0.24, 1, 0.4, 1)"
-  reduced: "no transitions when Reduce motion is on"
+  fast: 175ms      # press, exits, status changes
+  medium: 410ms    # entrances and moves: sheets, the page straightening
+  slow: 975ms      # one pass of the scanning light (730ms for the first and last)
+  ease: "cubic-bezier(0.24, 1, 0.4, 1)"        # entrances and moves
+  ease-exit: "cubic-bezier(0.3, 0, 0.6, 0.6)"
+  reduced: "nothing travels; the page cross-fades in 200ms or less and a spinner replaces the light"
 
 touch:
   min-target: 44px   # every control; a 34px chip or 36px pill keeps a 44px hit area
@@ -100,7 +103,7 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 
 - One family per script. No display face in buttons, labels or data.
 - Use only the scale steps above. Headings are semibold or bold; body is regular.
-- Arabic: IBM Plex Sans Arabic, `dir="rtl"`; numbers, PDF, Excel and QR stay Latin.
+- English: Inter. Arabic: Cairo, `dir="rtl"`; numbers, PDF, Excel and QR stay Latin.
 
 ## Layout
 
@@ -154,6 +157,22 @@ Selected page thumbnails add a 3 px accent ring so selection never relies on the
 
 **`folder-tile`**: 56 px, folder icon in accent, name 14/600 and count 12. "New folder" is a dashed
 1.5 px `border-control` outline.
+
+**`page-outline`**: the live page edges. 3 px `dark-accent` over a 6 px white casing, so it shows on any
+desk colour; round white handles with an accent ring.
+
+**`scanning-light`**: the progress of a capture, never decoration. A white-edged blue band clipped to the
+page. It runs over the frozen photo, then over the straightened page, and repeats until the page is
+ready; the last pass uncovers the clean page. A short status line sits under the page.
+
+**`result-screen`**: page as large as it fits, then looks, tools (Retake, Crop, Rotate, Text), then
+Add page and Save. Save is the only accent button, except on a blurry photo (Retake) or with no
+edges (Set corners).
+
+**`save-sheet`**: a `picker-sheet` with name, PDF or Photos, Save to phone, Share, and a link to the full
+export screen. While saving, the sheet stays in place, dimmed, with the spinner centred over it.
+
+Playable prototype: `design/prototype/capture-flow.html`.
 
 ## Right to left
 

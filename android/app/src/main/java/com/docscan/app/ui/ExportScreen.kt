@@ -74,7 +74,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var picked by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
-    var quality by rememberSaveable { mutableStateOf(Quality.BALANCED) }
+    var quality by rememberSaveable { mutableStateOf(Quality.BEST) }
     var locked by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var marked by rememberSaveable { mutableStateOf(false) }

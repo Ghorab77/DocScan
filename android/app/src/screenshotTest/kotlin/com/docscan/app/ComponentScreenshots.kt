@@ -2,9 +2,11 @@ package com.docscan.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -13,11 +15,14 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.docscan.app.data.ScanFilter
 import com.docscan.app.ui.BackLink
+import com.docscan.app.ui.Card
 import com.docscan.app.ui.CircleButton
 import com.docscan.app.ui.Dark
 import com.docscan.app.ui.DarkButton
@@ -26,11 +31,18 @@ import com.docscan.app.ui.Ground
 import com.docscan.app.ui.Group
 import com.docscan.app.ui.Header
 import com.docscan.app.ui.LinkButton
+import com.docscan.app.ui.Night
 import com.docscan.app.ui.PillButton
 import com.docscan.app.ui.PrimaryButton
+import com.docscan.app.ui.ResultActions
+import com.docscan.app.ui.ResultControls
+import com.docscan.app.ui.ResultInfo
+import com.docscan.app.ui.SaveFormat
+import com.docscan.app.ui.SaveSheetContent
 import com.docscan.app.ui.SecondaryButton
 import com.docscan.app.ui.Segmented
 import com.docscan.app.ui.SheetButton
+import com.docscan.app.ui.ShotProblem
 import com.docscan.app.ui.txt
 
 /*
@@ -99,5 +111,37 @@ fun DarkToolsPreview() = DocScanTheme {
             DarkButton(Icons.Outlined.Draw, stringResource(R.string.signatures), Modifier.weight(1f), selected = true) {}
             DarkButton(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo), Modifier.weight(1f), enabled = false) {}
         }
+    }
+}
+
+/** The result after a shot (ui/CaptureResult.kt), without the page picture behind it. */
+@Composable
+private fun Result(problem: ShotProblem) = DocScanTheme {
+    val look = ImageBitmap(8, 8)
+    Box(Modifier.background(Night).height(420.dp)) {
+        ResultControls(
+            ResultInfo(
+                title = stringResource(R.string.cap_page_n, "2"), subtitle = stringResource(R.string.cap_fixed), problem = problem,
+                look = ScanFilter.MAGIC, looks = ScanFilter.entries.map { it to look }, editable = true, textMode = false,
+                saveLabel = stringResource(R.string.save),
+            ),
+            ResultActions({}, {}, {}, {}, {}, {}, {}, {}),
+        ) {}
+    }
+}
+
+@PreviewTest @DocScanPreviews @Composable
+fun ResultPreview() = Result(ShotProblem.NONE)
+
+@PreviewTest @DocScanPreviews @Composable
+fun ResultBlurryPreview() = Result(ShotProblem.BLURRY)
+
+@PreviewTest @DocScanPreviews @Composable
+fun ResultNoEdgesPreview() = Result(ShotProblem.NO_EDGES)
+
+@PreviewTest @DocScanPreviews @Composable
+fun SaveSheetPreview() = DocScanTheme {
+    Column(Modifier.background(Card)) {
+        SaveSheetContent(3, "Scan 15 Dec 2026", {}, SaveFormat.PDF, {}, working = false, saved = false, error = null, onSave = {}, onShare = {}, onMore = {}, onDone = {})
     }
 }

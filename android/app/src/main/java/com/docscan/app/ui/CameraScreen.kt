@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Size
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,11 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,19 +45,22 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -60,11 +69,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -78,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -87,6 +94,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -95,19 +103,22 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -134,10 +145,6 @@ import com.docscan.app.image.Unwarp
 import com.docscan.app.ocr.OcrEngine
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.NumberFormat
 import java.util.UUID
@@ -145,6 +152,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ScanMode(val label: Int, val help: Int) {
     DOCUMENT(R.string.mode_document, R.string.help_document),
@@ -158,17 +173,37 @@ enum class ScanMode(val label: Int, val help: Int) {
 private class Frame(val luma: IntArray, val w: Int, val h: Int)
 
 /**
- * A shot waiting for the person: the straightened page, kept or retaken.
- * [blurry]: the page is clearly soft (design 4.2). [chips]: string resources saying what was fixed (design 4.1);
- * each capture step that changes the page adds its own.
+ * A finished shot waiting for the person. [clean]: the page straightened, cleaned and upright, before
+ * any look. [quad] and [turns]: where the page is on the photo and how it was turned.
  */
 private class Review(
     val pages: List<NewPage>,
-    val image: ImageBitmap,
-    val pageFound: Boolean,
-    val blurry: Boolean = false,
-    val chips: List<Int> = emptyList(),
-)
+    val clean: Bitmap,
+    val quad: Quad?,
+    val turns: Int,
+    val look: ScanFilter,
+    val blurry: Boolean,
+    val mode: ScanMode,
+) {
+    fun with(
+        pages: List<NewPage> = this.pages, clean: Bitmap = this.clean, quad: Quad? = this.quad,
+        turns: Int = this.turns, look: ScanFilter = this.look,
+    ) = Review(pages, clean, quad, turns, look, blurry, mode)
+}
+
+/** The page cut out of the photo. [photo] is the whole photo, [file] the camera's own file. */
+private class Cut(val file: File, val photo: Bitmap, override val quad: Quad?, override val page: Bitmap, val blurry: Boolean) : CutPage {
+    override val photoAspect = photo.width.toFloat() / photo.height
+}
+
+/** The finished page. [review] for pages, [single] for one side of an ID card or one shot of a long page. */
+private class Finished(
+    override val turns: Int, override val raw: Bitmap, override val shown: Bitmap, val review: Review?, val single: Bitmap?, val thumb: Bitmap,
+) : FinishedPage
+
+/** Pictures worked on for the screen: sharp on any phone, quick to clean. The saved page is made from the full photo. */
+private const val VIEW_SIDE = 2000
+private const val VIEW_PHOTO_SIDE = 2400
 
 /**
  * What the live analyser remembers between frames (main thread only), and what a shot resets.
@@ -277,6 +312,21 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     var frameAspect by remember { mutableStateOf(0.75f) }
     var capturing by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
+    // The shot on screen: its animation, then its result (CaptureStage, CaptureResult).
+    val still = remember { Motion.reduced(context) }
+    var stage by remember { mutableStateOf<CaptureStage?>(null) }
+    var shotJob by remember { mutableStateOf<Job?>(null) }
+    var lookJob by remember { mutableStateOf<Job?>(null) }
+    var cropping by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    // The look picked on one page is used for the next ones too.
+    var chosenLook by remember { mutableStateOf<ScanFilter?>(null) }
+    var stackPlace by remember { mutableStateOf<Rect?>(null) }
+    var panelHeight by remember { mutableIntStateOf(0) }
+    var added by remember { mutableIntStateOf(0) }
+    var addedShown by remember { mutableStateOf(false) }
+    val view = LocalView.current
     var qrValue by remember { mutableStateOf<String?>(null) }
     val pages = remember { mutableStateListOf<NewPage>() }
     val idShots = remember { mutableStateListOf<Bitmap>() }
@@ -297,7 +347,14 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val ratio = remember { ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build() }
     val imageCapture = remember {
-        ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setResolutionSelector(ratio).build()
+        // About 12 million pixels: all the detail paper has, without the long wait of a 50 MP photo.
+        ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95)
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(ResolutionStrategy(Size(4160, 3120), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    .build()
+            ).build()
     }
     val analysis = remember {
         ImageAnalysis.Builder()
@@ -317,124 +374,158 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
     // ---- Capture and processing
 
-    fun processPhoto(file: File, liveQuad: Quad?, shotMode: ScanMode, showResult: Boolean) {
-        scope.launch {
-            var shown: ImageBitmap? = null
-            var found = false
-            var blurry = false
-            val chips = ArrayList<Int>()
-            val settings = repo.settings
-            // A failure here (out of memory on a small phone, a damaged photo) must not close the app or
-            // leave the shutter stuck: the shot is dropped and the camera goes on.
-            val result = try { withContext(Dispatchers.Default) {
-                val bmp = ImageProcessor.decodeUpright(context, Uri.fromFile(file)) ?: return@withContext null
-                file.delete()
-                // The page outline only with Auto-crop on, like imported photos: the corner model first
-                // (when sure), else the live outline. Off: the whole photo is the page.
-                val q = if (settings.autoCrop) PageModel.detect(context, bmp, liveQuad) else null
-                found = q != null
-                // Manual shots: is the page clearly soft? Then the review warns and offers Retake first (design 4.2).
-                if (showResult) blurry = runCatching { Sharpness.isBlurry(bmp, q) }.getOrDefault(false)
-                // The review shows what will be saved (design 4.1): cleaned, upright, in the page's look.
-                var preview: Bitmap? = null
-                var turns = 0
-                fun clean(b: Bitmap): Bitmap {
-                    if (!settings.autoClean) return b
-                    val r = runCatching { Cleanup.clean(b) }.getOrNull() ?: return b
-                    if (r.report.any) chips += R.string.cam_chip_cleaned
-                    return r.bitmap
-                }
-                when (shotMode) {
-                    ScanMode.DOCUMENT, ScanMode.TEXT -> {
-                        if (found) chips += R.string.cam_chip_flattened
-                        if (showResult) {
-                            // Capped: with no outline the warp is the whole photo.
-                            var big = clean(ImageProcessor.capSize(Geometry.warp(bmp, q, 1600), 1600))
-                            // Turn a sideways or upside-down page now, so the review shows it upright. The page is
-                            // saved with this turn, and a page with a turn is never turned again automatically.
-                            if (settings.autoRotate) {
-                                val t = runCatching { OcrEngine.get(context).uprightTurns(big) }.getOrDefault(0)
-                                if (t % 4 != 0) runCatching { ImageProcessor.rotate(big, t * 90f) }.getOrNull()?.let {
-                                    big = it; turns = t
-                                    chips.add(chips.indexOf(R.string.cam_chip_flattened) + 1, R.string.cam_chip_upright)
-                                }
-                            }
-                            preview = big
-                        }
-                        val thumb = ImageProcessor.capSize(preview ?: Geometry.warp(bmp, q, 400), 200)
-                        Triple(listOf(NewPage(repo.saveCapture(bmp), q, rotation = turns, soft = blurry)), null, thumb)
-                    }
-                    ScanMode.BOOK -> {
-                        // Cut the open book out, flatten its curve (UVDoc), keep that as the photo
-                        // (no corners), then split it down the middle into two pages.
-                        val cut = Geometry.warp(bmp, q)
-                        val flat = if (settings.flattenCurves) Unwarp.flatten(context, cut) else null
-                        // Say the curve was flattened only when it was; else the page was still straightened.
-                        if (flat != null) chips += R.string.cam_chip_curve else if (found) chips += R.string.cam_chip_flattened
-                        val spread = flat ?: cut
-                        // Cleaned before it is shown, like each of its pages will be when saved.
-                        if (showResult) preview = clean(ImageProcessor.capSize(spread, 1600))
-                        val thumb = ImageProcessor.capSize(preview ?: spread, 200)
-                        val photo = repo.saveCapture(spread)
-                        val (left, right) = Quad.FULL.splitVertical()
-                        val ordered = if (rtl) listOf(right, left) else listOf(left, right)
-                        Triple(ordered.map { NewPage(photo, it, soft = blurry) }, null, thumb)
-                    }
-                    else -> Triple(emptyList(), Geometry.warp(bmp, q, 1800), ImageProcessor.capSize(Geometry.warp(bmp, q, 400), 200))
-                }.also {
-                    // The look the saved page gets (Repository.addPages): picked from the page while no
-                    // default look was chosen, else the default.
-                    preview?.let { p ->
-                        val look = if (settings.autoLook && !settings.defaultFilterChosen) {
-                            if (Cleanup.isMostlyText(p)) ScanFilter.BW else ScanFilter.MAGIC
-                        } else settings.defaultFilter
-                        shown = (runCatching { ImageProcessor.apply(look, p, soft = blurry) }.getOrNull() ?: p).asImageBitmap()
-                    }
-                }
-            } } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                android.util.Log.w("DocScan", "shot failed", t)
-                file.delete()
-                null
+    /** Finds the page on the photo and cuts it out. Quick, so the straightened page shows early. */
+    fun cutOut(file: File, liveQuad: Quad?, shotMode: ScanMode): Cut? {
+        val settings = repo.settings
+        val side = when (shotMode) {
+            ScanMode.DOCUMENT, ScanMode.TEXT -> VIEW_PHOTO_SIDE
+            // The cut-out page itself is what gets saved. Cards and long pages keep several at once in memory.
+            ScanMode.BOOK -> ImageProcessor.fullSide
+            else -> min(2600, ImageProcessor.fullSide)
+        }
+        val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(file), side) ?: return null
+        // The page outline only with Auto-crop on, like imported photos: the corner model first
+        // (when sure), else the live outline. Off: the whole photo is the page.
+        val q = if (settings.autoCrop) PageModel.detect(context, photo, liveQuad) else null
+        val blurry = runCatching { Sharpness.isBlurry(photo, q) }.getOrDefault(false)
+        val page = when (shotMode) {
+            ScanMode.DOCUMENT, ScanMode.TEXT -> ImageProcessor.capSize(Geometry.warp(photo, q, VIEW_SIDE), VIEW_SIDE)
+            else -> Geometry.warp(photo, q)
+        }
+        return Cut(file, photo, q, page, blurry)
+    }
+
+    fun cleaned(b: Bitmap): Bitmap = if (!repo.settings.autoClean) b else runCatching { Cleanup.clean(b).bitmap }.getOrDefault(b)
+
+    fun dressed(look: ScanFilter, b: Bitmap, soft: Boolean): Bitmap = runCatching { ImageProcessor.apply(look, b, soft) }.getOrDefault(b)
+
+    /** The look a new page starts with: the one just used, else the one from Settings, Magic unless changed. */
+    fun startLook(b: Bitmap): ScanFilter {
+        val settings = repo.settings
+        return chosenLook
+            ?: if (settings.autoLook && !settings.defaultFilterChosen) { if (Cleanup.isMostlyText(b)) ScanFilter.BW else ScanFilter.MAGIC }
+            else settings.defaultFilter
+    }
+
+    /** Cleans the page, turns it upright and gives it its look. The slow part, done behind the light. */
+    fun finishPage(cut: Cut, shotMode: ScanMode): Finished {
+        val settings = repo.settings
+        fun small(b: Bitmap) = ImageProcessor.capSize(b, 200)
+        when (shotMode) {
+            ScanMode.DOCUMENT, ScanMode.TEXT -> {
+                var clean = cleaned(cut.page)
+                // Upright now, so the result shows it upright. The page is saved with this turn and is
+                // never turned again by itself.
+                val t = if (settings.autoRotate) runCatching { OcrEngine.get(context).uprightTurns(clean) }.getOrNull() else null
+                val turns = (t ?: 0) % 4
+                if (turns != 0) clean = ImageProcessor.rotate(clean, turns * 90f)
+                val look = startLook(clean)
+                val shown = dressed(look, clean, cut.blurry)
+                val page = NewPage(cut.file, cut.quad, rotation = turns, soft = cut.blurry, look = look, placed = t != null)
+                return Finished(
+                    turns, if (turns == 0) cut.page else ImageProcessor.rotate(cut.page, turns * 90f), shown,
+                    Review(listOf(page), clean, cut.quad, turns, look, cut.blurry, shotMode), null, small(shown),
+                )
             }
-            val image = shown
-            if (result != null && image != null && result.first.isNotEmpty()) {
-                // What was fixed on this shot (design 4.1).
-                review = Review(result.first, image, found, blurry, chips.distinct())
-                lastThumb = result.third.asImageBitmap()
-                if (shotMode !in usedModes) usedModes += shotMode
-            } else if (result != null) {
-                pages += result.first
-                val warped = result.second
-                if (warped != null) {
-                    if (shotMode == ScanMode.ID) idShots.add(warped) else longShots.add(warped)
-                }
-                lastThumb = result.third.asImageBitmap()
-                if (shotMode !in usedModes) usedModes += shotMode
+            ScanMode.BOOK -> {
+                // Flatten the open book's curve (UVDoc), keep that as the photo (no corners), then split
+                // it down the middle into two pages.
+                val spread = (if (settings.flattenCurves) Unwarp.flatten(context, cut.page) else null) ?: cut.page
+                val photo = repo.saveCapture(spread)
+                cut.file.delete()
+                val clean = cleaned(ImageProcessor.capSize(spread, VIEW_SIDE))
+                val look = startLook(clean)
+                val shown = dressed(look, clean, cut.blurry)
+                val (left, right) = Quad.FULL.splitVertical()
+                val ordered = if (rtl) listOf(right, left) else listOf(left, right)
+                return Finished(
+                    0, cut.page, shown,
+                    Review(ordered.map { NewPage(photo, it, soft = cut.blurry, look = look) }, clean, cut.quad, 0, look, cut.blurry, shotMode), null, small(shown),
+                )
             }
-            capturing = false
+            else -> {
+                cut.file.delete()
+                val shown = dressed(ScanFilter.MAGIC, ImageProcessor.capSize(cut.page, VIEW_SIDE), false)
+                return Finished(0, cut.page, shown, null, cut.page, small(shown))
+            }
         }
     }
 
+    /** Runs one step of the work off the main thread; null when it fails (out of memory, a damaged photo). */
+    suspend fun <T> attempt(work: suspend () -> T?): T? = withContext(Dispatchers.Default) {
+        try { work() } catch (e: CancellationException) { throw e } catch (t: Throwable) {
+            android.util.Log.w("DocScan", "shot failed", t); null
+        }
+    }
+
+    /** Felt in the hand: the photo was taken, or (not [ok]) it failed. */
+    fun tick(ok: Boolean = true) {
+        view.performHapticFeedback(
+            if (android.os.Build.VERSION.SDK_INT < 30) HapticFeedbackConstants.LONG_PRESS
+            else if (ok) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT
+        )
+    }
+
     fun capture() {
-        if (capturing || mode == ScanMode.QR || camera == null) return
+        if (capturing || stage != null || mode == ScanMode.QR || camera == null) return
         capturing = true
         val shotMode = mode
         val liveQuad = quad
-        val showResult = !auto
+        // Auto-capture and the sides of an ID card or long page go on by themselves; a page taken by hand waits.
+        val stays = !auto && shotMode != ScanMode.ID && shotMode != ScanMode.LONG
         watch.shot(liveQuad, shotMode)
+        tick()
+        val s = CaptureStage(still).also {
+            it.frozen = runCatching { previewView.bitmap }.getOrNull()
+            it.live = liveQuad
+            it.frameAspect = frameAspect
+        }
+        stage = s
         val file = File(repo.captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
+        val photo = CompletableDeferred<File?>()
         imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(), mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(output: ImageCapture.OutputFileResults) = processPhoto(file, liveQuad, shotMode, showResult)
-                override fun onError(exception: ImageCaptureException) {
-                    capturing = false
-                    Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
-                }
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) { if (!photo.complete(file)) file.delete() }
+                override fun onError(exception: ImageCaptureException) { photo.complete(null) }
             },
         )
+        shotJob = scope.launch {
+            var kept = false
+            try {
+                val cut = async { photo.await()?.let { f -> attempt { cutOut(f, liveQuad, shotMode) } } }
+                val done = async { cut.await()?.let { c -> attempt { finishPage(c, shotMode) } } }
+                val shown = s.play(cut, done)
+                val result = if (shown) done.await() else null
+                if (result == null) {
+                    tick(ok = false)
+                    Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
+                    stage = null
+                    return@launch
+                }
+                kept = true
+                if (shotMode !in usedModes) usedModes += shotMode
+                val r = result.review
+                if (stays && r != null) {
+                    review = r
+                    lastThumb = result.thumb.asImageBitmap()
+                    s.settle()
+                } else {
+                    // It lands on the stack by itself and the camera goes on.
+                    delay(if (auto) 650 else 250)
+                    s.flyAway()
+                    lastThumb = result.thumb.asImageBitmap()
+                    if (r != null) pages += r.pages
+                    result.single?.let { if (shotMode == ScanMode.ID) idShots.add(it) else longShots.add(it) }
+                    stage = null
+                    added++
+                }
+            } finally {
+                photo.cancel()
+                if (!kept) file.delete()
+                capturing = false
+            }
+        }
     }
 
     /** Normalised analysis-frame point to preview-view pixels (the preview fills the view, centred, like the outline). */
@@ -457,45 +548,117 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         focusTick++
     }
 
-    fun finish() {
-        if (finishing) return
-        finishing = true
-        scope.launch {
-            val extra = withContext(Dispatchers.Default) {
-                buildList {
-                    if (idShots.isNotEmpty()) add(NewPage(repo.saveCapture(Composer.idCardPage(idShots[0], idShots.getOrNull(1))), null))
-                    if (longShots.isNotEmpty()) add(NewPage(repo.saveCapture(Composer.stitch(longShots.toList())), null))
-                }
-            }
-            val tags = buildList {
-                if (ScanMode.BOOK in usedModes) add(Tags.BOOKS)
-                if (ScanMode.ID in usedModes) add(Tags.IDS)
-            }
-            vm.addCaptured(docId, pages.toList() + extra, tags, openText = ScanMode.TEXT in usedModes)
+    fun capturedTags() = buildList {
+        if (ScanMode.BOOK in usedModes) add(Tags.BOOKS)
+        if (ScanMode.ID in usedModes) add(Tags.IDS)
+    }
+
+    /** ID card sides and long-page shots, each joined into one page. */
+    suspend fun joined(): List<NewPage> = withContext(Dispatchers.Default) {
+        buildList {
+            if (idShots.isNotEmpty()) add(NewPage(repo.saveCapture(Composer.idCardPage(idShots[0], idShots.getOrNull(1))), null))
+            if (longShots.isNotEmpty()) add(NewPage(repo.saveCapture(Composer.stitch(longShots.toList())), null))
         }
     }
 
-    fun retake() {
-        review?.pages?.map { it.photo }?.distinct()?.forEach { it.delete() }
-        review = null
+    /** Leaves the camera with everything captured: into the open document, or on to the text. */
+    fun finish(openText: Boolean = ScanMode.TEXT in usedModes) {
+        if (finishing) return
+        finishing = true
+        scope.launch {
+            val all = pages.toList() + review?.pages.orEmpty() + joined()
+            vm.addCaptured(docId, all, capturedTags(), openText = openText)
+        }
     }
 
-    fun keep() {
-        review?.let { pages += it.pages }
+    /** New documents are named and saved in the Save sheet; pages for an open document go straight into it. */
+    fun save() { if (docId != null) finish() else saving = true }
+
+    fun drop() {
+        lookJob?.cancel()
+        review?.pages?.map { it.photo }?.distinct()?.forEach { it.delete() }
         review = null
+        stage = null
+    }
+
+    /** Keeps the page and goes back to the camera: it flies onto the stack. */
+    fun addPage() {
+        val r = review ?: return
+        val s = stage
+        lookJob?.cancel()
+        review = null
+        pages += r.pages
+        scope.launch { s?.flyAway(); stage = null; added++ }
+    }
+
+    fun setLook(look: ScanFilter) {
+        val r = review ?: return
+        if (look == r.look) return
+        review = r.with(look = look, pages = r.pages.map { it.copy(look = look) })
+        chosenLook = look
+        val before = lookJob
+        lookJob = scope.launch {
+            before?.cancel(); before?.join()
+            attempt { dressed(look, r.clean, r.blurry) }?.let { stage?.show(it); lastThumb = ImageProcessor.capSize(it, 200).asImageBitmap() }
+        }
+    }
+
+    fun rotatePage() {
+        val r = review ?: return
+        if (editing) return
+        editing = true
+        lookJob?.cancel()
+        scope.launch {
+            try {
+                val turned = attempt { ImageProcessor.rotate(r.clean, 90f).let { it to dressed(r.look, it, r.blurry) } } ?: return@launch
+                stage?.turn(turned.second)
+                val turns = (r.turns + 1) % 4
+                review = r.with(clean = turned.first, turns = turns, pages = r.pages.map { it.copy(rotation = turns, placed = true) })
+                lastThumb = ImageProcessor.capSize(turned.second, 200).asImageBitmap()
+            } finally { editing = false }
+        }
+    }
+
+    fun setCorners(q: Quad?) {
+        val r = review ?: return
+        cropping = false
+        editing = true
+        lookJob?.cancel()
+        scope.launch {
+            try {
+                val next = attempt {
+                    val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(r.pages.first().photo), VIEW_PHOTO_SIDE) ?: return@attempt null
+                    val clean = ImageProcessor.rotate(cleaned(ImageProcessor.capSize(Geometry.warp(photo, q, VIEW_SIDE), VIEW_SIDE)), r.turns * 90f)
+                    clean to dressed(r.look, clean, r.blurry)
+                } ?: return@launch
+                review = r.with(clean = next.first, quad = q, pages = r.pages.map { it.copy(quad = q) })
+                stage?.show(next.second)
+                lastThumb = ImageProcessor.capSize(next.second, 200).asImageBitmap()
+            } finally { editing = false }
+        }
     }
 
     fun cancel() {
-        retake()
+        shotJob?.cancel()
+        drop()
         pages.forEach { it.photo.delete() }
         vm.back()
     }
-    BackHandler { if (review != null) retake() else cancel() }
+    BackHandler {
+        when {
+            editing || finishing -> Unit // the page is being worked on: Back must not delete its photo
+            cropping -> cropping = false
+            review != null -> drop()
+            stage != null -> { shotJob?.cancel(); stage = null }
+            else -> cancel()
+        }
+    }
+    LaunchedEffect(added) { if (added > 0) { addedShown = true; delay(1700); addedShown = false } }
 
     // ID card mode finishes by itself after the back side.
-    LaunchedEffect(idShots.size) { if (idShots.size == 2 && mode == ScanMode.ID) finish() }
+    LaunchedEffect(idShots.size) { if (idShots.size == 2 && mode == ScanMode.ID) save() }
     // Text mode: one shot, then straight to its text.
-    LaunchedEffect(usedModes.size, pages.size) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty()) finish() }
+    LaunchedEffect(usedModes.size, pages.size, stage == null) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty() && stage == null) finish() }
 
     // ---- Live analysis: page outline + auto capture, or QR codes
 
@@ -503,7 +666,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val autoNow by rememberUpdatedState(auto)
     val qrShowing by rememberUpdatedState(qrValue != null)
     val captureNow by rememberUpdatedState({ capture() })
-    val reviewing by rememberUpdatedState(review != null)
+    val reviewing by rememberUpdatedState(stage != null || saving)
     // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
     // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
     val busyShooting by rememberUpdatedState(capturing)
@@ -618,6 +781,10 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); barcodes.close() } }
+    // Turning the phone does not restart the screen (captured pages stay), so tell the camera which way is up.
+    LaunchedEffect(LocalConfiguration.current.orientation) {
+        view.display?.rotation?.let { imageCapture.targetRotation = it; analysis.targetRotation = it }
+    }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
     LaunchedEffect(mode) { quad = null; steady = 0 }
     // The focus ring shows briefly where focus was set.
@@ -637,8 +804,10 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 val ox = (vw - dw) / 2; val oy = (vh - dh) / 2
                 val pts = (0 until 4).map { Offset(ox + q.c[it * 2] * dw, oy + q.c[it * 2 + 1] * dh) }
                 val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                drawPath(path, Accent.copy(alpha = 0.18f))
-                drawPath(path, Accent, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+                // White under blue, so the outline reads on a light and on a dark desk.
+                drawPath(path, OutlineBlue.copy(alpha = 0.18f))
+                drawPath(path, Color.White, style = Stroke(6.dp.toPx(), join = StrokeJoin.Round))
+                drawPath(path, OutlineBlue, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
                 if (mode == ScanMode.BOOK) {
                     val top = Offset((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2)
                     val bottom = Offset((pts[3].x + pts[2].x) / 2, (pts[3].y + pts[2].y) / 2)
@@ -646,10 +815,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     val dash = 6.dp.toPx()
                     drawLine(Accent, top, bottom, 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
                 }
-                for (p in pts) {
-                    drawCircle(Color.White, 7.dp.toPx(), p)
-                    drawCircle(Accent, 7.dp.toPx(), p, style = Stroke(3.dp.toPx()))
-                }
+                handles(FloatArray(8) { if (it % 2 == 0) pts[it / 2].x else pts[it / 2].y })
             }
             // Tap to focus; the focus ring (design 4.3) where focus was last set.
             Canvas(
@@ -676,9 +842,11 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             }
         }
 
+        // With a shot on screen the controls are covered: a screen reader must not find them either.
+        val covered = if (stage != null) Modifier.clearAndSetSemantics { } else Modifier
         // Top bar
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
+            covered.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Drawn at the design's sizes (40 and 44 dp); each one is touched over 48 dp.
@@ -706,7 +874,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
 
         // Bottom panel
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xEB0B0D10)).navigationBarsPadding().padding(top = 18.dp, bottom = 22.dp),
+            covered.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xEB0B0D10)).navigationBarsPadding().padding(top = 18.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             // Hint pill; with a page in view, the steadiness meter (design 4.3) or the page-turn hint (design 4.4).
@@ -766,18 +934,18 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 // Captured stack
                 // The count in this language's digits (Arabic-Indic in Arabic).
                 val shotsText = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots) }
-                Box(Modifier.size(56.dp, 72.dp).clickable(enabled = shots > 0) { finish() }) {
-                    // Like a stack of photos: a new shot lands on it with a spinner until the page is ready.
-                    if (shots > 0 || capturing) {
+                Box(
+                    Modifier.size(56.dp, 72.dp).onGloballyPositioned { stackPlace = it.boundsInRoot() }
+                        .clickable(enabled = shots > 0 && stage == null) { save() },
+                ) {
+                    // Like a stack of photos: a new page flies onto it.
+                    if (shots > 0) {
                         Box(Modifier.offset(6.dp, 0.dp).size(48.dp, 64.dp).rotate(6f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFDADDE3)))
                         Box(Modifier.offset(2.dp, 4.dp).size(48.dp, 64.dp).rotate(-3f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFECEEF1)))
                         Box(Modifier.offset(4.dp, 6.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(RadiusInner)).background(Color.White)) {
-                            if (shots > 0) lastThumb?.let { Image(it, pluralStringResource(R.plurals.captured_review, shots, shotsText), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                            if (capturing) Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
-                            }
+                            lastThumb?.let { Image(it, pluralStringResource(R.plurals.captured_review, shots, shotsText), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
-                        if (shots > 0) Box(
+                        Box(
                             Modifier.align(Alignment.TopEnd).offset(6.dp, (-8).dp).size(22.dp).clip(CircleShape).background(Accent),
                             contentAlignment = Alignment.Center,
                         ) { Text(shotsText, style = txt(12, FontWeight.Bold, Color.White), modifier = Modifier.testTag("shot_count")) }
@@ -793,10 +961,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.fillMaxSize().clip(CircleShape).background(if (mode == ScanMode.QR) Color(0x55FFFFFF) else Color.White))
-                    if (capturing) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = Accent)
                 }
                 Spacer(Modifier.weight(1f))
-                TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_done"), enabled = shots > 0 && !capturing, onClick = { finish() }) {
+                TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_done"), enabled = shots > 0 && !capturing, onClick = { if (ScanMode.TEXT in usedModes) finish() else save() }) {
                     Box(
                         Modifier.size(64.dp, 44.dp).clip(RoundedCornerShape(50)).background(if (shots > 0) Accent else Color(0x33FFFFFF)),
                         contentAlignment = Alignment.Center,
@@ -810,68 +977,87 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
 
-    // ---- The shot, straightened, in front of the person: keep it, take another, or finish.
-    review?.let { r ->
-        Box(Modifier.fillMaxSize().background(Night).testTag("review")) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                // Title and a line under it (design 4.1); a blurry shot has the title alone (design 4.2).
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
-                    Text(
-                        stringResource(if (r.pageFound) R.string.review_title else R.string.review_no_edges_title),
-                        style = txt(22, FontWeight.SemiBold, OnDark), modifier = Modifier.semantics { heading() },
-                    )
-                    if (!r.blurry) Text(
-                        stringResource(if (r.pageFound) R.string.review_sub else R.string.review_no_edges_sub),
-                        style = txt(14, color = Faint), modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Image(
-                    r.image, stringResource(R.string.review_title),
-                    Modifier.weight(1f).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), contentScale = ContentScale.Fit,
-                )
-                // What was fixed (design 4.1), wrapping onto a second line when it does not fit. Not on a blurry shot.
-                if (r.chips.isNotEmpty() && !r.blurry) {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp).testTag("review_chips"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) { for (c in r.chips) FixedChip(stringResource(c)) }
-                }
-                // Blurry shot (design 4.2): a warning, read out when it appears, and Retake becomes the main button.
-                if (r.blurry) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp)
-                            .clip(RoundedCornerShape(RadiusContainer)).background(DarkTile)
-                            .border(1.dp, DarkLine, RoundedCornerShape(RadiusContainer))
-                            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                            .padding(horizontal = 14.dp, vertical = 12.dp).testTag("review_blurry"),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(20.dp), tint = Color(0xFFF5B53D))
-                        Column {
-                            Text(stringResource(R.string.cam_blurry_title), style = txt(16, FontWeight.SemiBold, OnDark))
-                            Text(stringResource(R.string.cam_blurry_body), style = txt(14, color = Faint), modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (r.blurry) {
-                        // Exactly two: keep it anyway, or (the main button) take it again.
-                        ReviewButton(stringResource(R.string.cam_keep_anyway), false, Modifier.weight(1f).testTag("review_keep")) { keep() }
-                        ReviewButton(
-                            stringResource(R.string.retake), true, Modifier.weight(1f).testTag("review_retake"), icon = Icons.Outlined.RestartAlt,
-                        ) { retake() }
-                    } else {
-                        ReviewButton(stringResource(R.string.retake), false, Modifier.weight(1f).testTag("review_retake")) { retake() }
-                        ReviewButton(stringResource(R.string.review_next), false, Modifier.weight(1f).testTag("review_keep")) { keep() }
-                        ReviewButton(stringResource(R.string.done), true, Modifier.weight(1f).testTag("review_done")) { keep(); finish() }
-                    }
-                }
-            }
+    // ---- The shot in front of the person: frozen, scanned, straightened, then its result (capture-flow.html).
+    val shot = stage
+    if (shot != null) BoxWithConstraints(
+        // Takes the touches: the camera is still underneath.
+        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        val density = LocalDensity.current
+        val top = WindowInsets.statusBars.getTop(density) + with(density) { 72.dp.toPx() }
+        val bottomSafe = WindowInsets.navigationBars.getBottom(density) + with(density) { 220.dp.toPx() }
+        val panel by animateFloatAsState(if (panelHeight > 0) panelHeight.toFloat() else bottomSafe, tween(Motion.MEDIUM, easing = Motion.Move), label = "panel")
+        val side = with(density) { 20.dp.toPx() }
+        val area = Rect(side, top, constraints.maxWidth - side, max(top + 1f, constraints.maxHeight - panel - side))
+        val label = stringResource(R.string.review_title)
+        StagePicture(shot, area, stackPlace, Modifier.fillMaxSize().semantics { if (shot.settled) contentDescription = label })
+        shot.status?.let { text ->
+            StageStatus(text, still, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp))
         }
+        val r = review
+        if (r != null && shot.settled && !cropping) {
+            val looks by produceState(emptyList<Pair<ScanFilter, ImageBitmap>>(), r.clean) {
+                value = attempt {
+                    val small = ImageProcessor.capSize(r.clean, 280)
+                    ScanFilter.entries.map { it to dressed(it, small, false).asImageBitmap() }
+                }.orEmpty()
+            }
+            val edges = r.quad != null
+            val number = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots + 1) }
+            val total = shots + r.pages.size
+            ResultControls(
+                ResultInfo(
+                    title = stringResource(R.string.cap_page_n, number),
+                    subtitle = stringResource(
+                        when { !edges -> R.string.cap_whole; r.look == ScanFilter.ORIGINAL -> R.string.cap_fixed_plain; else -> R.string.cap_fixed }
+                    ),
+                    problem = when {
+                        r.blurry -> ShotProblem.BLURRY
+                        !edges && repo.settings.autoCrop -> ShotProblem.NO_EDGES
+                        else -> ShotProblem.NONE
+                    },
+                    look = r.look, looks = looks, editable = r.mode != ScanMode.BOOK, textMode = r.mode == ScanMode.TEXT,
+                    saveLabel = if (docId != null) stringResource(R.string.save)
+                    else pluralStringResource(R.plurals.cap_save_pages, total, NumberFormat.getIntegerInstance(locale).format(total)),
+                ),
+                ResultActions(
+                    close = { if (!editing) drop() }, retake = { if (!editing) drop() }, crop = { if (!editing) cropping = true }, rotate = { rotatePage() },
+                    text = { if (!editing) finish(openText = true) }, add = { if (!editing) addPage() }, save = { if (!editing) save() }, look = { setLook(it) },
+                ),
+            ) { panelHeight = it }
+        }
+    }
+    // Short work on the page (new corners, leaving for the text): the app's spinner.
+    ProgressOverlay(editing || finishing)
+    if (cropping) review?.let { r ->
+        CornerEditor(
+            r.pages.first().photo.path, r.quad,
+            load = { ImageProcessor.decodeUpright(context, Uri.fromFile(r.pages.first().photo), 1600) },
+            onCancel = { cropping = false }, onApply = { setCorners(it) },
+        )
+    }
+    AnimatedVisibility(
+        addedShown, Modifier.fillMaxWidth().statusBarsPadding().padding(top = 64.dp),
+        enter = fadeIn(tween(Motion.FAST)), exit = fadeOut(tween(Motion.FAST)),
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.cap_added), style = txt(14, FontWeight.Medium, Color.White),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(DarkTile).padding(horizontal = 16.dp, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+    if (saving) {
+        val name = remember { repo.defaultTitle() }
+        SaveSheet(
+            vm, pages.size + (review?.pages?.size ?: 0) + (if (idShots.isEmpty()) 0 else 1) + (if (longShots.isEmpty()) 0 else 1), name,
+            commit = { title -> vm.commitCaptured(null, pages.toList() + review?.pages.orEmpty() + joined(), capturedTags(), title) },
+            // Closed before anything was saved: back to the page. After: the document is there, so show it.
+            onDismiss = { id -> saving = false; if (id != null) vm.replace(Screen.Document(id)) },
+            onDone = { id -> saving = false; vm.replace(Screen.Document(id)) },
+            onMore = { id -> saving = false; vm.replace(Screen.Document(id)); vm.open(Screen.Export(id)) },
+        )
     }
 
     val code = qrValue
@@ -911,31 +1097,6 @@ private fun SteadyMeter(level: Int) {
                     .background(if (i < level) Color(0xFF26A756) else Color(0x4DFFFFFF)),
             )
         }
-    }
-}
-
-/** A "what was fixed" chip on the review (design 4.1). */
-@Composable
-private fun FixedChip(label: String) {
-    Row(
-        Modifier.height(32.dp).clip(RoundedCornerShape(50)).background(DarkTile).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Color(0xFF26A756))
-        Text(label, style = txt(14, FontWeight.Medium, OnDark), maxLines = 1)
-    }
-}
-
-/** A review button (designs 4.1, 4.2): 52 dp tall, the accent for the main one, the dark surface for the others. */
-@Composable
-private fun ReviewButton(label: String, primary: Boolean, modifier: Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
-    Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (primary) Accent else DarkTile)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
-        Text(label, style = txt(15, FontWeight.SemiBold, if (primary) Color.White else OnDark), maxLines = 1)
     }
 }
 

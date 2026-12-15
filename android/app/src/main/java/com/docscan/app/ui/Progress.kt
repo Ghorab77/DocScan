@@ -52,14 +52,20 @@ fun ProgressOverlay(busy: Boolean) {
             Modifier.fillMaxSize().testTag("progress").pointerInput(Unit) { detectTapGestures { } },
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE61C2B33)).padding(horizontal = 28.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp, color = Color.White)
-                Spacer(Modifier.height(14.dp))
-                Text(stringResource(R.string.working), style = txt(14, FontWeight.SemiBold, Color.White))
-            }
+            SpinnerCard(stringResource(R.string.working))
         }
+    }
+}
+
+/** The dark card with a spinner over [text]; also shown over the save sheet. */
+@Composable
+fun SpinnerCard(text: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE61C2B33)).padding(horizontal = 28.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp, color = Color.White)
+        Spacer(Modifier.height(14.dp))
+        Text(text, style = txt(14, FontWeight.SemiBold, Color.White))
     }
 }

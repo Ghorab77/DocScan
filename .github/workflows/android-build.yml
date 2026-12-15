@@ -43,7 +43,7 @@ jobs:
 
       - name: Download OCR models and fonts
         run: |
-          pip install pyyaml
+          pip install pyyaml fonttools==4.68.0
           python android/scripts/fetch_models.py
 
       - name: Build APK

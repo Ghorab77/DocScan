@@ -170,7 +170,7 @@ class MainActivity : FragmentActivity() {
             is Screen.Camera -> CameraScreen(s.docId, vm)
             is Screen.Document -> WithDoc(documents, vm, s.id) { doc ->
                 DocumentScreen(
-                    doc, ocrQueue, vm, askName = s.askName,
+                    doc, ocrQueue, vm,
                     onAddPages = { vm.open(Screen.Camera(doc.document.id)) },
                     onImport = { importPhotos(doc.document.id) },
                     onImportPdf = { importPdf(doc.document.id) },

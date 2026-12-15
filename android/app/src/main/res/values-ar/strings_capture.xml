@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shot in front of the person: freeze, scanning light, result (design/prototype/capture-flow.html). -->
+<resources>
+    <string name="cap_reading">جارٍ قراءة الصفحة</string>
+    <string name="cap_straightening">جارٍ فرد الصفحة</string>
+    <string name="cap_cleaning">جارٍ إزالة الظلال</string>
+    <string name="cap_fixed">تم التعديل · أُزيلت الظلال</string>
+    <string name="cap_fixed_plain">تم التعديل</string>
+    <string name="cap_whole">تم الاحتفاظ بالصورة كاملة</string>
+    <string name="cap_no_edges_body">تم الاحتفاظ بالصورة كاملة. حدد الزوايا بنفسك أو أعد الالتقاط.</string>
+    <string name="cap_retake_short">إعادة الالتقاط</string>
+    <string name="cap_set_corners">تحديد الزوايا</string>
+    <string name="cap_add_page">إضافة صفحة</string>
+    <string name="cap_show_text">عرض النص</string>
+    <string name="cap_added">تمت إضافة الصفحة</string>
+    <string name="cap_page_n">الصفحة %1$s</string>
+    <plurals name="cap_save_pages">
+        <item quantity="zero">حفظ</item>
+        <item quantity="one">حفظ</item>
+        <item quantity="two">حفظ صفحتين</item>
+        <item quantity="few">حفظ %1$s صفحات</item>
+        <item quantity="many">حفظ %1$s صفحة</item>
+        <item quantity="other">حفظ %1$s صفحة</item>
+    </plurals>
+</resources>

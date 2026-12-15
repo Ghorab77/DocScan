@@ -23,12 +23,16 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
+/** Android 8-9 also asks for storage when a file is saved to the phone. */
+private fun permissions(): Array<String> = if (android.os.Build.VERSION.SDK_INT >= 29) arrayOf(Manifest.permission.CAMERA)
+else arrayOf(Manifest.permission.CAMERA, Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+
 /** The app's own camera on the device: every scan mode, Done, Cancel. */
 @RunWith(AndroidJUnit4::class)
 class CameraTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules: RuleChain = RuleChain
-        .outerRule(GrantPermissionRule.grant(Manifest.permission.CAMERA))
+        .outerRule(GrantPermissionRule.grant(*permissions()))
         .around(compose)
 
     private fun s(id: Int) = context.getString(id)
@@ -81,8 +85,45 @@ class CameraTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isEmpty() }
         assertTrue("Retaken shot was counted", !has(count(1)))
         shoot(1)
+        // Done opens the Save sheet; nothing is made until something is picked there.
         compose.onAllNodesWithTag("camera_done").onFirst().performClick()
-        compose.waitUntil(120_000) { has(s(R.string.name_document)) }
+        compose.waitUntil(30_000) { tagged("save_sheet") }
+        assertEquals(0, documents())
+    }
+
+    /** The result screen, in the order a person uses it: look, rotate, then Save with a name, without leaving. */
+    @Test fun savesStraightFromTheResult() {
+        click(s(R.string.scan))
+        Thread.sleep(3000)
+        compose.waitUntil(30_000) { tagged("shutter") }
+        compose.onAllNodesWithTag("shutter").onFirst().performClick()
+        compose.waitUntil(60_000) { tagged("review") }
+        compose.onAllNodesWithTag("review_rotate").onFirst().performClick()
+        compose.waitUntil(30_000) { !tagged("progress") }
+        // Looks are there unless the shot has a problem; then the warning is.
+        if (!tagged("review_blurry") && !tagged("review_no_edges")) {
+            compose.waitUntil(30_000) { tagged("look_GRAY") }
+            compose.onAllNodesWithTag("look_GRAY").onFirst().performClick()
+        }
+        compose.onAllNodesWithTag("review_save").onFirst().performClick()
+        saveAs("Lease 2026 عقد")
+        compose.waitUntil(20_000) { tagged("page_0") }
+        val doc = TestData.document(latestId())!!
+        assertEquals("Lease 2026 عقد", doc.document.title)
+        assertEquals(1, doc.pages.size)
+    }
+
+    private fun tagged(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /** In the Save sheet: types [name], saves to the phone, waits for "saved" and leaves with Done. */
+    private fun saveAs(name: String?) {
+        compose.waitUntil(30_000) { tagged("save_name") }
+        if (name != null) compose.onAllNodesWithTag("save_name").onFirst().performTextReplacement(name)
+        compose.onAllNodesWithTag("save_go").onFirst().performScrollTo().performClick()
+        // Emulators flatten, clean and read the pages slowly.
+        compose.waitUntil(300_000) { tagged("save_done_state") || tagged("save_error") }
+        assertTrue("Saving failed", !tagged("save_error"))
+        compose.onAllNodesWithTag("save_done").onFirst().performClick()
     }
 
     @Test fun everyScanModeMakesPages() {
@@ -96,6 +137,7 @@ class CameraTest {
         compose.waitUntil(10_000) { has(s(R.string.hint_qr)) }
         click(s(R.string.mode_document))
         compose.onAllNodesWithTag("camera_done").onFirst().performClick()
+        saveAs(null)
 
         // 1 + 2 + ID card page + long page. Emulators flatten, clean and read five pages slowly.
         compose.waitUntil(300_000) { compose.onAllNodesWithTag("page_4").fetchSemanticsNodes().isNotEmpty() }
@@ -105,14 +147,12 @@ class CameraTest {
         for (p in doc.pages) assertTrue("Page ${p.position} not rendered", repo.store.rendered(p.id).length() > 0)
     }
 
-    @Test fun newScanAsksForAName() {
+    @Test fun doneAsksForANameOnce() {
         click(s(R.string.scan))
         Thread.sleep(3000)
         shoot(1)
         compose.onAllNodesWithTag("camera_done").onFirst().performClick()
-        compose.waitUntil(120_000) { has(s(R.string.name_document)) }
-        compose.onAllNodesWithTag("title_field").onFirst().performTextReplacement("Lease 2026 عقد")
-        click(s(R.string.save))
+        saveAs("Lease 2026 عقد")
         compose.waitUntil(30_000) { TestData.document(latestId())?.document?.title == "Lease 2026 عقد" }
         compose.waitUntil(10_000) { has("Lease 2026 عقد") }
         // Coming back from a page does not ask again.
@@ -121,7 +161,7 @@ class CameraTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("page_0").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
-        assertTrue("Name box came back", !has(s(R.string.name_document)))
+        assertTrue("Name was asked again", !has(s(R.string.name_document)) && !tagged("save_sheet"))
     }
 
     @Test fun textModeShowsTheTextRightAway() {
@@ -163,6 +203,10 @@ class CameraTest {
         click(s(R.string.auto))
         compose.waitUntil(10_000) { has(s(R.string.manual)) }
         assertTrue(!repo.settings.autoCapture)
+    }
+
+    private fun documents(): Int = kotlinx.coroutines.runBlocking {
+        com.docscan.app.data.AppDatabase.get(context).dao().allDocuments().size
     }
 
     private fun latestId(): Long = kotlinx.coroutines.runBlocking {

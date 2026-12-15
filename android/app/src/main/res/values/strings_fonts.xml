@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Licences sheet: the two interface fonts -->
+    <string name="licence_use_inter">Interface font in English</string>
+    <string name="licence_use_cairo">Interface font in Arabic</string>
+</resources>

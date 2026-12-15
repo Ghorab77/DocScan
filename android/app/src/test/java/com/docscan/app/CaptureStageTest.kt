@@ -1,0 +1,173 @@
+package com.docscan.app
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.docscan.app.data.ScanFilter
+import com.docscan.app.image.Quad
+import com.docscan.app.ui.CaptureStage
+import com.docscan.app.ui.CutPage
+import com.docscan.app.ui.DocScanTheme
+import com.docscan.app.ui.FinishedPage
+import com.docscan.app.ui.ResultActions
+import com.docscan.app.ui.ResultControls
+import com.docscan.app.ui.ResultInfo
+import com.docscan.app.ui.ShotProblem
+import com.docscan.app.ui.StagePicture
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The shot in front of the person: the scanning animation (ui/CaptureStage.kt) and its result (ui/CaptureResult.kt). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp")
+class CaptureStageTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun bitmap(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+
+    private class Cut(override val page: Bitmap) : CutPage {
+        override val quad = Quad.FULL
+        override val photoAspect = 0.75f
+    }
+
+    private class Done(override val turns: Int, override val raw: Bitmap, override val shown: Bitmap) : FinishedPage
+
+    private var ended by mutableStateOf<Boolean?>(null)
+
+    private fun play(stage: CaptureStage, cut: CompletableDeferred<CutPage?>, done: CompletableDeferred<FinishedPage?>) = rule.setContent {
+        LaunchedEffect(Unit) { ended = stage.play(cut, done) }
+        StagePicture(stage, Rect(20f, 80f, 380f, 600f), null, Modifier.fillMaxSize())
+    }
+
+    @Test fun theLightKeepsPassingUntilThePageIsReady() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = false)
+        val cut = CompletableDeferred<CutPage?>()
+        val done = CompletableDeferred<FinishedPage?>()
+        play(stage, cut, done)
+        rule.mainClock.advanceTimeBy(6_000)
+        assertEquals(R.string.cap_reading, stage.status)
+        assertNull(stage.page)
+        cut.complete(Cut(bitmap(60, 80)))
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals(R.string.cap_cleaning, stage.status)
+        assertNull(ended)
+        // Lying on its side: it is turned, and the page shown is the finished one.
+        val shown = bitmap(80, 60)
+        done.complete(Done(1, bitmap(80, 60), shown))
+        rule.mainClock.advanceTimeBy(4_000)
+        assertEquals(true, ended)
+        assertSame(shown, stage.page)
+        assertNull(stage.status)
+    }
+
+    @Test fun aPhotoThatCannotBeReadEndsTheAnimation() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = false)
+        play(stage, CompletableDeferred<CutPage?>(null), CompletableDeferred<FinishedPage?>(null))
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals(false, ended)
+    }
+
+    @Test fun withAnimationsOffItStillFinishes() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = true)
+        val shown = bitmap(60, 80)
+        play(stage, CompletableDeferred<CutPage?>(Cut(bitmap(60, 80))), CompletableDeferred<FinishedPage?>(Done(0, bitmap(60, 80), shown)))
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(true, ended)
+        assertSame(shown, stage.page)
+    }
+
+    @Test fun theFlatPageFitsItsPlaceInEveryTurn() {
+        val area = Rect(20f, 80f, 380f, 600f)
+        for (aspect in listOf(0.3f, 0.7f, 1.6f)) for (turn in listOf(0f, 45f, 90f, -90f, 180f)) {
+            val c = CaptureStage.flatCorners(area, aspect, turn)
+            for (i in 0 until 4) {
+                assertTrue("$aspect $turn", c[i * 2] in 19.9f..380.1f && c[i * 2 + 1] in 79.9f..600.1f)
+            }
+        }
+        // A quarter turn clockwise: the page's top left corner is now at the top right.
+        val c = CaptureStage.flatCorners(area, 0.7f, 90f)
+        assertTrue(c[0] > c[4] && c[1] < c[5])
+    }
+
+    @Test fun cornersFollowThePreviewThatFillsTheScreen() {
+        // A 3:4 picture on a tall screen is cut at the sides, the same on both.
+        val c = CaptureStage.corners(Quad.FULL, 0.75f, Size(400f, 800f))
+        assertEquals(-100f, c[0], 0.1f); assertEquals(0f, c[1], 0.1f)
+        assertEquals(500f, c[4], 0.1f); assertEquals(800f, c[5], 0.1f)
+    }
+
+    // ---- The result screen
+
+    private val calls = mutableListOf<String>()
+
+    private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true) = rule.setContent {
+        DocScanTheme {
+            ResultControls(
+                ResultInfo("Page 1", "Straightened", problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save"),
+                ResultActions(
+                    { calls += "close" }, { calls += "retake" }, { calls += "crop" }, { calls += "rotate" },
+                    { calls += "text" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
+                ),
+            ) {}
+        }
+    }
+
+    private fun has(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private fun click(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
+
+    @Test fun saveIsThereWithTheOtherOptions() {
+        result(ShotProblem.NONE)
+        for (t in listOf("review_retake", "review_crop", "review_rotate", "review_text", "review_keep", "review_save")) click(t)
+        assertEquals(listOf("retake", "crop", "rotate", "text", "add", "save"), calls)
+    }
+
+    @Test fun aBlurryShotCanStillBeSaved() {
+        result(ShotProblem.BLURRY)
+        assertTrue(has("review_blurry"))
+        click("review_retake"); click("review_keep"); click("review_save")
+        assertEquals(listOf("retake", "add", "save"), calls)
+    }
+
+    @Test fun withoutEdgesTheCornersCanBeSet() {
+        result(ShotProblem.NO_EDGES)
+        assertTrue(has("review_no_edges"))
+        click("review_corners"); click("review_keep"); click("review_save")
+        assertEquals(listOf("crop", "add", "save"), calls)
+    }
+
+    @Test fun textModeGoesStraightToTheText() {
+        result(ShotProblem.NONE, textMode = true)
+        assertFalse(has("review_save"))
+        click("review_keep")
+        assertEquals(listOf("text"), calls)
+    }
+
+    @Test fun aBookSpreadCannotBeCroppedOrTurned() {
+        result(ShotProblem.NONE, editable = false)
+        assertFalse(has("review_crop") || has("review_rotate"))
+    }
+}

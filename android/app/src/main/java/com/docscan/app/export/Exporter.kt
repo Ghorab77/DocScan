@@ -44,7 +44,7 @@ enum class ExportFormat(val mime: String, val ext: String) {
     DOCX("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
 }
 
-enum class Quality(val maxSide: Int, val jpeg: Int) { SMALL(1400, 68), BALANCED(2000, 80), BEST(0, 0) }
+enum class Quality(val maxSide: Int, val jpeg: Int) { SMALL(1600, 72), BALANCED(2600, 88), BEST(0, 0) }
 
 data class ExportOptions(val quality: Quality = Quality.BALANCED, val password: String? = null, val watermark: String? = null)
 
@@ -64,6 +64,47 @@ class Exporter(private val context: Context) {
         val file = exportFiles(doc, format, options, pageLabel).first()
         val out = context.contentResolver.openOutputStream(target, "wt") ?: throw IllegalStateException("Cannot write to the chosen place")
         out.use { o -> file.inputStream().use { it.copyTo(o) } }
+    }
+
+    /**
+     * Writes the document as a PDF into the phone's public Downloads folder, without the system's Save
+     * dialog. Android 10+ needs no permission; Android 8-9 needs the storage permission (asked on screen).
+     * A file of the same name is never overwritten: the new one gets a number.
+     */
+    fun savePdfToDownloads(doc: DocumentWithPages, options: ExportOptions) {
+        val pdf = exportFiles(doc, ExportFormat.PDF, options) { "$it" }.first()
+        val mime = ExportFormat.PDF.mime
+        if (Build.VERSION.SDK_INT >= 29) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, pdf.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Downloads refused the file")
+            try {
+                (resolver.openOutputStream(uri) ?: error("Cannot write to Downloads")).use { out -> pdf.inputStream().use { it.copyTo(out) } }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw t
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            downloads.mkdirs()
+            var out = File(downloads, pdf.name)
+            var n = 2
+            while (out.exists()) out = File(downloads, "${pdf.nameWithoutExtension} ($n).pdf").also { n++ }
+            if (runCatching { pdf.copyTo(out) }.isSuccess) {
+                MediaScannerConnection.scanFile(context, arrayOf(out.path), arrayOf(mime), null)
+            } else {
+                // The app's own view of shared storage can be read-only (see saveToGallery): the media store writes for it.
+                out.delete()
+                saveThroughMediaStore(pdf, out, MediaStore.Files.getContentUri("external"), mime)
+            }
+        }
     }
 
     /** The exported files themselves (one file, or one JPEG per page). */
@@ -107,7 +148,7 @@ class Exporter(private val context: Context) {
         val bitmap = BitmapFactory.decodeFile(src.path) ?: return src.copyTo(out, overwrite = true)
         var image = if (quality == Quality.BEST) bitmap else ImageProcessor.capSize(bitmap, quality.maxSide)
         if (mark != null) image = withWatermark(image, mark)
-        ImageProcessor.save(image, out, if (quality == Quality.BEST) 92 else quality.jpeg)
+        ImageProcessor.save(image, out, if (quality == Quality.BEST) 95 else quality.jpeg)
         return out
     }
 
@@ -205,20 +246,21 @@ class Exporter(private val context: Context) {
     }
 
     /** Android 8-9: the media store creates [target] (and its album) and the app writes into it. */
-    private fun saveThroughMediaStore(jpeg: File, target: File) {
+    private fun saveThroughMediaStore(
+        file: File, target: File, collection: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mime: String = "image/jpeg",
+    ) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, target.name)
             put(MediaStore.Images.Media.TITLE, target.nameWithoutExtension)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
             @Suppress("DEPRECATION") put(MediaStore.Images.Media.DATA, target.path)
             put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("Cannot create the $GALLERY_ALBUM album in Pictures")
+        val uri = resolver.insert(collection, values) ?: error("Cannot create ${target.path}")
         try {
-            (resolver.openOutputStream(uri) ?: error("Cannot write to the gallery")).use { out -> jpeg.inputStream().use { it.copyTo(out) } }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.SIZE, jpeg.length()) }, null, null)
+            (resolver.openOutputStream(uri) ?: error("Cannot write to ${target.path}")).use { out -> file.inputStream().use { it.copyTo(out) } }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.SIZE, file.length()) }, null, null)
         } catch (t: Throwable) {
             resolver.delete(uri, null, null); throw t
         }

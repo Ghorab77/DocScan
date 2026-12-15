@@ -7,10 +7,10 @@ There is no Android SDK on the development PC: GitHub Actions (`.github/workflow
 | Kind | Where | Runs |
 |---|---|---|
 | Local unit tests (JUnit4 + Robolectric, no mocks; fakes are real Room in-memory databases) | `android/app/src/test` | every push, GitHub machine |
-| Compose behaviour tests on Robolectric | `ComponentsTest`, `ProgressOverlayTest` | every push |
+| Compose behaviour tests on Robolectric | `ComponentsTest`, `ProgressOverlayTest`, `CaptureStageTest` (scanning animation, result screen), `SaveSheetTest`, `FontTest` | every push |
 | Page-finder model tests (ONNX Runtime on the JVM) | `PageModelTest`, `PageSearchTest`, `PageFinderTest` | every push |
 | Database tests | `DatabaseTest` (Room in memory); `FunctionsTest` on device | push / Test Lab |
-| Screenshot tests (Compose Preview Screenshot Testing, AGP 8.7 plugin `com.android.compose.screenshot`) | `src/screenshotTest`, references in `src/screenshotTestDebug/reference` | every push, 15 pictures, EN, AR, font 1.5 |
+| Screenshot tests (Compose Preview Screenshot Testing, AGP 8.7 plugin `com.android.compose.screenshot`) | `src/screenshotTest`, references in `src/screenshotTestDebug/reference` | every push, 27 pictures, EN, AR, font 1.5 |
 | Instrumented screen and function tests | `src/androidTest` (`FunctionsTest`, `ScreensTest`, `CameraTest`) | Firebase Test Lab, 6 devices, EN and AR, only when the commit message has `[test]` or the workflow is started by hand |
 | Robo crawl | Test Lab | with the instrumented run |
 | Coverage | `enableUnitTestCoverage = true` (JaCoCo) | `gradle createDebugUnitTestCoverageReport` |

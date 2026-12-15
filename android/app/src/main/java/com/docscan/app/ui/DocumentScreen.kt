@@ -91,7 +91,6 @@ fun DocumentScreen(
     doc: DocumentWithPages,
     ocrQueue: Set<String>,
     vm: AppViewModel,
-    askName: Boolean = false,
     onAddPages: () -> Unit,
     onImport: () -> Unit,
     onImportPdf: () -> Unit = {},
@@ -104,9 +103,6 @@ fun DocumentScreen(
     val saveToPhotos = rememberSaveToPhotos(vm)
     val print = rememberPrint(vm)
     var renaming by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf(false) }
-    // Just scanned: ask for a name once (the flag is cleared so Back from a page doesn't ask again).
-    LaunchedEffect(askName) { if (askName) { naming = true; vm.replace(Screen.Document(id)) } }
     var deleting by remember { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
@@ -256,15 +252,14 @@ fun DocumentScreen(
         }
     }
 
-    if (renaming || naming) {
-        val first = naming
+    if (renaming) {
         var title by remember { mutableStateOf(TextFieldValue(doc.document.title, TextRange(0, doc.document.title.length))) }
         val focus = remember { FocusRequester() }
-        fun close() { renaming = false; naming = false }
+        fun close() { renaming = false }
         PickerSheet(
-            title = stringResource(if (first) R.string.name_document else R.string.rename), onDismiss = { close() },
+            title = stringResource(R.string.rename), onDismiss = { close() },
             buttons = {
-                SheetButton(stringResource(if (first) R.string.skip else R.string.cancel)) { close() }
+                SheetButton(stringResource(R.string.cancel)) { close() }
                 SheetButton(stringResource(R.string.save), primary = true, enabled = title.text.isNotBlank()) { vm.rename(id, title.text); close() }
             },
         ) {

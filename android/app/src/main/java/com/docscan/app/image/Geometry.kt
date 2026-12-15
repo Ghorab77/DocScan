@@ -473,7 +473,7 @@ object Geometry {
     // ---- Warping
 
     /** Cuts the page out of the photo and makes it a flat rectangle. */
-    fun warp(src: Bitmap, quad: Quad?, maxSide: Int = 2600): Bitmap {
+    fun warp(src: Bitmap, quad: Quad?, maxSide: Int = ImageProcessor.fullSide): Bitmap {
         if (quad == null) return src
         val w = src.width.toFloat(); val h = src.height.toFloat()
         val p = FloatArray(8) { if (it % 2 == 0) quad.c[it] * w else quad.c[it] * h }

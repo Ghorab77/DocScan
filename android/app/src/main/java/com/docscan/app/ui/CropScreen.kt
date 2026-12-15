@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,35 +59,47 @@ import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** Corner editor on the original photo, with optional curved edges ("Flatten"). */
+/** Corner editor for a saved page. */
 @Composable
 fun CropScreen(page: PageEntity, vm: AppViewModel) {
     val context = LocalContext.current
     val store = remember { PageStore(context) }
+    CornerEditor(
+        page.id, Quad.fromJson(page.quad), load = { ImageProcessor.sourcePreview(store, page.id) },
+        onCancel = { vm.back() }, onApply = { vm.setQuad(page, it); vm.back() },
+    )
+}
+
+/**
+ * Corner editor on the original photo, with optional curved edges ("Flatten"). [key] names the photo,
+ * [load] reads it (off the main thread); [onApply] gets null when the whole photo is the page.
+ */
+@Composable
+fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> Unit, onApply: (Quad?) -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
-    val start = remember { Quad.fromJson(page.quad) ?: Quad.FULL }
+    val start = remember { corners ?: Quad.FULL }
     // 16 numbers: 4 corners then 4 edge middles (top, right, bottom, left).
     var pts by remember { mutableStateOf(start.c + (start.m ?: start.straightMids())) }
     var curved by remember { mutableStateOf(start.m != null) }
     var active by remember { mutableIntStateOf(-1) }
     var touch by remember { mutableStateOf(Offset.Zero) }
 
-    LaunchedEffect(page.id) {
-        photo = withContext(Dispatchers.IO) { ImageProcessor.sourcePreview(store, page.id) }?.asImageBitmap()
+    LaunchedEffect(key) {
+        photo = withContext(Dispatchers.IO) { load() }?.asImageBitmap()
     }
     fun setCorners(q: Quad) { pts = q.c + q.straightMids(); curved = false }
 
     Column(Modifier.fillMaxSize().background(Night)) {
         Header(
             stringResource(R.string.adjust_corners), dark = true,
-            start = { LinkButton(stringResource(R.string.cancel), Color.White) { vm.back() } },
+            start = { LinkButton(stringResource(R.string.cancel), Color.White) { onCancel() } },
             end = {
                 PillButton(stringResource(R.string.apply)) {
                     val c = pts.copyOfRange(0, 8)
                     val q = Quad(c, if (curved) pts.copyOfRange(8, 16) else null)
-                    vm.setQuad(page, if (!curved && c.contentEquals(Quad.FULL.c)) null else q)
-                    vm.back()
+                    onApply(if (!curved && c.contentEquals(Quad.FULL.c)) null else q)
                 }
             },
         )

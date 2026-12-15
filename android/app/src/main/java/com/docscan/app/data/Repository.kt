@@ -73,9 +73,9 @@ class AppSettings(context: Context) {
     var autoClean: Boolean
         get() = prefs.getBoolean("auto_clean", true)
         set(v) = prefs.edit().putBoolean("auto_clean", v).apply()
-    /** Pick black-and-white for text pages, colour for pages with pictures (only while no default look was chosen). */
+    /** Pick black-and-white for text pages, colour for pages with pictures (only while no default look was chosen). Off: Magic colour. */
     var autoLook: Boolean
-        get() = prefs.getBoolean("auto_look", true)
+        get() = prefs.getBoolean("auto_look", false)
         set(v) = prefs.edit().putBoolean("auto_look", v).apply()
     /** Folders the person made (kept even while empty). */
     var folders: Set<String>
@@ -88,8 +88,13 @@ class AppSettings(context: Context) {
  * [rotation]: quarter turns clockwise already chosen (e.g. turned upright on the review screen);
  * a page with a turn is never turned again automatically. [soft]: the blur check at capture found
  * the photo soft (Sharpness.isBlurry), so Magic and Black-and-white sharpen it harder (plan step 16).
+ * [look]: the look picked for this page on the result screen. [placed]: its direction was settled
+ * there too, so it is never turned automatically, even with no turn.
  */
-data class NewPage(val photo: File, val quad: Quad?, val rotation: Int = 0, val soft: Boolean = false)
+data class NewPage(
+    val photo: File, val quad: Quad?, val rotation: Int = 0, val soft: Boolean = false,
+    val look: ScanFilter? = null, val placed: Boolean = false,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Repository private constructor(private val context: Context) {
@@ -99,6 +104,9 @@ class Repository private constructor(private val context: Context) {
     private val backup = Backup(context, dao, store)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ocrDispatcher = Dispatchers.Default.limitedParallelism(1)
+
+    /** Pages whose direction the person settled on the result screen (NewPage.placed): never turned automatically. */
+    private val placedPages: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val _ocrQueue = MutableStateFlow<Set<String>>(emptySet())
     /** Page ids waiting for or undergoing text recognition. */
@@ -113,7 +121,13 @@ class Repository private constructor(private val context: Context) {
     fun captureDir(): File = File(context.cacheDir, "captures").apply { mkdirs() }
 
     fun saveCapture(bitmap: Bitmap): File =
-        File(captureDir(), UUID.randomUUID().toString() + ".jpg").also { ImageProcessor.save(bitmap, it, 92) }
+        File(captureDir(), UUID.randomUUID().toString() + ".jpg").also { ImageProcessor.save(bitmap, it, 95) }
+
+    /** Name for a new document: "Scan" and the date and time. */
+    fun defaultTitle(): String = context.getString(
+        com.docscan.app.R.string.default_title,
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()),
+    )
 
     /** Adds pages to [docId], or to a new document when it is null. Returns the document id. */
     suspend fun addPages(
@@ -124,10 +138,7 @@ class Repository private constructor(private val context: Context) {
         val now = System.currentTimeMillis()
         val id = docId ?: dao.insertDocument(
             DocumentEntity(
-                title = title ?: context.getString(
-                    com.docscan.app.R.string.default_title,
-                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(now)),
-                ),
+                title = title ?: defaultTitle(),
                 createdAt = now, updatedAt = now, tags = Tags.join(tags), folder = folder,
             )
         )
@@ -141,7 +152,8 @@ class Repository private constructor(private val context: Context) {
             runCatching {
                 val pageId = UUID.randomUUID().toString()
                 p.photo.copyTo(store.source(pageId), overwrite = true)
-                val pageLook = if (pickLook) ImageProcessor.autoLook(store, pageId, p.quad) else look
+                val pageLook = filter ?: p.look ?: if (pickLook) ImageProcessor.autoLook(store, pageId, p.quad) else look
+                if (p.placed) placedPages += pageId
                 val entity = PageEntity(
                     id = pageId, documentId = id, position = start + i, filter = pageLook.name, quad = p.quad?.toJson(),
                     cleanup = cleanup, rotation = ((p.rotation % 4) + 4) % 4, soft = p.soft,
@@ -162,7 +174,7 @@ class Repository private constructor(private val context: Context) {
         }
         if (settings.autoOcr) entities.forEach { enqueueOcr(it.id) }
         // No text reading: sideways or upside-down pages are still turned upright (plan step 13).
-        else if (settings.autoRotate) entities.forEach { if (it.rotation == 0) enqueueUpright(it.id) }
+        else if (settings.autoRotate) entities.forEach { if (it.rotation == 0 && it.id !in placedPages) enqueueUpright(it.id) }
         id
     }
 
@@ -303,7 +315,7 @@ class Repository private constructor(private val context: Context) {
                 var bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
                 val engine = OcrEngine.get(context)
                 // First read only: a sideways or upside-down page is turned upright (plan step 13).
-                if (page.ocrJson == null && settings.autoRotate && page.rotation == 0) {
+                if (page.ocrJson == null && settings.autoRotate && page.rotation == 0 && pageId !in placedPages) {
                     val turns = engine.uprightTurns(bitmap)
                     if (turns != 0) turnUpright(page, turns)?.let { bitmap = it }
                 }
@@ -329,7 +341,7 @@ class Repository private constructor(private val context: Context) {
         scope.launch(ocrDispatcher) {
             try {
                 val page = dao.page(pageId) ?: return@launch
-                if (page.ocrJson != null || !settings.autoRotate || page.rotation != 0) return@launch
+                if (page.ocrJson != null || !settings.autoRotate || page.rotation != 0 || pageId in placedPages) return@launch
                 val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
                 val turns = OcrEngine.get(context).uprightTurns(bitmap)
                 if (turns != 0) turnUpright(page, turns)
@@ -426,7 +438,7 @@ class Repository private constructor(private val context: Context) {
      * rotation still applies. False when the model cannot do it (the page is left as it was).
      */
     suspend fun flattenCurve(page: PageEntity): Boolean = withContext(Dispatchers.Default) {
-        val source = ImageProcessor.decodeFile(store.source(page.id)) ?: return@withContext false
+        val source = ImageProcessor.decodeSource(store.source(page.id)) ?: return@withContext false
         val turn = page.rotation * 90f
         val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, Quad.fromJson(page.quad)), turn)
         val flat = com.docscan.app.image.Unwarp.flatten(context, upright) ?: return@withContext false
@@ -436,7 +448,7 @@ class Repository private constructor(private val context: Context) {
         val kept = java.io.File(store.folder(page.id), "source_curved_$next.jpg")
         store.source(page.id).copyTo(kept, overwrite = true)
         quadOf(kept).writeText(page.quad ?: "")
-        ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 92)
+        ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 95)
         rerender(page.copy(quad = null), readText = true)
         true
     }

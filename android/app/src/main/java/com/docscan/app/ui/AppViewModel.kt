@@ -24,18 +24,21 @@ import com.docscan.app.export.Exporter
 import com.docscan.app.image.Mark
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 sealed interface Screen {
     data object Library : Screen
     /** Camera; pages go to [docId], or a new document when null. */
     data class Camera(val docId: Long?) : Screen
-    /** [askName]: just scanned, ask for a name once. */
-    data class Document(val id: Long, val askName: Boolean = false) : Screen
+    data class Document(val id: Long) : Screen
     data class Page(val docId: Long, val index: Int) : Screen
     data class Crop(val docId: Long, val pageId: String) : Screen
     data class Markup(val docId: Long, val index: Int, val sign: Boolean, val signature: String? = null) : Screen
@@ -85,9 +88,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     doc?.orderedPages?.drop(before)?.forEach { if (it.ocrJson == null) repo.enqueueOcr(it.id) }
                     if (docId == null) open(Screen.Document(id))
                     open(Screen.Text(id, before.coerceAtMost((doc?.pages?.size ?: 1) - 1)))
-                } else if (docId == null) open(Screen.Document(id, askName = true))
+                } else if (docId == null) open(Screen.Document(id))
             } finally { }
         }
+    }
+
+    /**
+     * Save sheet: adds the captured pages to [docId], or to a new document named [title] (null or blank:
+     * the dated default name), and returns its id, or null when nothing could be added. Goes on when the
+     * screen that asked for it is gone. The photos are deleted only once the pages are in, so a failed
+     * save can be tried again.
+     */
+    suspend fun commitCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>, title: String?): Long? = viewModelScope.async {
+        val captures = repo.captureDir()
+        val taken = pages.map { it.photo }.filter { it.parentFile == captures }.distinct()
+        // The repository deletes photos lying directly in the capture folder even when no page could be
+        // made; "captures/./x.jpg" is the same file but is left alone.
+        val here = File(captures, ".")
+        val kept = pages.map { if (it.photo in taken) it.copy(photo = File(here, it.photo.name)) else it }
+        val before = docId?.let { repo.document(it)?.pages?.size }
+        val id = repo.addPages(
+            docId, kept, tags, title = title?.trim()?.ifEmpty { null }, folder = if (docId == null) folder.orEmpty() else "",
+        ) ?: return@async null
+        if (docId != null && pages.isNotEmpty() && repo.document(docId)?.pages?.size == before) return@async null
+        withContext(Dispatchers.IO) { taken.forEach { it.delete() } }
+        id
+    }.await()
+
+    /** The open save sheet's work, kept here so it goes on while the screen is rebuilt (rotation). */
+    internal var saveSession: SaveSession? = null
+
+    /**
+     * Waits until the text of the document's pages is read, so its PDF is searchable: at most 8 s and
+     * 2 s a page, and not at all when automatic reading is off.
+     */
+    suspend fun awaitText(docId: Long) {
+        if (!repo.settings.autoOcr) return
+        val ids = repo.document(docId)?.pages?.map { it.id }.orEmpty()
+        withTimeoutOrNull(8_000L + 2_000L * ids.size) { ocrQueue.first { queue -> ids.none { it in queue } } }
     }
 
     /** Folder open in the library; null = the main list. */
@@ -217,6 +255,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         runCatching { exporter.saveTo(doc, format, options, target) { app.getString(R.string.page_n, it) } }
     }
+
+    /** Writes a PDF straight into the phone's Downloads folder. */
+    suspend fun savePdfToDownloads(doc: DocumentWithPages, options: ExportOptions): Result<Unit> =
+        withContext(Dispatchers.IO) { runCatching { exporter.savePdfToDownloads(doc, options) } }
 
     suspend fun printPdf(doc: DocumentWithPages): Result<java.io.File> =
         withContext(Dispatchers.IO) { runCatching { exporter.printPdf(doc) } }

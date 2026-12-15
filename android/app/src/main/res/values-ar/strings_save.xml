@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The save sheet after scanning (ui/SaveSheet.kt). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <plurals name="save_sheet_title">
+        <item quantity="zero">حفظ</item>
+        <item quantity="one" tools:ignore="ImpliedQuantity">حفظ</item>
+        <item quantity="two">حفظ صفحتين</item>
+        <item quantity="few">حفظ %1$d صفحات</item>
+        <item quantity="many">حفظ %1$d صفحة</item>
+        <item quantity="other">حفظ %1$d صفحة</item>
+    </plurals>
+    <string name="save_sheet_name">الاسم</string>
+    <string name="save_sheet_pdf">PDF</string>
+    <string name="save_sheet_photos">صور</string>
+    <string name="save_sheet_more">Word وExcel وكلمة المرور والجودة</string>
+    <string name="save_sheet_saving">جارٍ الحفظ…</string>
+    <string name="save_sheet_saved_pdf">تم الحفظ في التنزيلات</string>
+    <string name="save_sheet_saved_photos">تم الحفظ في المعرض</string>
+    <string name="save_sheet_also_in_app">وهو موجود أيضًا في مستندات DocScan.</string>
+    <string name="save_sheet_failed">تعذّر الحفظ. صفحاتك ما زالت هنا. تأكد من وجود مساحة فارغة على الهاتف وحاول مرة أخرى.</string>
+    <string name="save_sheet_share_failed">تعذّرت المشاركة. صفحاتك ما زالت هنا. حاول مرة أخرى.</string>
+    <string name="save_sheet_no_access">يحتاج DocScan إلى إذن التخزين للحفظ على هذا الهاتف. اسمح به وحاول مرة أخرى.</string>
+</resources>

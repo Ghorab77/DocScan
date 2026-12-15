@@ -61,7 +61,7 @@ const val LOCK_AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK o
 @Composable
 fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     val context = LocalContext.current
-    // null: no default look chosen, so "Choose the look automatically" decides per page.
+    // null: no default look chosen; then "Choose the look automatically" decides per page, or Magic while that is off.
     var filter by remember { mutableStateOf(if (settings.defaultFilterChosen) settings.defaultFilter else null) }
     var autoCrop by remember { mutableStateOf(settings.autoCrop) }
     var autoCapture by remember { mutableStateOf(settings.autoCapture) }
@@ -96,11 +96,12 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
             Section(stringResource(R.string.section_scanning)) {
                 Box {
-                    val chosen = filter
+                    val chosen = filter ?: if (autoLook) null else settings.defaultFilter
                     ValueRow(stringResource(R.string.default_look), if (chosen == null) stringResource(R.string.look_automatic) else filterLabel(chosen)) { filterMenu = true }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.look_automatic)) }, onClick = {
                             filter = null; settings.clearDefaultFilter(); filterMenu = false
+                            autoLook = true; settings.autoLook = true // "Automatic" means it
                         })
                         for (f in ScanFilter.entries) DropdownMenuItem(text = { Text(filterLabel(f)) }, onClick = {
                             filter = f; settings.defaultFilter = f; filterMenu = false
