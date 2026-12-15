@@ -1,0 +1,38 @@
+# Testing DocScan (Android)
+
+There is no Android SDK on the development PC: GitHub Actions (`.github/workflows/android-build.yml`) compiles and tests everything.
+
+## What is in place
+
+| Kind | Where | Runs |
+|---|---|---|
+| Local unit tests (JUnit4 + Robolectric, no mocks; fakes are real Room in-memory databases) | `android/app/src/test` | every push, GitHub machine |
+| Compose behaviour tests on Robolectric | `ComponentsTest`, `ProgressOverlayTest` | every push |
+| Page-finder model tests (ONNX Runtime on the JVM) | `PageModelTest`, `PageSearchTest`, `PageFinderTest` | every push |
+| Database tests | `DatabaseTest` (Room in memory); `FunctionsTest` on device | push / Test Lab |
+| Screenshot tests (Compose Preview Screenshot Testing, AGP 8.7 plugin `com.android.compose.screenshot`) | `src/screenshotTest`, references in `src/screenshotTestDebug/reference` | every push, 15 pictures, EN, AR, font 1.5 |
+| Instrumented screen and function tests | `src/androidTest` (`FunctionsTest`, `ScreensTest`, `CameraTest`) | Firebase Test Lab, 6 devices, EN and AR, only when the commit message has `[test]` or the workflow is started by hand |
+| Robo crawl | Test Lab | with the instrumented run |
+| Coverage | `enableUnitTestCoverage = true` (JaCoCo) | `gradle createDebugUnitTestCoverageReport` |
+
+Stack: Kotlin 2.1, Compose BOM 2024.12.01, Room, CameraX, ONNX Runtime. No dependency injection framework (the view model builds `Repository.get(app)`), no mocking library.
+
+## Commands
+
+```
+gradle -p android testDebugUnitTest                  # local tests
+gradle -p android validateDebugScreenshotTest        # compare screenshots
+gradle -p android updateDebugScreenshotTest          # write new references
+gradle -p android assembleDebug assembleDebugAndroidTest
+gradle -p android createDebugUnitTestCoverageReport  # JaCoCo
+```
+
+Device tests: Actions, Android APK, Run workflow, or put `[test]` in a commit message. The free quota is about two runs a day.
+
+## Gaps still open
+
+- No navigation test (back handling, folder back, deep links): `AppViewModel.stack` has no unit test.
+- No state-restoration test (rotation, process death) for the camera and the markup screen.
+- Window-size sweep (400/610/900 dp) is not covered by screenshot tests.
+- No end-to-end journey test with UI Automator (share sheet, permission dialogs).
+- No real-camera test: Test Lab devices have no receipt in front of the lens.
