@@ -161,6 +161,10 @@ jobs:
           # The same app for 64-bit phones only: smaller, without the 32-bit libraries.
           gradle -p android assembleRelease -PoneAbi=arm64-v8a --console=plain > arm64.log 2>&1 || { grep -E "^e: |What went wrong|^   > " arm64.log | head -10; echo "::error::The 64-bit APK did not build"; exit 1; }
           cp "$APK" DocScan-64bit.apk
+          "$AAPT2" dump permissions DocScan-64bit.apk > permissions64.txt
+          if grep -q "android.permission.INTERNET" permissions64.txt; then
+            echo "::error::INTERNET permission found in the 64-bit APK"; exit 1
+          fi
           ls -l DocScan.apk DocScan-64bit.apk
           echo "::notice::APK sizes in MB: DocScan.apk $(( $(stat -c %s DocScan.apk) / 1048576 )), DocScan-64bit.apk $(( $(stat -c %s DocScan-64bit.apk) / 1048576 ))"
 

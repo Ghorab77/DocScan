@@ -266,9 +266,17 @@ class CleanupTest {
     }
 
     /** Sharpening works in place (no second page-sized array); it must still match the plain unsharp mask. */
-    @Test fun sharpenInPlaceMatchesReferenceAndKeepsTheInput() {
-        val w = 37; val h = 23
-        val rnd = Random(7)
+    @Test fun sharpenInPlaceMatchesReferenceAndKeepsTheInput() = checkSharpen(37, 23)
+
+    /** A tall page is cut into several row bands that run side by side: the band borders must not show. */
+    @Test fun sharpenOnATallImageMatchesReferenceAcrossBands() {
+        checkSharpen(29, 200)
+        checkSharpen(5, 101)
+        checkSharpen(3, 8)
+    }
+
+    private fun checkSharpen(w: Int, h: Int) {
+        val rnd = Random(7 + h)
         val px = IntArray(w * h) { rgb(rnd.nextInt(256), rnd.nextInt(256), rnd.nextInt(256)) }
         val b = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val amount = 0.6f
@@ -287,7 +295,7 @@ class CleanupTest {
                 val v = c shr s and 0xFF
                 exp = exp or ((v + amount * (v - sum / 81f) + 0.5f).toInt().coerceIn(0, 255) shl s)
             }
-            assertEquals("pixel $x,$y", exp, out[y * w + x])
+            assertEquals("pixel $x,$y of ${w}x$h", exp, out[y * w + x])
         }
     }
 
