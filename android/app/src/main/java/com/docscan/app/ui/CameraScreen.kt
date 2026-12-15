@@ -505,13 +505,16 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val qrShowing by rememberUpdatedState(qrValue != null)
     val captureNow by rememberUpdatedState({ capture() })
     val reviewing by rememberUpdatedState(review != null)
+    // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
+    // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
+    val busyShooting by rememberUpdatedState(capturing)
     DisposableEffect(granted) {
         if (!granted) return@DisposableEffect onDispose { }
         var prevLuma: IntArray? = null // analyser thread only
         var finder: PageSearch.Live? = null // analyser thread only
         analysis.setAnalyzer(executor) { proxy ->
             val m = modeNow
-            if (reviewing) { proxy.close(); return@setAnalyzer }
+            if (reviewing || busyShooting) { proxy.close(); return@setAnalyzer }
             if (m == ScanMode.QR) {
                 val media = proxy.image
                 if (media == null || qrShowing) { proxy.close(); return@setAnalyzer }
@@ -523,7 +526,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     .addOnCompleteListener { proxy.close() }
                 return@setAnalyzer
             }
-            val frame = smallUprightLuma(proxy)
+            // A frame that cannot be read must still be closed, or the camera stops delivering frames.
+            val frame = try { smallUprightLuma(proxy) } catch (t: Throwable) {
+                android.util.Log.w("DocScan", "analysis frame unreadable", t)
+                proxy.close()
+                return@setAnalyzer
+            }
             // The page's edges, from the corner model (the same one the taken photo goes through).
             // The rule-based finder only stands in when the model cannot load.
             val model = PageModel.get(context)
@@ -532,8 +540,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             if (live != null) {
                 runCatching {
                     val picture = uprightBitmap(proxy)
-                    edges = live.find(picture)
-                    picture.recycle()
+                    try { edges = live.find(picture) } finally { picture.recycle() }
                 }.onFailure { android.util.Log.w("DocScan", "live page search failed", it) }
             } else edges = Geometry.detectLuma(frame.luma, frame.w, frame.h)
             proxy.close()

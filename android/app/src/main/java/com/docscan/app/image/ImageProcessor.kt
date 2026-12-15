@@ -52,7 +52,13 @@ object ImageProcessor {
             ExifInterface.ORIENTATION_ROTATE_270 -> 270f
             else -> 0f
         }
-        return capSize(rotate(bitmap, degrees), maxSide)
+        // Free each full-size copy as soon as the next one exists: on a small phone the decoded photo,
+        // its turned copy and the capped copy would otherwise all be alive at once.
+        val turned = rotate(bitmap, degrees)
+        if (turned !== bitmap) bitmap.recycle()
+        val capped = capSize(turned, maxSide)
+        if (capped !== turned) turned.recycle()
+        return capped
     }
 
     fun decodeFile(file: File): Bitmap? = BitmapFactory.decodeFile(file.path)
@@ -67,18 +73,27 @@ object ImageProcessor {
      */
     fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true) {
         val source = decodeFile(store.source(page.id)) ?: return
-        val warped = Geometry.warp(source, Quad.fromJson(page.quad))
-        val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
-        val cropped = Cleanup.clean(warped, options).bitmap
-        val rotated = rotate(cropped, page.rotation * 90f)
-        val filtered = adjust(apply(page.scanFilter, rotated, page.soft), page.brightness, page.contrast)
-        val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store)
-        save(output, store.rendered(page.id))
-        val scale = 480f / max(output.width, output.height)
-        val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
-            output, (output.width * scale).roundToInt(), (output.height * scale).roundToInt(), true
-        ) else output
-        save(thumb, store.thumb(page.id), 80)
+        // Every step may hand back its input unchanged, so the pictures are collected without
+        // duplicates and freed together once the files are written (one page = several full-size copies).
+        val made = java.util.IdentityHashMap<Bitmap, Boolean>()
+        fun <T : Bitmap> T.kept(): T { made[this] = true; return this }
+        try {
+            source.kept()
+            val warped = Geometry.warp(source, Quad.fromJson(page.quad)).kept()
+            val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
+            val cropped = Cleanup.clean(warped, options).bitmap.kept()
+            val rotated = rotate(cropped, page.rotation * 90f).kept()
+            val filtered = adjust(apply(page.scanFilter, rotated, page.soft), page.brightness, page.contrast).kept()
+            val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store).kept()
+            save(output, store.rendered(page.id))
+            val scale = 480f / max(output.width, output.height)
+            val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
+                output, (output.width * scale).roundToInt(), (output.height * scale).roundToInt(), true
+            ).kept() else output
+            save(thumb, store.thumb(page.id), 80)
+        } finally {
+            made.keys.forEach { if (!it.isRecycled) it.recycle() }
+        }
     }
 
     /**

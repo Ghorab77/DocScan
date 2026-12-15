@@ -188,8 +188,9 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
             start = { BackLink(stringResource(R.string.pages_back), Color.White) { vm.back() } },
             end = { PillButton(stringResource(R.string.done)) { vm.back() } },
         )
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].id }) { i ->
-            val p = pages[i]
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages.getOrNull(it)?.id ?: it }) { i ->
+            // The pager can ask for a page index of the list before an edit (a page just deleted) for one more frame.
+            val p = pages.getOrNull(i) ?: return@HorizontalPager
             Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
                 val preview = if (adjusting && p.id == page.id) adjustPreview(p.brightness, p.contrast, brightness, contrast) else null
                 val before = if (flattened != null && p.id == flattened.id) curvedBefore(vm, flattened, p.rotation) else null

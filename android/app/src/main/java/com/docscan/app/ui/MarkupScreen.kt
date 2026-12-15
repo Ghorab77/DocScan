@@ -185,7 +185,8 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                     lastDab = n
                 }
                 Canvas(
-                    Modifier.fillMaxSize()
+                    // Tagged so a test can wait for the page picture before drawing on it.
+                    Modifier.fillMaxSize().testTag("markup_canvas")
                         .pointerInput(page.id, sign, base, whiteout) {
                             detectTapGestures { p ->
                                 val n = norm(p)

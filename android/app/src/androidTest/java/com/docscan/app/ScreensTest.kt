@@ -103,10 +103,11 @@ class ScreensTest {
         click(s(R.string.redact))
         waitText(s(R.string.done))
         rule.waitForIdle()
-        Thread.sleep(1500) // page picture loads
+        waitTag("markup_canvas", 60_000) // the page picture is drawn once it has loaded (slow phones take longer than a fixed wait)
+        rule.waitForIdle()
         rule.onRoot().performTouchInput { swipe(center - Offset(150f, 150f), center + Offset(150f, 150f), 400) }
         click(s(R.string.done))
-        waitFor("redaction saved") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.REDACT } }
+        waitFor("redaction saved", seconds = 120) { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.REDACT } }
 
         // Text of this page, table tab, close
         click(s(R.string.more_tools))
@@ -367,12 +368,13 @@ class ScreensTest {
         waitTag("tool_whiteout")
         rule.onAllNodesWithTag("tool_whiteout").onFirst().performClick()
         rule.waitForIdle()
-        Thread.sleep(1500) // page picture loads
+        waitTag("markup_canvas", 60_000) // the page picture is drawn once it has loaded (slow phones take longer than a fixed wait)
+        rule.waitForIdle()
         rule.onRoot().performTouchInput { swipe(center - Offset(120f, 0f), center + Offset(120f, 60f), 500) }
         click(s(R.string.undo))
         rule.onRoot().performTouchInput { swipe(center - Offset(120f, 0f), center + Offset(120f, 60f), 500) }
         click(s(R.string.done))
-        waitFor("white-out saved") { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.ERASE } }
+        waitFor("white-out saved", seconds = 120) { Mark.listFromJson(document(id)!!.pages.first().markup).any { it.kind == Mark.Kind.ERASE } }
     }
 
     @Test fun documentMenuSavesToPhotos() {
