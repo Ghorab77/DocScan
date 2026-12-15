@@ -759,13 +759,17 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 // The count in this language's digits (Arabic-Indic in Arabic).
                 val shotsText = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots) }
                 Box(Modifier.size(56.dp, 72.dp).clickable(enabled = shots > 0) { finish() }) {
-                    if (shots > 0) {
+                    // Like a stack of photos: a new shot lands on it with a spinner until the page is ready.
+                    if (shots > 0 || capturing) {
                         Box(Modifier.offset(6.dp, 0.dp).size(48.dp, 64.dp).rotate(6f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFDADDE3)))
                         Box(Modifier.offset(2.dp, 4.dp).size(48.dp, 64.dp).rotate(-3f).clip(RoundedCornerShape(RadiusInner)).background(Color(0xFFECEEF1)))
                         Box(Modifier.offset(4.dp, 6.dp).size(48.dp, 64.dp).clip(RoundedCornerShape(RadiusInner)).background(Color.White)) {
-                            lastThumb?.let { Image(it, pluralStringResource(R.plurals.captured_review, shots, shotsText), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                            if (shots > 0) lastThumb?.let { Image(it, pluralStringResource(R.plurals.captured_review, shots, shotsText), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                            if (capturing) Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                            }
                         }
-                        Box(
+                        if (shots > 0) Box(
                             Modifier.align(Alignment.TopEnd).offset(6.dp, (-8).dp).size(22.dp).clip(CircleShape).background(Accent),
                             contentAlignment = Alignment.Center,
                         ) { Text(shotsText, style = txt(12, FontWeight.Bold, Color.White), modifier = Modifier.testTag("shot_count")) }

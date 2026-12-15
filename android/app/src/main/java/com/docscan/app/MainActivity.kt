@@ -192,7 +192,8 @@ class MainActivity : FragmentActivity() {
             is Screen.Export -> WithDoc(documents, vm, s.docId) { doc -> ExportScreen(doc, vm) }
             Screen.Settings -> SettingsScreen(settings, vm)
         }
-        ProgressOverlay(vm.busy)
+        // The camera shows its own progress on the captured stack.
+        ProgressOverlay(vm.busy && vm.screen !is Screen.Camera)
         }
     }
 }
