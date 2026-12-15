@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -57,8 +58,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
 
-    var busy by mutableStateOf(false)
-        private set
+    /** How many actions are running; the whole app shows progress while this is above zero. */
+    private var running by mutableIntStateOf(0)
+    val busy: Boolean get() = running > 0
+
+    /** Runs [block] in the background and shows the app-wide progress meanwhile. */
+    private fun work(block: suspend () -> Unit) = viewModelScope.launch {
+        running++
+        try { block() } finally { running-- }
+    }
     var message by mutableStateOf<String?>(null)
 
     fun document(id: Long): DocumentWithPages? = documents.value?.find { it.document.id == id }
@@ -67,8 +75,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>, openText: Boolean = false) {
         back()
         if (pages.isEmpty()) return
-        viewModelScope.launch {
-            busy = true
+        work {
             try {
                 val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
                 val id = repo.addPages(docId, pages, tags, folder = if (docId == null) folder.orEmpty() else "") ?: return@launch
@@ -79,7 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (docId == null) open(Screen.Document(id))
                     open(Screen.Text(id, before.coerceAtMost((doc?.pages?.size ?: 1) - 1)))
                 } else if (docId == null) open(Screen.Document(id, askName = true))
-            } finally { busy = false }
+            } finally { }
         }
     }
 
@@ -88,8 +95,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importPdf(docId: Long?, uri: Uri?) {
         if (uri == null) return
-        viewModelScope.launch {
-            busy = true
+        work {
             val app = getApplication<Application>()
             try {
                 val id = repo.importPdf(docId, uri, folder = if (docId == null) folder.orEmpty() else "")
@@ -98,45 +104,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 message = app.getString(R.string.pdf_locked)
             } catch (t: Throwable) {
                 message = app.getString(R.string.import_failed, t.message ?: "")
-            } finally { busy = false }
+            } finally { }
         }
     }
 
-    fun merge(target: Long, others: List<Long>) = viewModelScope.launch { repo.merge(target, others) }
-    fun movePages(ids: List<String>, target: Long) = viewModelScope.launch { repo.movePages(ids, target) }
-    fun extractPages(ids: List<String>, title: String) = viewModelScope.launch {
+    fun merge(target: Long, others: List<Long>) = work { repo.merge(target, others) }
+    fun movePages(ids: List<String>, target: Long) = work { repo.movePages(ids, target) }
+    fun extractPages(ids: List<String>, title: String) = work {
         repo.copyPages(ids, null, title)?.let { open(Screen.Document(it)) }
     }
-    fun copyPages(ids: List<String>, target: Long) = viewModelScope.launch { repo.copyPages(ids, target) }
-    fun collage(docId: Long, ids: List<String>) = viewModelScope.launch {
-        busy = true
-        try { repo.collage(docId, ids) } finally { busy = false }
+    fun copyPages(ids: List<String>, target: Long) = work { repo.copyPages(ids, target) }
+    fun collage(docId: Long, ids: List<String>) = work {
+        repo.collage(docId, ids)
     }
-    fun deletePages(ids: List<String>) = viewModelScope.launch {
+    fun deletePages(ids: List<String>) = work {
         for (id in ids) repo.page(id)?.let { repo.deletePage(it) }
     }
     fun folders(docs: List<DocumentWithPages>) = repo.folderNames(docs)
     fun createFolder(name: String) = repo.createFolder(name)
-    fun setFolder(docId: Long, folder: String) = viewModelScope.launch { repo.setFolder(docId, folder) }
-    fun renameFolder(old: String, new: String) = viewModelScope.launch { repo.renameFolder(old, new); if (folder == old) folder = new.trim() }
-    fun deleteFolder(name: String) = viewModelScope.launch { repo.deleteFolder(name); if (folder == name) folder = null }
+    fun setFolder(docId: Long, folder: String) = work { repo.setFolder(docId, folder) }
+    fun renameFolder(old: String, new: String) = work { repo.renameFolder(old, new); if (folder == old) folder = new.trim() }
+    fun deleteFolder(name: String) = work { repo.deleteFolder(name); if (folder == name) folder = null }
 
     fun importPhotos(docId: Long?, uris: List<Uri>) {
         if (uris.isEmpty()) return
-        viewModelScope.launch {
-            busy = true
+        work {
             try {
                 val id = repo.importPhotos(docId, uris, if (docId == null) folder.orEmpty() else "")
                 if (docId == null && id != null) open(Screen.Document(id))
-            } finally { busy = false }
+            } finally { }
         }
     }
 
-    fun setFilter(page: PageEntity, filter: ScanFilter) = viewModelScope.launch { repo.setFilter(page, filter) }
-    fun rotate(page: PageEntity) = viewModelScope.launch { repo.rotate(page) }
-    fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = viewModelScope.launch { repo.setAdjust(page, brightness, contrast) }
-    fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = viewModelScope.launch { repo.setCleanup(page, options) }
-    fun setQuad(page: PageEntity, quad: Quad?) = viewModelScope.launch { repo.setQuad(page, quad) }
+    fun setFilter(page: PageEntity, filter: ScanFilter) = work { repo.setFilter(page, filter) }
+    fun rotate(page: PageEntity) = work { repo.rotate(page) }
+    fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = work { repo.setAdjust(page, brightness, contrast) }
+    fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = work { repo.setCleanup(page, options) }
+    fun setQuad(page: PageEntity, quad: Quad?) = work { repo.setQuad(page, quad) }
 
     /** Page ids being flattened right now (curved-page model, a second or so each). */
     var flattening by mutableStateOf(emptySet<String>())
@@ -145,7 +149,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun flattenCurve(page: PageEntity) {
         if (page.id in flattening) return
         flattening = flattening + page.id
-        viewModelScope.launch {
+        work {
             val ok = try { runCatching { repo.flattenCurve(page) }.getOrDefault(false) } finally { flattening = flattening - page.id }
             if (!ok) message = getApplication<Application>().getString(R.string.flatten_curve_failed)
             else flattened = page
@@ -157,7 +161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun undoFlattenCurve() {
         val before = flattened ?: return
         flattened = null
-        viewModelScope.launch { runCatching { repo.undoFlattenCurve(before, before.quad) } }
+        work { runCatching { repo.undoFlattenCurve(before, before.quad) } }
     }
 
     /** True when [page] has a curved photo kept by Uncurl, so it can be brought back any time. */
@@ -166,7 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Brings back the newest curved photo of [page], also long after its Uncurl (More sheet). */
     fun undoUncurl(page: PageEntity) {
         if (flattened?.id == page.id) flattened = null
-        viewModelScope.launch { runCatching { repo.undoFlattenCurve(page) } }
+        work { runCatching { repo.undoFlattenCurve(page) } }
     }
 
     /**
@@ -182,14 +186,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()
     }
 
-    fun setMarks(page: PageEntity, marks: List<Mark>) = viewModelScope.launch { repo.setMarks(page, marks) }
-    fun deletePage(page: PageEntity) = viewModelScope.launch { repo.deletePage(page) }
-    fun reorder(docId: Long, ids: List<String>) = viewModelScope.launch { repo.reorder(docId, ids) }
-    fun rename(docId: Long, title: String) = viewModelScope.launch { repo.rename(docId, title) }
-    fun setTags(docId: Long, tags: List<String>) = viewModelScope.launch { repo.setTags(docId, tags) }
+    fun setMarks(page: PageEntity, marks: List<Mark>) = work { repo.setMarks(page, marks) }
+    fun deletePage(page: PageEntity) = work { repo.deletePage(page) }
+    fun reorder(docId: Long, ids: List<String>) = work { repo.reorder(docId, ids) }
+    fun rename(docId: Long, title: String) = work { repo.rename(docId, title) }
+    fun setTags(docId: Long, tags: List<String>) = work { repo.setTags(docId, tags) }
     fun readAgain(doc: DocumentWithPages) = repo.readDocumentAgain(doc)
     fun readPageAgain(page: PageEntity) = repo.enqueueOcr(page.id)
-    fun deleteDocument(docId: Long) = viewModelScope.launch {
+    fun deleteDocument(docId: Long) = work {
         stack.removeAll { it !is Screen.Library && it !is Screen.Settings }
         repo.deleteDocument(docId)
     }
@@ -199,7 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * hand-over to the placing step still happens if the pad's window closes in the meantime.
      */
     fun saveSignature(bitmap: Bitmap, done: (String) -> Unit) {
-        viewModelScope.launch { done(repo.saveSignature(bitmap)) }
+        work { done(repo.saveSignature(bitmap)) }
     }
     fun signatures() = repo.store.signatureIds()
     fun deleteSignature(id: String) = repo.deleteSignature(id)
@@ -220,21 +224,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun saveToGallery(doc: DocumentWithPages, quality: com.docscan.app.export.Quality = com.docscan.app.export.Quality.BEST): Result<Int> =
         withContext(Dispatchers.IO) { runCatching { exporter.saveToGallery(doc, quality) } }
 
-    fun exportBackup(password: String, target: Uri) = viewModelScope.launch {
-        busy = true
+    fun exportBackup(password: String, target: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.exportBackup(password, target) }
             .fold({ app.getString(R.string.backup_done, it) }, { app.getString(R.string.export_failed, it.message ?: "") })
-        busy = false
     }
 
-    fun restoreBackup(password: String, source: Uri) = viewModelScope.launch {
-        busy = true
+    fun restoreBackup(password: String, source: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.restoreBackup(password, source) }.fold(
             { app.getString(R.string.restore_done, it) },
             { if (it is WrongPasswordException) app.getString(R.string.wrong_password) else app.getString(R.string.export_failed, it.message ?: "") },
         )
-        busy = false
     }
 }

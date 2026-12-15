@@ -182,11 +182,6 @@ fun LibraryScreen(
                         Text(stringResource(R.string.new_folder), style = txt(13, FontWeight.SemiBold, Muted))
                     }
                 }
-                if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.processing), style = txt(13, color = Sub))
-                }
             }
             when {
                 documents == null -> Unit

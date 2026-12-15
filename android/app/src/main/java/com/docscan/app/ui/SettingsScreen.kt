@@ -155,11 +155,6 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 Sep()
                 ValueRow(stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false)
             }
-            if (vm.busy) Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Accent)
-                Box(Modifier.width(8.dp))
-                Text(stringResource(R.string.working), style = txt(13, color = Sub))
-            }
         }
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp, top = 8.dp),

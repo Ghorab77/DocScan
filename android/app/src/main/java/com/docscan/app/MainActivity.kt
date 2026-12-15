@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import com.docscan.app.ui.LibraryScreen
 import com.docscan.app.ui.MarkupScreen
 import com.docscan.app.ui.PageViewerScreen
 import com.docscan.app.ui.PrimaryButton
+import com.docscan.app.ui.ProgressOverlay
 import com.docscan.app.ui.Screen
 import com.docscan.app.ui.SettingsScreen
 import com.docscan.app.ui.TextScreen
@@ -153,6 +155,7 @@ class MainActivity : FragmentActivity() {
         // Back inside a folder goes to the main list.
         BackHandler(enabled = vm.stack.size == 1 && vm.folder != null) { vm.folder = null }
 
+        Box(Modifier.fillMaxSize()) {
         when (val s = vm.screen) {
             Screen.Library -> LibraryScreen(
                 documents = documents,
@@ -188,6 +191,8 @@ class MainActivity : FragmentActivity() {
             is Screen.Text -> WithDoc(documents, vm, s.docId) { doc -> TextScreen(doc, s.index, ocrQueue, vm) }
             is Screen.Export -> WithDoc(documents, vm, s.docId) { doc -> ExportScreen(doc, vm) }
             Screen.Settings -> SettingsScreen(settings, vm)
+        }
+        ProgressOverlay(vm.busy)
         }
     }
 }
