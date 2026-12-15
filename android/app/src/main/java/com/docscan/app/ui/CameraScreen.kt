@@ -143,7 +143,6 @@ import java.text.NumberFormat
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -249,7 +248,7 @@ private fun uprightBitmap(proxy: ImageProxy): Bitmap {
     return out
 }
 
-private fun maxDelta(a: Quad, b: Quad): Float = (0 until 8).maxOf { abs(a.c[it] - b.c[it]) }
+private fun maxDelta(a: Quad, b: Quad): Float = PageSearch.drift(a, b)
 
 
 @OptIn(ExperimentalGetImage::class)
@@ -545,6 +544,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             } else edges = Geometry.detectLuma(frame.luma, frame.w, frame.h)
             proxy.close()
             val q = edges
+            val held = live?.held == true // the outline is the previous frame's, not a new look
             // Sharpness of the page area, change since the last frame, and (Book) a small picture of the spread.
             val sharp = if (q != null) Sharpness.laplacianVariance(frame.luma, frame.w, frame.h, q) else 0.0
             val prev = prevLuma
@@ -567,7 +567,8 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                 } else {
                     w.lost = 0
                     val prevQ = w.last
-                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.03f) w.stable + 1 else 0
+                    // A held outline is not a new look, so it does not count towards auto-capture.
+                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.03f) w.stable + (if (held) 0 else 1) else 0
                     val shotQ = w.lastShot
                     if (shotQ != null && maxDelta(q, shotQ) > 0.12f) w.armed = true
                     // Sharpness against this scene's recent best, so it compares across phones and pages.

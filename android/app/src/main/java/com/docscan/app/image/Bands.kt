@@ -13,9 +13,12 @@ internal object Bands {
     /** Fewer bands than this many rows each would cost more than they save. */
     private const val MIN_ROWS = 4
 
+    /** Most bands allowed; only the speed test lowers it, to time one band against many. */
+    @Volatile internal var limit = Int.MAX_VALUE
+
     /** The row ranges [from, until) that [height] rows are cut into. */
     fun split(height: Int): List<IntRange> {
-        val n = minOf(wanted, height / MIN_ROWS).coerceAtLeast(1)
+        val n = minOf(wanted, limit, height / MIN_ROWS).coerceAtLeast(1)
         return List(n) { (it * height / n) until ((it + 1) * height / n) }
     }
 

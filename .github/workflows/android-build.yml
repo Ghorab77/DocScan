@@ -92,6 +92,12 @@ jobs:
           import glob, xml.etree.ElementTree as ET
           n = sum(int(ET.parse(f).getroot().get("tests", 0)) for f in glob.glob("android/app/build/test-results/testDebugUnitTest/*.xml"))
           print(f"::notice::Local tests: {n} passed on GitHub (no device used)")
+          # Timings printed by RenderSpeedTest, so they show in the run without opening the reports.
+          for f in glob.glob("android/app/build/test-results/testDebugUnitTest/*RenderSpeedTest.xml"):
+              for el in ET.parse(f).getroot().iter("system-out"):
+                  for line in (el.text or "").splitlines():
+                      if line.startswith("::notice::Render speed"):
+                          print(line)
           PY
 
       - uses: actions/upload-artifact@v4

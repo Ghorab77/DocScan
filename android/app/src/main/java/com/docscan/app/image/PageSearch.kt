@@ -2,6 +2,7 @@ package com.docscan.app.image
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -101,6 +102,25 @@ object PageSearch {
     }
 
     /**
+     * How far the corners of [a] are from those of [b] (largest single move, share of the frame).
+     * The same outline counts as the same whichever corner is listed first, so a model that names
+     * the corners of a diamond-like page differently from one frame to the next does not look like
+     * a jump.
+     */
+    internal fun drift(a: Quad, b: Quad): Float {
+        var best = Float.MAX_VALUE
+        for (s in 0 until 4) {
+            var worst = 0f
+            for (i in 0 until 8) worst = max(worst, abs(a.c[i] - b.c[(i + s * 2) % 8]))
+            best = min(best, worst)
+        }
+        return best
+    }
+
+    /** Another turn must beat the current one by this much confidence to take over, or the outline flips between two near-equal guesses. */
+    private const val SWITCH_MARGIN = 0.05f
+
+    /**
      * The same search spread over live frames: each frame runs the look that worked last and, while
      * unsure, one more, so the viewfinder stays quick. Used from one thread.
      */
@@ -111,7 +131,12 @@ object PageSearch {
         private var last: Quad? = null
         private var missed = 0
 
+        /** True when the last [find] gave back the previous outline because this frame found nothing. */
+        var held = false
+            private set
+
         fun find(frame: Bitmap): Quad? {
+            held = false
             var best = look(model, frame, angle, null)
             var bestAngle = angle
             if (best == null || best.confidence < SURE) {
@@ -119,7 +144,9 @@ object PageSearch {
                 next = (next + 1) % all.size
                 if (other != angle) {
                     val better = look(model, frame, other, best)
-                    if (better !== best) { best = better; bestAngle = other }
+                    if (better != null && better !== best && (best == null || better.confidence >= best.confidence + SWITCH_MARGIN)) {
+                        best = better; bestAngle = other
+                    }
                 }
             }
             if (best != null && best.confidence >= PageModel.MIN_CONFIDENCE) {
@@ -127,7 +154,7 @@ object PageSearch {
                 return best.quad
             }
             // One missed frame keeps the outline, so it does not blink.
-            if (++missed <= 1) return last
+            if (++missed <= 1) { held = last != null; return last }
             last = null; angle = 0
             return null
         }
