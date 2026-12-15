@@ -78,7 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         work {
             try {
                 val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
-                val id = repo.addPages(docId, pages, tags, folder = if (docId == null) folder.orEmpty() else "") ?: return@launch
+                val id = repo.addPages(docId, pages, tags, folder = if (docId == null) folder.orEmpty() else "") ?: return@work
                 if (openText) {
                     // Text mode: read the new pages now (even when automatic reading is off) and show their text.
                     val doc = repo.document(id)
