@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -153,8 +155,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
             }
             Group {
                 if (usesImages) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.quality), style = txt(15), modifier = Modifier.weight(1f))
+                    ChoiceRow(stringResource(R.string.quality)) {
                         Segmented(
                             listOf(
                                 Quality.SMALL to stringResource(R.string.quality_small),
@@ -177,8 +178,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 }
                 if (picked == ExportFormat.PDF) {
                     Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.page_size), style = txt(15), modifier = Modifier.weight(1f))
+                    ChoiceRow(stringResource(R.string.page_size)) {
                         Segmented(
                             listOf(
                                 PageSize.FIT to stringResource(R.string.page_size_fit),
@@ -247,5 +247,18 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                 )
             }
         }
+    }
+}
+
+/** A setting's name and its choices on one line, or under each other when large text needs the room. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceRow(label: String, choices: @Composable () -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center,
+    ) {
+        Text(label, style = txt(15), modifier = Modifier.align(Alignment.CenterVertically).padding(end = 12.dp, top = 4.dp, bottom = 4.dp))
+        choices()
     }
 }

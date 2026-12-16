@@ -64,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -245,13 +247,31 @@ fun Header(
     start: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
 ) {
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 10.dp).heightIn(min = 44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { start() }
-        Text(title, style = txt(15, FontWeight.SemiBold, if (dark) Color.White else Ink), textAlign = TextAlign.Center, maxLines = 1)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { end() }
+    // The actions get their room first, so large text never breaks "Cancel" apart; the title takes what is
+    // left, in the middle of the screen when it fits there.
+    Layout(
+        content = {
+            Box { start() }
+            Text(
+                title, style = txt(15, FontWeight.SemiBold, if (dark) Color.White else Ink), textAlign = TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp),
+            )
+            Box { end() }
+        },
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 10.dp).heightIn(min = 44.dp),
+    ) { parts, limits ->
+        val free = limits.copy(minWidth = 0, minHeight = 0)
+        val first = parts[0].measure(free)
+        val last = parts[2].measure(free)
+        val middle = parts[1].measure(free.copy(maxWidth = (limits.maxWidth - first.width - last.width).coerceAtLeast(0)))
+        val width = limits.maxWidth
+        val height = maxOf(limits.minHeight, first.height, last.height, middle.height)
+        layout(width, height) {
+            val most = (width - last.width - middle.width).coerceAtLeast(first.width)
+            first.placeRelative(0, (height - first.height) / 2)
+            middle.placeRelative(((width - middle.width) / 2).coerceIn(first.width, most), (height - middle.height) / 2)
+            last.placeRelative(width - last.width, (height - last.height) / 2)
+        }
     }
 }
 
@@ -331,9 +351,9 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
                 (if (fill) Modifier.weight(1f) else Modifier)
                     .height(38.dp).clip(RoundedCornerShape(RadiusElement))
                     .background(if (on) Color.White else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = 12.dp),
+                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = if (fill) 6.dp else 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1) }
+            ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

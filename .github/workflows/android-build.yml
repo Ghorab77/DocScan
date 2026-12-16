@@ -118,6 +118,8 @@ jobs:
             done
             exit 1
           fi
+          # Pictures of the whole screens (WholeScreensTest), drawn documents only.
+          (cd android/app/build/screens && zip -q "$GITHUB_WORKSPACE/DocScan-screens.zip" ./*.png)
           python - <<'PY'
           import glob, xml.etree.ElementTree as ET
           n = sum(int(ET.parse(f).getroot().get("tests", 0)) for f in glob.glob("android/app/build/test-results/testDebugUnitTest/*.xml"))
@@ -238,7 +240,7 @@ jobs:
           gh release delete android-latest --cleanup-tag -y || true
           # GitHub can take a moment to drop the old tag: try again, and say why if it still fails.
           for i in 1 2 3 4 5; do
-            if gh release create android-latest DocScan.apk DocScan-64bit.apk \
+            if gh release create android-latest DocScan.apk DocScan-64bit.apk DocScan-screens.zip \
               --title "DocScan for Android (build ${{ github.run_number }})" \
               --target "${{ github.sha }}" \
               --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. On most phones from the last years, DocScan-64bit.apk is the smaller download; if it will not install, use DocScan.apk. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone. SHA-256: DocScan.apk $(sha256sum DocScan.apk | cut -d' ' -f1), DocScan-64bit.apk $(sha256sum DocScan-64bit.apk | cut -d' ' -f1)." 2> release.err; then

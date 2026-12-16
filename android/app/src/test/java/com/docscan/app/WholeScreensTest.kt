@@ -1,0 +1,145 @@
+package com.docscan.app
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.docscan.app.data.AppDatabase
+import com.docscan.app.data.KeptScan
+import com.docscan.app.data.NewPage
+import com.docscan.app.data.Repository
+import com.docscan.app.data.ScanFilter
+import com.docscan.app.ocr.OcrLine
+import com.docscan.app.ocr.toJson
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The whole app on Robolectric with two drawn documents: opens the main screens, uses them, and keeps a
+ * picture of each in build/screens (published next to the APK as DocScan-screens.zip).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xhdpi")
+class WholeScreensTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+    private val repo get() = Repository.get(app)
+
+    /** The repository and database are single instances: give this test its own, and leave none behind. */
+    private fun forget() = listOf(Repository::class.java, AppDatabase::class.java).forEach { c ->
+        c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    }
+
+    @Before fun fill() {
+        forget()
+        // No models here: no text reading, page finding or turning.
+        repo.settings.apply { autoOcr = false; autoRotate = false; autoCrop = false; autoClean = false }
+        add("Electricity bill", listOf("Electricity bill", "Account 4471", "Total 1250"))
+        add("فاتورة المياه", listOf("إيصال رقم ٤٤٧١", "المجموع ١٢٥٠"))
+    }
+
+    @After fun leave() = forget()
+
+    private fun page(lines: List<String>): Bitmap = Bitmap.createBitmap(900, 1270, Bitmap.Config.ARGB_8888).also { b ->
+        val canvas = Canvas(b)
+        canvas.drawColor(Color.WHITE)
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 64f }
+        lines.forEachIndexed { i, line -> canvas.drawText(line, 80f, 160f + i * 120f, ink) }
+        ink.color = Color.LTGRAY
+        for (i in 0 until 12) canvas.drawRect(80f, 560f + i * 52f, 820f - (i % 3) * 120f, 576f + i * 52f, ink)
+    }
+
+    private fun add(title: String, lines: List<String>) = runBlocking {
+        val id = repo.addPages(null, listOf(NewPage(repo.saveCapture(page(lines)), null)), filter = ScanFilter.ORIGINAL, title = title)!!
+        val read = lines.mapIndexed { i, l -> OcrLine(l, 0.1f, 0.1f + i * 0.1f, 0.6f, if (i == 0) 0.06f else 0.04f) }
+        AppDatabase.get(app).dao().setPageText(repo.document(id)!!.pages.single().id, lines.joinToString("\n"), read.toJson())
+    }
+
+    private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun wait(text: String) { rule.waitUntil(20_000) { shown(text) }; rule.waitForIdle() }
+    private fun tap(text: String) { wait(text); rule.onAllNodesWithText(text).onFirst().performClick(); rule.waitForIdle() }
+
+    /** Every window (the screen and a sheet over it) drawn into one picture. */
+    private fun picture(scenario: ActivityScenario<MainActivity>, name: String) = scenario.onActivity { activity ->
+        val screen = activity.window.decorView
+        val out = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        for (view in WindowInspector.getGlobalWindowViews()) {
+            val params = view.layoutParams as? WindowManager.LayoutParams
+            if (params != null && view !== screen && params.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0) canvas.drawColor(0x66000000)
+            view.draw(canvas)
+        }
+        File("build/screens").apply { mkdirs() }.let { dir -> File(dir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    private fun walk(lang: String) = ActivityScenario.launch(MainActivity::class.java).use { s ->
+        fun text(id: Int): String { var t = ""; s.onActivity { t = it.getString(id) }; return t }
+        wait("Electricity bill")
+        picture(s, "$lang-1-library")
+
+        // Typed without the hamza and with plain digits; the page has both.
+        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("ايصال رقم 4471")
+        rule.waitUntil(20_000) { shown("فاتورة المياه") && !shown("Electricity bill") }
+        picture(s, "$lang-2-search")
+        tap("فاتورة المياه")
+        wait(text(R.string.save_share))
+        picture(s, "$lang-3-document")
+
+        rule.onAllNodesWithText("فاتورة المياه").onFirst().performClick() // the title opens Rename
+        wait(text(R.string.rename))
+        val name = s.let { var t = ""; it.onActivity { a -> t = a.getString(R.string.use_name, "إيصال رقم ٤٤٧١") }; t }
+        picture(s, "$lang-4-rename")
+        tap(name)
+        tap(text(R.string.save))
+        wait("إيصال رقم ٤٤٧١")
+
+        tap(text(R.string.save_share))
+        wait(text(R.string.page_size))
+        rule.onAllNodesWithText(text(R.string.page_size)).onFirst().performScrollTo()
+        tap("A4")
+        picture(s, "$lang-5-export")
+    }
+
+    @Test fun everydayUseInEnglish() = walk("en")
+
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
+    @Test fun everydayUseInArabic() = walk("ar")
+
+    @Config(fontScale = 1.5f)
+    @Test fun everydayUseWithLargeText() = walk("large")
+
+    @Test fun aScanCutOffIsOfferedBack() {
+        val photo = repo.saveCapture(page(listOf("Lease")))
+        KeptScan.write(repo.captureDir(), KeptScan(null, listOf("DOCUMENT"), listOf(NewPage(photo, null))))
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            wait(app.getString(R.string.left_title))
+            picture(s, "en-6-continue")
+            tap(app.getString(R.string.cap_discard))
+            rule.waitUntil(20_000) { !shown(app.getString(R.string.left_title)) }
+        }
+        assertEquals(false, photo.exists())
+        assertNull(KeptScan.read(repo.captureDir()))
+    }
+}

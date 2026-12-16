@@ -127,7 +127,7 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) ->
                 ) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(info.title, style = txt(16, FontWeight.SemiBold, Color.White), maxLines = 1, modifier = Modifier.semantics { heading() })
-                    Text(info.subtitle, style = txt(12, color = Faint), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(info.subtitle, style = txt(12, color = Faint), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.size(48.dp))
             }
