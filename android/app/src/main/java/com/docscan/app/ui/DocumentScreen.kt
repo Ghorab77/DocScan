@@ -227,7 +227,7 @@ fun DocumentScreen(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp), strokeWidth = 2.dp, color = Accent,
                         )
                     }
-                    Text("${i + 1}", style = txt(12, FontWeight.SemiBold, Muted))
+                    Text(localNumber(i + 1), style = txt(12, FontWeight.SemiBold, Muted))
                 }
             }
         }

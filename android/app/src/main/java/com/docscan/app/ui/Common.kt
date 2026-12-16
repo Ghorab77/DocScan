@@ -366,9 +366,21 @@ fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: ()
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
-        Text(label, style = txt(11, FontWeight.Medium, color), maxLines = 1)
+        // Two lines for large text: "Add pages" must not become "Add".
+        Text(label, style = txt(11, FontWeight.Medium, color), maxLines = 2, textAlign = TextAlign.Center)
     }
 }
+
+/** [n] in the digits of the app's language, like the dates next to it. */
+@Composable
+internal fun localNumber(n: Int): String =
+    java.text.NumberFormat.getIntegerInstance(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(n)
+
+/** The app's switch colours: blue when on, plain grey when off. */
+@Composable
+internal fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(
+    checkedTrackColor = Accent, uncheckedTrackColor = Control, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White,
+)
 
 /** White rounded group with hairline border (settings, export options). */
 @Composable

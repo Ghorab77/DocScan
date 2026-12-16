@@ -244,7 +244,7 @@ private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, su
             Text(label, style = txt(16))
             if (sub != null) Text(sub, style = txt(12, color = Sub), modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(value, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Control, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
+        Switch(value, null, enabled = enabled, colors = switchColors())
     }
 }
 

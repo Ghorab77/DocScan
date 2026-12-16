@@ -249,7 +249,7 @@ private fun FolderTile(name: String, count: Int, onClick: () -> Unit) {
         Icon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = Accent)
         Column {
             Text(name, style = txt(14, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-            Text("$count", style = txt(12, color = Sub))
+            Text(localNumber(count), style = txt(12, color = Sub))
         }
     }
 }
@@ -284,7 +284,7 @@ private fun DocCard(doc: DocumentWithPages, onClick: () -> Unit) {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xC70F1115))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) { Text("${doc.pages.size}", style = txt(11, FontWeight.SemiBold, Color.White)) }
+            ) { Text(localNumber(doc.pages.size), style = txt(11, FontWeight.SemiBold, Color.White)) }
         }
         Text(doc.document.title, style = txt(14, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(friendlyDate(doc.document.updatedAt), style = txt(12, color = Sub), maxLines = 1)

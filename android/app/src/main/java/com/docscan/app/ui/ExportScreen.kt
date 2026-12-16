@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -169,7 +168,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                     Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.watermark), style = txt(15), modifier = Modifier.weight(1f))
-                        Switch(marked, { marked = it }, colors = SwitchDefaults.colors(checkedTrackColor = Accent), modifier = Modifier.testTag("watermark_switch"))
+                        Switch(marked, { marked = it }, colors = switchColors(), modifier = Modifier.testTag("watermark_switch"))
                     }
                     if (marked) OutlinedTextField(
                         watermark, { watermark = it }, label = { Text(stringResource(R.string.watermark_text)) }, singleLine = true,
@@ -190,7 +189,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                     Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.password_protect), style = txt(15), modifier = Modifier.weight(1f))
-                        Switch(locked, { locked = it }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
+                        Switch(locked, { locked = it }, colors = switchColors())
                     }
                     if (locked) OutlinedTextField(
                         password, { password = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
