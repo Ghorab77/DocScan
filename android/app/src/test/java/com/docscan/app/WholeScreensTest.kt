@@ -94,7 +94,7 @@ class WholeScreensTest {
         File("build/screens").apply { mkdirs() }.let { dir -> File(dir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
-    private fun walk(lang: String) = ActivityScenario.launch(MainActivity::class.java).use { s ->
+    private fun walk(lang: String): Unit = ActivityScenario.launch(MainActivity::class.java).use { s ->
         fun text(id: Int): String { var t = ""; s.onActivity { t = it.getString(id) }; return t }
         wait("Electricity bill")
         picture(s, "$lang-1-library")
@@ -120,6 +120,7 @@ class WholeScreensTest {
         rule.onAllNodesWithText(text(R.string.page_size)).onFirst().performScrollTo()
         tap("A4")
         picture(s, "$lang-5-export")
+        Unit
     }
 
     @Test fun everydayUseInEnglish() = walk("en")
