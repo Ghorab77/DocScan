@@ -3,7 +3,16 @@
 Every point of `offline_scanner_full_stack_plan.md` and `docs/capture-quality-plan.md` was checked against the
 Android code. The capture-quality plan is complete. This is what was still open.
 
-## To do
+## Done (16 December 2026, c8f0fd3)
+
+All twelve points below are built. 126 local tests and 34 screenshots pass; 65 phone tests pass on each of six
+Firebase devices (Android 8 and 15, English and Arabic) with no retry. The question about a cut-off scan, sharing
+into the app, the A4 and Letter PDFs and the shortcut have local tests only.
+
+Not seen again: one `ArrayIndexOutOfBoundsException` (index -26) in a phone test on 11 December, with no DocScan
+code in its trace.
+
+## The work
 
 | # | Work | From | Done when |
 |---|---|---|---|
