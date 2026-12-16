@@ -17,6 +17,7 @@ import com.docscan.app.data.Tags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,9 @@ class CameraTest {
         assumeTrue("Device has no camera", context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
         repo.settings.autoCapture = false // exact shot counts below
     }
+
+    /** Shots a test leaves behind would be offered back ("Continue your last scan?") when the next one starts. */
+    @After fun forgetShots() { repo.captureDir().listFiles()?.forEach { it.delete() } }
 
     /** Press the shutter and wait for the captured-count badge to show [expected]. */
     private fun shoot(expected: Int) {

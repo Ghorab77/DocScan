@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,13 +69,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.data.SearchText
 import com.docscan.app.data.Tags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.docscan.app.image.PageStore
 
 @Composable
 fun LibraryScreen(
     documents: List<DocumentWithPages>?,
-    busy: Boolean,
     vm: AppViewModel,
     onOpen: (Long) -> Unit,
     onScan: () -> Unit,
@@ -93,10 +96,17 @@ fun LibraryScreen(
     val q = query.trim()
     val all = documents.orEmpty()
     val folders = vm.folders(all)
+    // Every document's name and text, made comparable away from the screen's thread.
+    val index by produceState(emptyMap<Long, String>(), all, q.isNotEmpty()) {
+        if (q.isNotEmpty()) value = withContext(Dispatchers.Default) {
+            all.associate { it.document.id to SearchText.fold(it.document.title + "\n" + it.allText) }
+        }
+    }
+    val wanted = remember(q) { SearchText.fold(q) }
     // A search looks everywhere; otherwise show the open folder (or the documents outside folders).
     val shown = all.filter {
         (chip.isEmpty() || chip in it.document.tagList) &&
-            (if (q.isEmpty()) it.document.folder == folder.orEmpty() else it.document.title.contains(q, true) || it.allText.contains(q, true))
+            (if (q.isEmpty()) it.document.folder == folder.orEmpty() else it.document.title.contains(q, true) || index[it.document.id]?.contains(wanted) == true)
     }
     val chips = listOf("") + (Tags.builtIn + all.flatMap { it.document.tagList }).distinct()
 

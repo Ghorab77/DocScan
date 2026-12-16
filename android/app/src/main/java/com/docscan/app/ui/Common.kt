@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -322,14 +324,14 @@ fun SecondaryButton(
 /** iOS-style segmented control. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, fill: Boolean = false, onSelect: (T) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(RadiusElement)).background(Divider).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.clip(RoundedCornerShape(RadiusElement)).background(Divider).padding(3.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((value, label) in options) {
             val on = value == selected
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier)
                     .height(38.dp).clip(RoundedCornerShape(RadiusElement))
                     .background(if (on) Color.White else Color.Transparent)
-                    .clickable { onSelect(value) }.padding(horizontal = 12.dp),
+                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1) }
         }

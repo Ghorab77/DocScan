@@ -10,10 +10,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.data.KeptScan
 import com.docscan.app.data.NewPage
 import com.docscan.app.data.PageEntity
 import com.docscan.app.data.Repository
@@ -22,6 +24,8 @@ import com.docscan.app.data.WrongPasswordException
 import com.docscan.app.export.ExportFormat
 import com.docscan.app.export.ExportOptions
 import com.docscan.app.export.Exporter
+import com.docscan.app.image.Geometry
+import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.Mark
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.CancellationException
@@ -151,12 +155,83 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Waits until the text of the document's pages is read, so its PDF is searchable: at most 8 s and
-     * 2 s a page, and not at all when automatic reading is off.
+     * 2 s a page, and not at all when automatic reading is off. False when some text is still missing then.
      */
-    suspend fun awaitText(docId: Long) {
-        if (!repo.settings.autoOcr) return
+    suspend fun awaitText(docId: Long): Boolean {
+        if (!repo.settings.autoOcr) return true
         val ids = repo.document(docId)?.pages?.map { it.id }.orEmpty()
-        withTimeoutOrNull(8_000L + 2_000L * ids.size) { ocrQueue.first { queue -> ids.none { it in queue } } }
+        return withTimeoutOrNull(8_000L + 2_000L * ids.size) { ocrQueue.first { queue -> ids.none { it in queue } } } != null
+    }
+
+    /** [awaitText], and a word about it when the file will lack some text. */
+    suspend fun awaitTextOrSay(docId: Long) {
+        if (!awaitText(docId)) withContext(Dispatchers.Main) { message = getApplication<Application>().getString(R.string.text_not_ready) }
+    }
+
+    /** The document with its text read: a file made from it must not be without the text of a page just scanned. */
+    private suspend fun readyFor(doc: DocumentWithPages, format: ExportFormat): DocumentWithPages {
+        awaitUpright(doc.document.id)
+        if (format != ExportFormat.IMAGES) awaitTextOrSay(doc.document.id)
+        return repo.document(doc.document.id) ?: doc
+    }
+
+    /** A scan cut off when the app was closed, until the person continues or discards it. */
+    var leftover by mutableStateOf(KeptScan.read(repo.captureDir()))
+        private set
+
+    /** Opens the camera with the pages of the [leftover] scan. */
+    fun continueLeftover() {
+        val kept = leftover ?: return
+        leftover = null
+        work {
+            val docId = kept.docId?.takeIf { repo.document(it) != null }
+            val camera = Screen.Camera(docId)
+            val thumb = withContext(Dispatchers.Default) {
+                runCatching {
+                    val last = kept.pages.last()
+                    val photo = ImageProcessor.decodeUpright(getApplication<Application>(), Uri.fromFile(last.photo), 600)!!
+                    ImageProcessor.capSize(ImageProcessor.rotate(Geometry.warp(photo, last.quad), last.rotation * 90f), 200).asImageBitmap()
+                }.getOrNull()
+            }
+            scan = CameraScan(camera).apply {
+                pages += kept.pages
+                usedModes += ScanMode.entries.filter { it.name in kept.modes }
+                lastThumb = thumb
+            }
+            saveSession = null
+            if (docId != null) { awaitListed(docId); open(Screen.Document(docId)) }
+            open(camera)
+        }
+    }
+
+    fun discardLeftover() {
+        val kept = leftover ?: return
+        leftover = null
+        kept.pages.forEach { it.photo.delete() }
+        KeptScan.clear(repo.captureDir())
+    }
+
+    /** Photos and PDFs shared from another app: the photos become one document, every PDF its own. */
+    fun receive(uris: List<Uri>) = work {
+        val app = getApplication<Application>()
+        val made = ArrayList<Long>()
+        var problem: String? = null
+        suspend fun add(make: suspend () -> Long?) {
+            try { make()?.let { made += it } }
+            catch (c: CancellationException) { throw c }
+            catch (_: SecurityException) { problem = app.getString(R.string.pdf_locked) }
+            catch (t: Throwable) { Log.w("DocScan", "shared file", t); problem = app.getString(R.string.shared_failed) }
+        }
+        val (pdfs, photos) = withContext(Dispatchers.IO) {
+            uris.partition { runCatching { app.contentResolver.getType(it) }.getOrNull() == "application/pdf" }
+        }
+        if (photos.isNotEmpty()) add { repo.importPhotos(null, photos) }
+        pdfs.forEach { pdf -> add { repo.importPdf(null, pdf) } }
+        if (made.isEmpty()) { message = problem ?: app.getString(R.string.shared_failed); return@work }
+        awaitListed(made.last())
+        // The camera may hold pages not saved yet: stay there.
+        if (made.size > 1 || screen is Screen.Camera) message = problem ?: app.getString(R.string.shared_added)
+        else { problem?.let { message = it }; open(Screen.Document(made.single())) }
     }
 
     /** Folder open in the library; null = the main list. */
@@ -279,12 +354,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun export(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions): Result<Intent> = withContext(Dispatchers.IO) {
         val app = getApplication<Application>()
-        runCatching { exporter.export(doc, format, options) { app.getString(R.string.page_n, it) } }
+        runCatching { exporter.export(readyFor(doc, format), format, options) { app.getString(R.string.page_n, it) } }
     }
 
     suspend fun saveExport(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, target: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         val app = getApplication<Application>()
-        runCatching { exporter.saveTo(doc, format, options, target) { app.getString(R.string.page_n, it) } }
+        runCatching { exporter.saveTo(readyFor(doc, format), format, options, target) { app.getString(R.string.page_n, it) } }
     }
 
     /** Writes a PDF straight into the phone's Downloads folder. */

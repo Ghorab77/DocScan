@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,15 +50,21 @@ import com.docscan.app.ui.Ground
 import com.docscan.app.ui.LibraryScreen
 import com.docscan.app.ui.MarkupScreen
 import com.docscan.app.ui.PageViewerScreen
+import com.docscan.app.ui.PickerSheet
 import com.docscan.app.ui.PrimaryButton
 import com.docscan.app.ui.ProgressOverlay
 import com.docscan.app.ui.Screen
 import com.docscan.app.ui.SettingsScreen
+import com.docscan.app.ui.SheetButton
+import com.docscan.app.ui.Sub
 import com.docscan.app.ui.TextScreen
 import com.docscan.app.ui.txt
+import java.text.NumberFormat
 
 class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
+    /** What another app or the icon's shortcut asked for, done once the app is unlocked. */
+    private var incoming by mutableStateOf<Incoming?>(null)
     private lateinit var settings: AppSettings
 
     override fun attachBaseContext(newBase: Context) {
@@ -73,6 +80,9 @@ class MainActivity : FragmentActivity() {
         AppLock.protect(this, settings.appLock)
         locked = AppLock.shouldAsk(settings.appLock, savedInstanceState != null, SystemClock.elapsedRealtime())
         if (locked) AppLock.closed() else AppLock.opened()
+
+        if (savedInstanceState == null) incoming = Incoming.from(intent, "$packageName.files")
+        addOnNewIntentListener { Incoming.from(it, "$packageName.files")?.let { asked -> incoming = asked } }
 
         setContent {
             DocScanTheme {
@@ -142,14 +152,41 @@ class MainActivity : FragmentActivity() {
         // Back inside a folder goes to the main list.
         BackHandler(enabled = vm.stack.size == 1 && vm.folder != null) { vm.folder = null }
 
+        // A scan cut off last time is settled first: a new one would replace it.
+        var leftoverHidden by remember { mutableStateOf(false) }
+        fun scan(docId: Long?) { if (vm.leftover != null) leftoverHidden = false else vm.open(Screen.Camera(docId)) }
+
+        LaunchedEffect(incoming) {
+            when (val asked = incoming) {
+                null -> Unit
+                Incoming.Scan -> if (vm.screen !is Screen.Camera) scan(null)
+                is Incoming.Files -> vm.receive(asked.uris)
+            }
+            incoming = null
+        }
+
+        val leftover = vm.leftover
+        if (leftover != null && !leftoverHidden) PickerSheet(
+            title = stringResource(R.string.left_title), onDismiss = { leftoverHidden = true },
+            buttons = {
+                SheetButton(stringResource(R.string.cap_discard)) { vm.discardLeftover() }
+                SheetButton(stringResource(R.string.left_continue), primary = true) { vm.continueLeftover() }
+            },
+        ) {
+            val n = leftover.pages.size
+            Text(
+                pluralStringResource(R.plurals.left_body, n, NumberFormat.getIntegerInstance(resources.configuration.locales[0]).format(n)),
+                style = txt(15, color = Sub),
+            )
+        }
+
         Box(Modifier.fillMaxSize()) {
         when (val s = vm.screen) {
             Screen.Library -> LibraryScreen(
                 documents = documents,
-                busy = vm.busy,
                 vm = vm,
                 onOpen = { vm.open(Screen.Document(it)) },
-                onScan = { vm.open(Screen.Camera(null)) },
+                onScan = { scan(null) },
                 onImport = { importPhotos(null) },
                 onImportPdf = { importPdf(null) },
                 onSettings = { vm.open(Screen.Settings) },
@@ -158,7 +195,7 @@ class MainActivity : FragmentActivity() {
             is Screen.Document -> WithDoc(documents, vm, s.id) { doc ->
                 DocumentScreen(
                     doc, ocrQueue, vm,
-                    onAddPages = { vm.open(Screen.Camera(doc.document.id)) },
+                    onAddPages = { scan(doc.document.id) },
                     onImport = { importPhotos(doc.document.id) },
                     onImportPdf = { importPdf(doc.document.id) },
                 )

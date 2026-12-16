@@ -104,9 +104,13 @@ class SecurityTest {
     }
 
     @Test fun aBackupCannotNameFilesOutsideItself() {
-        runBlocking { document("../evil") }
+        runBlocking { document("page-1"); document("../evil") }
+        val pages = File(context.filesDir, "pages").list()!!.size
         val bytes = written { backup.export("a long password", it) }
         try { restore(bytes, "a long password"); fail("The backup was accepted") } catch (_: IllegalStateException) { }
+        // The document restored before the bad one is taken out again, with its pictures.
+        assertEquals(2, runBlocking { db.dao().allDocuments() }.size)
+        assertEquals(pages, File(context.filesDir, "pages").list()!!.size)
     }
 
     @Test fun oldReadableCopiesAreRemovedFromTheCache() {

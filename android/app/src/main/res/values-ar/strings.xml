@@ -345,6 +345,5 @@
     <string name="licence_use_room">يحفظ قائمة مستنداتك</string>
     <string name="licence_use_androidx">أساسيات التطبيق، القفل بالبصمة، اتجاه الصور</string>
     <string name="licence_use_kotlin">لغة البرمجة والعمل في الخلفية</string>
-    <string name="licence_use_plex">خط الواجهة</string>
     <string name="licence_use_noto">النص في ملفات PDF</string>
 </resources>

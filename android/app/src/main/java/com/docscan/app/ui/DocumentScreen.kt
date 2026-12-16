@@ -82,7 +82,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
+import com.docscan.app.data.SmartTitle
 import com.docscan.app.data.Tags
+import com.docscan.app.ocr.ocrLinesFromJson
 import com.docscan.app.image.PageStore
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -267,6 +269,14 @@ fun DocumentScreen(
                 title, { title = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("title_field"),
             )
+            // The page's own heading, one tap away.
+            val heading = remember(doc) { SmartTitle.from(ocrLinesFromJson(doc.orderedPages.firstOrNull()?.ocrJson)) }
+            if (heading != null && heading != title.text) Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { title = TextFieldValue(heading, TextRange(heading.length)) }
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { Text(stringResource(R.string.use_name, heading), style = txt(15, FontWeight.Medium, Accent)) }
             // The sheet composes its content in its own window: ask for focus once the field is there.
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         }

@@ -3,6 +3,8 @@ package com.docscan.app.data
 import android.content.Context
 import android.net.Uri
 import com.docscan.app.image.PageStore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -108,6 +110,10 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
     suspend fun restore(password: String, source: Uri): Int {
         val tmp = File(context.cacheDir, "restore.bin")
         val work = File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
+        // What was added so far, taken out again when a later step fails (a full phone).
+        val newDocs = ArrayList<Long>()
+        val newPages = ArrayList<String>()
+        val newSignatures = ArrayList<File>()
         try {
             (context.contentResolver.openInputStream(source) ?: error("Cannot read the file")).use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
@@ -147,8 +153,8 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 ZipInputStream(CipherInputStream(LimitedInput(input, bodyLen - headerLen), cipher)).use { zip ->
                     while (true) {
                         val e = zip.nextEntry ?: break
-                        val out = File(work, e.name)
-                        if (!out.canonicalPath.startsWith(work.canonicalPath + File.separator)) continue
+                        val out = File(work, e.name).canonicalFile
+                        if (!out.path.startsWith(work.canonicalPath + File.separator)) continue
                         out.parentFile?.mkdirs()
                         out.outputStream().use { copyBounded(zip, it, work) }
                     }
@@ -159,7 +165,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
             val manifest = JSONObject(File(work, "manifest.json").readText())
             File(work, "signatures").listFiles()?.forEach { f ->
                 val target = store.signature(f.nameWithoutExtension)
-                if (!target.exists()) f.copyTo(target)
+                if (!target.exists()) { newSignatures += target; f.copyTo(target) }
             }
             val docs = manifest.getJSONArray("documents")
             for (i in 0 until docs.length()) {
@@ -167,14 +173,14 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 val docId = dao.insertDocument(DocumentEntity(
                     title = d.getString("title"), createdAt = d.getLong("createdAt"),
                     updatedAt = d.getLong("updatedAt"), tags = d.optString("tags"), folder = d.optString("folder"),
-                ))
+                )).also { newDocs += it }
                 val pages = d.getJSONArray("pages")
                 val list = (0 until pages.length()).map { k ->
                     val p = pages.getJSONObject(k)
                     val oldId = p.getString("id")
                     // The id names a folder: one like "../.." must not reach the app's other files.
                     if (!oldId.matches(SAFE_ID)) error("Unexpected page in the backup")
-                    val newId = UUID.randomUUID().toString()
+                    val newId = UUID.randomUUID().toString().also { newPages += it }
                     File(work, "pages/$oldId").listFiles()?.forEach { f -> f.copyTo(File(store.folder(newId), f.name), overwrite = true) }
                     PageEntity(
                         id = newId, documentId = docId, position = p.getInt("position"),
@@ -189,6 +195,13 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 dao.insertPages(list)
             }
             return docs.length()
+        } catch (t: Throwable) {
+            withContext(NonCancellable) {
+                newDocs.forEach { runCatching { dao.deleteDocument(it) } }
+                newPages.forEach { store.delete(it) }
+                newSignatures.forEach { it.delete() }
+            }
+            throw t
         } finally {
             tmp.delete()
             work.deleteRecursively()

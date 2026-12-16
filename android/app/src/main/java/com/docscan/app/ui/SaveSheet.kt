@@ -126,7 +126,7 @@ internal class SaveSession(val key: String, name: String, format: SaveFormat = S
     /** The document as it is now: its pages the right way up and, for a PDF, their text read. */
     suspend fun document(vm: AppViewModel, id: Long): DocumentWithPages {
         vm.awaitUpright(id)
-        if (format == SaveFormat.PDF) vm.awaitText(id)
+        if (format == SaveFormat.PDF) vm.awaitTextOrSay(id)
         return checkNotNull(vm.repo.document(id)) { "The document is gone" }
     }
 

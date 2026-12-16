@@ -333,6 +333,5 @@
     <string name="licence_use_room">Stores your documents list</string>
     <string name="licence_use_androidx">App basics, fingerprint lock, photo orientation</string>
     <string name="licence_use_kotlin">Programming language and background work</string>
-    <string name="licence_use_plex">Interface font</string>
     <string name="licence_use_noto">Text in PDFs</string>
 </resources>

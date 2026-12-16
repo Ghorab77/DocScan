@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="left_title">متابعة المسح السابق؟</string>
+    <plurals name="left_body">
+        <item quantity="zero">%1$s صفحة لم تُحفظ.</item>
+        <item quantity="one">صفحة واحدة لم تُحفظ.</item>
+        <item quantity="two">صفحتان لم تُحفظا.</item>
+        <item quantity="few">%1$s صفحات لم تُحفظ.</item>
+        <item quantity="many">%1$s صفحة لم تُحفظ.</item>
+        <item quantity="other">%1$s صفحة لم تُحفظ.</item>
+    </plurals>
+    <string name="left_continue">متابعة</string>
+    <string name="shortcut_scan">مسح</string>
+    <string name="shortcut_scan_long">مسح مستند</string>
+    <string name="shared_added">أُضيف إلى المستندات.</string>
+    <string name="shared_failed">تعذر فتح هذه الملفات. شارك صورًا أو ملف PDF.</string>
+    <string name="page_size">حجم الصفحة</string>
+    <string name="page_size_fit">ملائم</string>
+    <string name="page_size_a4">A4</string>
+    <string name="page_size_letter">Letter</string>
+    <string name="use_name">استخدام «%1$s»</string>
+    <string name="cap_edit_failed">تعذر تغيير الصفحة. حاول مرة أخرى.</string>
+    <string name="text_not_ready">لم تكتمل قراءة بعض النص، لذا لا يمكن البحث في أجزاء من هذا الملف.</string>
+</resources>

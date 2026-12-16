@@ -67,6 +67,7 @@ object AppLock {
     fun sweepCache(cache: File, now: Long = System.currentTimeMillis()) {
         File(cache, "restore.bin").delete()
         File(cache, "restore").deleteRecursively()
+        File(cache, "captures").deleteRecursively() // where older versions kept the camera's photos
         File(cache, "exports").listFiles()?.forEach { if (now - it.lastModified() > 24 * 60 * 60 * 1000L) it.deleteRecursively() }
     }
 }

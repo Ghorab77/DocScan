@@ -93,6 +93,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,8 +135,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.docscan.app.R
+import com.docscan.app.data.KeptScan
 import com.docscan.app.data.NewPage
 import com.docscan.app.data.ScanFilter
 import com.docscan.app.data.Tags
@@ -169,6 +172,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class ScanMode(val label: Int, val help: Int) {
     DOCUMENT(R.string.mode_document, R.string.help_document),
@@ -193,11 +197,14 @@ internal class Review(
     val look: ScanFilter,
     val blurry: Boolean,
     val mode: ScanMode,
+    /** The person set the corners themselves, the whole photo included: no warning about edges then. */
+    val placed: Boolean = false,
 ) {
     fun with(
         pages: List<NewPage> = this.pages, clean: Bitmap = this.clean, quad: Quad? = this.quad,
         turns: Int = this.turns, look: ScanFilter = this.look,
-    ) = Review(pages, clean, quad, turns, look, blurry, mode)
+        placed: Boolean = this.placed,
+    ) = Review(pages, clean, quad, turns, look, blurry, mode, placed)
 }
 
 /**
@@ -244,6 +251,8 @@ private const val VIEW_SIDE = 2000
 private const val VIEW_PHOTO_SIDE = 2400
 /** Long page mode joins its shots at this width (Composer.stitch), so nothing wider is kept in memory. */
 private const val LONG_WIDTH = 1240
+/** Longer than any phone needs to take a photo. */
+private const val PHOTO_WAIT_MS = 20_000L
 /** Behind the controls on the camera picture: white text stays readable (7:1) even over white paper. */
 private val CameraPill = Color(0xA6000000)
 
@@ -344,6 +353,11 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) askPermission.launch(Manifest.permission.CAMERA) }
+    // Allowed in the phone's settings meanwhile.
+    LifecycleResumeEffect(Unit) {
+        if (!granted) granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose { }
+    }
     // Load the page corner model while the camera starts, so the first shot does not wait for it.
     // The reader too: it tells which way up the page is, and takes a moment to load.
     LaunchedEffect(Unit) {
@@ -361,7 +375,18 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             it.keepReview()
         }
     }
-    DisposableEffect(Unit) { onDispose { if (vm.screen !== scan.screen && vm.scan === scan) vm.scan = null } }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (vm.screen !== scan.screen && vm.scan === scan) { vm.scan = null; KeptScan.clear(repo.captureDir()) }
+        }
+    }
+    // Noted on the phone after every change, so the pages are offered back when Android ends the app.
+    LaunchedEffect(scan) {
+        snapshotFlow {
+            val r = scan.review
+            KeptScan(docId, (scan.usedModes + listOfNotNull(r?.mode)).distinct().map { it.name }, scan.pages + r?.pages.orEmpty())
+        }.collect { kept -> withContext(Dispatchers.IO) { runCatching { KeptScan.write(repo.captureDir(), kept) } } }
+    }
 
     var mode by remember { mutableStateOf(ScanMode.DOCUMENT) }
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
@@ -561,7 +586,12 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             var kept = false
             var made: Finished? = null
             try {
-                val cut = async { photo.await()?.let { f -> attempt { cutOut(f, liveQuad, shotMode) } } }
+                val cut = async {
+                    // A camera that never answers (another app took it) must not keep the light running.
+                    val taken = withTimeoutOrNull(PHOTO_WAIT_MS) { photo.await() }
+                    if (taken == null) photo.complete(null) // a photo that still comes is deleted above
+                    taken?.let { f -> attempt { cutOut(f, liveQuad, shotMode) } }
+                }
                 val done = async { cut.await()?.let { c -> attempt { finishPage(c, shotMode) } } }
                 val shown = s.play(cut, done)
                 val result = if (shown) done.await() else null
@@ -684,13 +714,19 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
 
+    fun editFailed() {
+        tick(ok = false)
+        Toast.makeText(context, R.string.cap_edit_failed, Toast.LENGTH_SHORT).show()
+    }
+
     fun rotatePage() {
         val r = review ?: return
         editing = true
         scope.launch {
             try {
                 lookJob?.cancelAndJoin()
-                val turned = attempt { ImageProcessor.rotate(r.clean, 90f).let { it to dressed(r.look, it, r.blurry) } } ?: return@launch
+                val turned = attempt { ImageProcessor.rotate(r.clean, 90f).let { it to dressed(r.look, it, r.blurry) } }
+                if (turned == null) { editFailed(); return@launch }
                 stage?.turn(turned.second)
                 val turns = (r.turns + 1) % 4
                 review = r.with(clean = turned.first, turns = turns, pages = r.pages.map { it.copy(rotation = turns, placed = true) })
@@ -709,8 +745,9 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(r.pages.first().photo), VIEW_PHOTO_SIDE) ?: return@attempt null
                     val clean = ImageProcessor.rotate(cleaned(ImageProcessor.capSize(Geometry.warp(photo, q, VIEW_SIDE), VIEW_SIDE)), r.turns * 90f)
                     clean to dressed(r.look, clean, r.blurry)
-                } ?: return@launch
-                review = r.with(clean = next.first, quad = q, pages = r.pages.map { it.copy(quad = q) })
+                }
+                if (next == null) { editFailed(); return@launch }
+                review = r.with(clean = next.first, quad = q, placed = true, pages = r.pages.map { it.copy(quad = q) })
                 stage?.show(next.second)
             } finally { editing = false }
         }
@@ -1121,7 +1158,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
                     ),
                     problem = when {
                         r.blurry -> ShotProblem.BLURRY
-                        !edges && repo.settings.autoCrop -> ShotProblem.NO_EDGES
+                        !edges && !r.placed && repo.settings.autoCrop -> ShotProblem.NO_EDGES
                         else -> ShotProblem.NONE
                     },
                     look = r.look, looks = looks, editable = r.mode != ScanMode.BOOK, textMode = r.mode == ScanMode.TEXT,

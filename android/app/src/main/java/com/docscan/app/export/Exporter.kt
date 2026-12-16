@@ -47,7 +47,30 @@ enum class ExportFormat(val mime: String, val ext: String) {
 
 enum class Quality(val maxSide: Int, val jpeg: Int) { SMALL(1600, 72), BALANCED(2600, 88), BEST(0, 0) }
 
-data class ExportOptions(val quality: Quality = Quality.BALANCED, val password: String? = null, val watermark: String? = null)
+data class ExportOptions(
+    val quality: Quality = Quality.BALANCED, val password: String? = null, val watermark: String? = null, val page: PageSize = PageSize.FIT,
+)
+
+/** Size of the PDF's pages: as tall as the scan needs, or the paper it will be printed on. */
+enum class PageSize { FIT, A4, LETTER }
+
+/** Where a page picture goes in the PDF, in points from the bottom left corner. */
+internal class Placement(val paper: PDRectangle, val x: Float, val y: Float, val w: Float, val h: Float)
+
+/** Puts a picture of [width] x [height] whole and centred on the paper, which is turned for a wide picture. */
+internal fun place(width: Int, height: Int, size: PageSize): Placement {
+    if (size == PageSize.FIT) {
+        val w = PDRectangle.A4.width
+        val h = w * height / width
+        return Placement(PDRectangle(w, h), 0f, 0f, w, h)
+    }
+    val upright = if (size == PageSize.A4) PDRectangle.A4 else PDRectangle.LETTER
+    val paper = if (width > height) PDRectangle(upright.height, upright.width) else PDRectangle(upright.width, upright.height)
+    val scale = minOf(paper.width / width, paper.height / height)
+    val w = width * scale
+    val h = height * scale
+    return Placement(paper, (paper.width - w) / 2, (paper.height - h) / 2, w, h)
+}
 
 /** Writes export files into cache/exports and builds share intents for them. */
 class Exporter(private val context: Context) {
@@ -304,11 +327,14 @@ class Exporter(private val context: Context) {
             for (page in doc.orderedPages) {
                 val jpeg = pageJpeg(page, options.quality, tmp, options.watermark)
                 val image = FileInputStream(jpeg).use { JPEGFactory.createFromStream(pdf, it) }
-                val pw = PDRectangle.A4.width
-                val ph = pw * image.height / image.width
-                val pdPage = PDPage(PDRectangle(pw, ph))
+                val spot = place(image.width, image.height, options.page)
+                val pw = spot.w
+                val ph = spot.h
+                val pdPage = PDPage(spot.paper)
                 pdf.addPage(pdPage)
                 PDPageContentStream(pdf, pdPage).use { cs ->
+                    // The picture and the text over it move together.
+                    if (options.page != PageSize.FIT) cs.transform(Matrix.getTranslateInstance(spot.x, spot.y))
                     cs.drawImage(image, 0f, 0f, pw, ph)
                     for (line in ocrLinesFromJson(page.ocrJson)) {
                         runCatching { drawInvisible(cs, line, pw, ph, arabic, latin) }

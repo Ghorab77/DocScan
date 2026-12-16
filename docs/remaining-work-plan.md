@@ -20,6 +20,11 @@ Android code. The capture-quality plan is complete. This is what was still open.
 | 11 | Review the app's own screenshots in both languages and at large text | Design | Findings fixed |
 | 12 | Firebase phone tests, then the APK with measured times | Release | Tests pass |
 
+Found and added while building: Save and share made a PDF without the text of pages still being read.
+
+Limit of 3: the first side of an ID card and the shots of a long page are only in memory until joined, so those
+are not offered back.
+
 ## Only the owner can do
 
 - Create the private signing key (`docs/signing.md`).

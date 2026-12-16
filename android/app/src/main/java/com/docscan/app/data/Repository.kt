@@ -118,9 +118,9 @@ class Repository private constructor(private val context: Context) {
     val turning: StateFlow<Set<String>> = _turning
 
     init {
-        // Photos left behind when the app was closed in the middle of a scan: nothing points to them any more.
+        // Photos left behind when the app was closed, except those of a scan that can still be continued.
         val old = System.currentTimeMillis() - 2_000
-        scope.launch(Dispatchers.IO) { captureDir().listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+        scope.launch(Dispatchers.IO) { KeptScan.sweep(captureDir(), old) }
     }
 
     val documents: Flow<List<DocumentWithPages>> = dao.observeDocuments()
@@ -128,8 +128,11 @@ class Repository private constructor(private val context: Context) {
     suspend fun document(id: Long) = dao.document(id)
     suspend fun page(id: String) = dao.page(id)
 
-    /** Folder for photos taken by the camera before they become pages. */
-    fun captureDir(): File = File(context.cacheDir, "captures").apply { mkdirs() }
+    /**
+     * Folder for photos taken by the camera before they become pages. Not in the cache: Android empties that
+     * when the phone is full, and a scan not saved yet would go with it.
+     */
+    fun captureDir(): File = File(context.noBackupFilesDir, "captures").apply { mkdirs() }
 
     /** Throws when the picture cannot be written whole (no free space). */
     fun saveCapture(bitmap: Bitmap): File {

@@ -53,6 +53,7 @@ import com.docscan.app.R
 import com.docscan.app.data.DocumentWithPages
 import com.docscan.app.export.ExportFormat
 import com.docscan.app.export.ExportOptions
+import com.docscan.app.export.PageSize
 import com.docscan.app.export.Quality
 import kotlinx.coroutines.launch
 
@@ -75,6 +76,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var picked by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     var quality by rememberSaveable { mutableStateOf(Quality.BEST) }
+    var paper by rememberSaveable { mutableStateOf(PageSize.FIT) }
     var locked by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var marked by rememberSaveable { mutableStateOf(false) }
@@ -89,7 +91,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
     // "Save to phone": the system's Save dialog (Downloads, Drive, a folder…), no storage permission needed.
     fun options() = ExportOptions(
         quality, if (picked == ExportFormat.PDF && locked) password else null,
-        if (usesImages && marked) watermark.trim().ifEmpty { null } else null,
+        if (usesImages && marked) watermark.trim().ifEmpty { null } else null, paper,
     )
     fun saveInto(format: ExportFormat, target: android.net.Uri?) {
         if (target == null) return
@@ -174,7 +176,18 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
                     )
                 }
                 if (picked == ExportFormat.PDF) {
-                    if (usesImages) Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
+                    Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.page_size), style = txt(15), modifier = Modifier.weight(1f))
+                        Segmented(
+                            listOf(
+                                PageSize.FIT to stringResource(R.string.page_size_fit),
+                                PageSize.A4 to stringResource(R.string.page_size_a4),
+                                PageSize.LETTER to stringResource(R.string.page_size_letter),
+                            ), paper,
+                        ) { paper = it }
+                    }
+                    Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.password_protect), style = txt(15), modifier = Modifier.weight(1f))
                         Switch(locked, { locked = it }, colors = SwitchDefaults.colors(checkedTrackColor = Accent))

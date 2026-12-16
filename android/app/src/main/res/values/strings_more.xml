@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scan that was cut off, files from other apps, page size, name from the text -->
+    <string name="left_title">Continue your last scan?</string>
+    <plurals name="left_body">
+        <item quantity="one">%1$s page wasn’t saved.</item>
+        <item quantity="other">%1$s pages weren’t saved.</item>
+    </plurals>
+    <string name="left_continue">Continue</string>
+    <string name="shortcut_scan">Scan</string>
+    <string name="shortcut_scan_long">Scan a document</string>
+    <string name="shared_added">Added to Documents.</string>
+    <string name="shared_failed">Those files couldn’t be opened. Share photos or a PDF.</string>
+    <string name="page_size">Page size</string>
+    <string name="page_size_fit">Fit</string>
+    <string name="page_size_a4">A4</string>
+    <string name="page_size_letter">Letter</string>
+    <string name="use_name">Use “%1$s”</string>
+    <string name="cap_edit_failed">The page couldn’t be changed. Try again.</string>
+    <string name="text_not_ready">Some text wasn’t read in time, so parts of this file can’t be searched.</string>
+</resources>
