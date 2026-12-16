@@ -29,4 +29,15 @@
     <string name="corner_bottom_left">الزاوية السفلية اليسرى</string>
     <string name="move_left">تحريك لليسار</string>
     <string name="move_right">تحريك لليمين</string>
+    <plurals name="cap_discard_q">
+        <item quantity="zero">تجاهل %1$s صفحة؟</item>
+        <item quantity="one">تجاهل صفحة واحدة؟</item>
+        <item quantity="two">تجاهل صفحتين؟</item>
+        <item quantity="few">تجاهل %1$s صفحات؟</item>
+        <item quantity="many">تجاهل %1$s صفحة؟</item>
+        <item quantity="other">تجاهل %1$s صفحة؟</item>
+    </plurals>
+    <string name="cap_discard_body">ما صورته الآن لم يُحفظ بعد. لا يمكن التراجع عن ذلك.</string>
+    <string name="cap_discard">تجاهل</string>
+    <string name="cap_keep">متابعة المسح</string>
 </resources>

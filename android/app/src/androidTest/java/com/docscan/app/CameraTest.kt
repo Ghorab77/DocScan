@@ -197,7 +197,13 @@ class CameraTest {
         click(s(R.string.scan))
         Thread.sleep(3000)
         shoot(1)
+        // Asked first: keeping goes on scanning with the page still there.
         click(s(R.string.cancel))
+        click(s(R.string.cap_keep))
+        compose.waitUntil(10_000) { !has(s(R.string.cap_discard)) }
+        assertTrue("The page was lost", has(count(1)))
+        click(s(R.string.cancel))
+        click(s(R.string.cap_discard))
         compose.waitUntil(10_000) { has(s(R.string.scan)) }
         assertEquals(0, compose.onAllNodesWithTag("doc_card").fetchSemanticsNodes().size)
     }

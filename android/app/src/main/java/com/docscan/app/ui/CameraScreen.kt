@@ -716,12 +716,17 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
         }
     }
 
-    fun cancel() {
-        if (!idle()) return
+    var askDiscard by remember { mutableStateOf(false) }
+    fun leave() {
         shotJob?.cancel()
         drop()
         pages.forEach { it.photo.delete() }
         vm.back()
+    }
+    /** Cancel, or Back from the camera: asks first when scanned pages would be lost. */
+    fun cancel() {
+        if (!idle()) return
+        if (total > 0) askDiscard = true else leave()
     }
     BackHandler {
         when {
@@ -745,7 +750,7 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
     val autoNow by rememberUpdatedState(auto)
     val qrShowing by rememberUpdatedState(qrValue != null)
     val captureNow by rememberUpdatedState({ capture() })
-    val reviewing by rememberUpdatedState(stage != null || saving || finishing)
+    val reviewing by rememberUpdatedState(stage != null || saving || finishing || askDiscard)
     // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
     // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
     val busyShooting by rememberUpdatedState(capturing)
@@ -1151,6 +1156,14 @@ fun CameraScreen(docId: Long?, vm: AppViewModel) {
             )
         }
     }
+    if (askDiscard) PickerSheet(
+        pluralStringResource(R.plurals.cap_discard_q, total, NumberFormat.getIntegerInstance(locale).format(total)),
+        onDismiss = { askDiscard = false },
+        buttons = {
+            SheetButton(stringResource(R.string.cap_discard)) { if (idle()) { askDiscard = false; leave() } }
+            SheetButton(stringResource(R.string.cap_keep), primary = true) { askDiscard = false }
+        },
+    ) { Text(stringResource(R.string.cap_discard_body), style = txt(15, color = Sub)) }
     if (saving) {
         val name = remember { repo.defaultTitle() }
         SaveSheet(

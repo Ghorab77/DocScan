@@ -25,4 +25,11 @@
     <string name="corner_bottom_left">Bottom left corner</string>
     <string name="move_left">Move left</string>
     <string name="move_right">Move right</string>
+    <plurals name="cap_discard_q">
+        <item quantity="one">Discard %1$s page?</item>
+        <item quantity="other">Discard %1$s pages?</item>
+    </plurals>
+    <string name="cap_discard_body">What you just scanned isn’t saved yet. This can’t be undone.</string>
+    <string name="cap_discard">Discard</string>
+    <string name="cap_keep">Keep scanning</string>
 </resources>
