@@ -85,7 +85,10 @@ class CaptureStageTest {
     @Test fun aPhotoThatCannotBeReadEndsTheAnimation() {
         rule.mainClock.autoAdvance = false
         val stage = CaptureStage(still = false)
-        play(stage, CompletableDeferred<CutPage?>(null), CompletableDeferred<FinishedPage?>(null))
+        // CompletableDeferred(null) would mean "no parent job" and never finish.
+        val cut = CompletableDeferred<CutPage?>().apply { complete(null) }
+        val done = CompletableDeferred<FinishedPage?>().apply { complete(null) }
+        play(stage, cut, done)
         rule.mainClock.advanceTimeBy(3_000)
         assertEquals(false, ended)
     }

@@ -33,6 +33,17 @@ android {
             keyPassword = "docscan-dev"
             storeType = "pkcs12"
         }
+        // The private key for the APK people install (docs/signing.md). Set on GitHub from repository
+        // secrets; without it the release falls back to the public test key above.
+        System.getenv("DOCSCAN_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+            create("own") {
+                storeFile = file(path)
+                storePassword = System.getenv("DOCSCAN_KEYSTORE_PASSWORD")
+                keyAlias = "docscan"
+                keyPassword = System.getenv("DOCSCAN_KEYSTORE_PASSWORD")
+                storeType = "pkcs12"
+            }
+        }
     }
 
     buildTypes {
@@ -43,7 +54,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("dev")
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("dev")
         }
     }
 
@@ -74,7 +85,7 @@ android {
     }
 
     packaging {
-        resources.excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES")
+        resources.excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
         // Native libraries compressed in the APK: a much smaller download (the phone unpacks them
         // when installing).
         jniLibs.useLegacyPackaging = true
@@ -115,6 +126,10 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // Searchable PDF writer (invisible text layer).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // PdfBox asks for Bouncy Castle 1.72, which has published security flaws.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+    implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
 
     // Local tests (src/test), run on every GitHub build with Robolectric.
     testImplementation(composeBom)

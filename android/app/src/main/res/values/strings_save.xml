@@ -8,7 +8,7 @@
     <string name="save_sheet_name">Name</string>
     <string name="save_sheet_pdf">PDF</string>
     <string name="save_sheet_photos">Photos</string>
-    <string name="save_sheet_more">Word, Excel, password and quality</string>
+    <string name="save_sheet_more">More: Word, Excel, password, quality</string>
     <string name="save_sheet_saving">Saving…</string>
     <string name="save_sheet_saved_pdf">Saved to Downloads</string>
     <string name="save_sheet_saved_photos">Saved to your gallery</string>

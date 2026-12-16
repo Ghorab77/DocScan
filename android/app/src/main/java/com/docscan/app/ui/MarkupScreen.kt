@@ -187,7 +187,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                 Canvas(
                     // Tagged so a test can wait for the page picture before drawing on it.
                     Modifier.fillMaxSize().testTag("markup_canvas")
-                        .pointerInput(page.id, sign, base, whiteout) {
+                        .pointerInput(page.id, sign, base, whiteout, boxW, boxH) {
                             detectTapGestures { p ->
                                 val n = norm(p)
                                 if (!sign && whiteout) { dab(n); pageActions += 1; return@detectTapGestures }
@@ -196,7 +196,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
                                 else if (hit >= 0 && list[hit].kind == Mark.Kind.REDACT) list.removeAt(hit)
                             }
                         }
-                        .pointerInput(page.id, sign, base, whiteout) {
+                        .pointerInput(page.id, sign, base, whiteout, boxW, boxH) {
                             var start = Offset.Zero
                             var stroke = 0
                             detectDragGestures(

@@ -142,6 +142,21 @@ class CaptureGeometryTest {
         assertTrue("mean difference ${diff / n.toFloat()}", diff / n.toFloat() < 20f)
     }
 
+    @Test fun aVeryLongPageGoesOnOverMorePagesAndLosesNothing() {
+        val w = 1240
+        val page = tallPage(w, 5000)
+        val shots = (0..3).map { Bitmap.createBitmap(page, 0, it * 1100, w, 1600) }
+        val whole = Composer.stitch(shots, width = w)
+        val parts = ArrayList<Bitmap>()
+        kotlinx.coroutines.runBlocking { Composer.stitchPages(shots, width = w, maxHeight = 2000) { parts += it } }
+        assertTrue("${parts.size} pages", parts.size >= 3)
+        assertTrue(parts.all { it.height <= 2000 })
+        assertEquals("rows lost", whole.height, parts.sumOf { it.height })
+        // The second page starts on the row after the first one's last.
+        val y = parts[0].height
+        for (x in 0 until w step 7) assertEquals(whole.getPixel(x, y), parts[1].getPixel(x, 0))
+    }
+
     @Test fun straightShotsStayStraight() {
         val w = 1240
         val page = tallPage(w, 3000)

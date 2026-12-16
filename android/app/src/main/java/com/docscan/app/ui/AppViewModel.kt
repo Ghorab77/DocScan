@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,6 +24,7 @@ import com.docscan.app.export.ExportOptions
 import com.docscan.app.export.Exporter
 import com.docscan.app.image.Mark
 import com.docscan.app.image.Quad
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,30 +76,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun document(id: Long): DocumentWithPages? = documents.value?.find { it.document.id == id }
 
-    /** Camera finished: add the captured pages, then show the document. */
-    fun addCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>, openText: Boolean = false) {
-        back()
-        if (pages.isEmpty()) return
+    /**
+     * Camera finished: adds the captured [pages], then leaves the camera and shows the document. When they
+     * cannot be saved the camera stays open with its pages, and [onFailed] is called.
+     */
+    fun addCaptured(
+        docId: Long?, tags: List<String>, openText: Boolean = false, onFailed: () -> Unit = {}, pages: suspend () -> List<NewPage>,
+    ) {
+        val camera = screen
         work {
-            try {
-                val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
-                val id = repo.addPages(docId, pages, tags, folder = if (docId == null) folder.orEmpty() else "") ?: return@work
-                if (openText) {
-                    // Text mode: read the new pages now (even when automatic reading is off) and show their text.
-                    val doc = repo.document(id)
-                    doc?.orderedPages?.drop(before)?.forEach { if (it.ocrJson == null) repo.enqueueOcr(it.id) }
-                    if (docId == null) open(Screen.Document(id))
-                    open(Screen.Text(id, before.coerceAtMost((doc?.pages?.size ?: 1) - 1)))
-                } else if (docId == null) open(Screen.Document(id))
-            } finally { }
+            val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
+            val id = try { commitCaptured(docId, pages(), tags, null) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+                Log.w("DocScan", "captured pages not saved", t); null
+            }
+            if (id == null) { onFailed(); return@work }
+            awaitListed(id)
+            if (screen !== camera) return@work
+            back()
+            if (openText) {
+                // Text mode: read the new pages now (even when automatic reading is off) and show their text.
+                val doc = repo.document(id)
+                doc?.orderedPages?.drop(before)?.forEach { if (it.ocrJson == null) repo.enqueueOcr(it.id) }
+                if (docId == null) open(Screen.Document(id))
+                open(Screen.Text(id, before.coerceAtMost((doc?.pages?.size ?: 1) - 1)))
+            } else if (docId == null) open(Screen.Document(id))
         }
+    }
+
+    /** A screen looks its document up in [documents] and closes when it is missing: lets the list catch up first. */
+    suspend fun awaitListed(docId: Long) {
+        withTimeoutOrNull(3_000L) { documents.first { list -> list.orEmpty().any { it.document.id == docId } } }
     }
 
     /**
      * Save sheet: adds the captured pages to [docId], or to a new document named [title] (null or blank:
-     * the dated default name), and returns its id, or null when nothing could be added. Goes on when the
-     * screen that asked for it is gone. The photos are deleted only once the pages are in, so a failed
-     * save can be tried again.
+     * the dated default name), and returns its id. Goes on when the screen that asked for it is gone.
+     * All or nothing: null when any page could not be made (a full phone), and then nothing is added and
+     * the photos stay, so the save can be tried again.
      */
     suspend fun commitCaptured(docId: Long?, pages: List<NewPage>, tags: List<String>, title: String?): Long? = viewModelScope.async {
         val captures = repo.captureDir()
@@ -106,17 +121,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // made; "captures/./x.jpg" is the same file but is left alone.
         val here = File(captures, ".")
         val kept = pages.map { if (it.photo in taken) it.copy(photo = File(here, it.photo.name)) else it }
-        val before = docId?.let { repo.document(it)?.pages?.size }
+        val before = docId?.let { repo.document(it)?.pages }.orEmpty().map { it.id }.toSet()
         val id = repo.addPages(
             docId, kept, tags, title = title?.trim()?.ifEmpty { null }, folder = if (docId == null) folder.orEmpty() else "",
         ) ?: return@async null
-        if (docId != null && pages.isNotEmpty() && repo.document(docId)?.pages?.size == before) return@async null
+        val added = repo.document(id)?.pages.orEmpty().filter { it.id !in before }
+        if (added.size < pages.size) {
+            if (docId == null) repo.deleteDocument(id) else added.forEach { repo.deletePage(it) }
+            return@async null
+        }
         withContext(Dispatchers.IO) { taken.forEach { it.delete() } }
         id
     }.await()
 
-    /** The open save sheet's work, kept here so it goes on while the screen is rebuilt (rotation). */
+    /** The save sheet's work, kept here so it goes on while the screen is rebuilt. A new scan starts without one. */
     internal var saveSession: SaveSession? = null
+
+    /** What the camera has taken so far, kept here while its screen is rebuilt. */
+    internal var scan: CameraScan? = null
+
+    /**
+     * Waits until no page of the document is still to be turned upright, so a copy made now is not sideways.
+     * Pages turned on the result screen never wait; book, ID card and long pages can.
+     */
+    suspend fun awaitUpright(docId: Long) {
+        val ids = repo.document(docId)?.pages?.map { it.id }.orEmpty()
+        withTimeoutOrNull(15_000L + 5_000L * ids.size) { repo.turning.first { turning -> ids.none { it in turning } } }
+    }
 
     /**
      * Waits until the text of the document's pages is read, so its PDF is searchable: at most 8 s and
@@ -153,7 +184,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun copyPages(ids: List<String>, target: Long) = work { repo.copyPages(ids, target) }
     fun collage(docId: Long, ids: List<String>) = work {
-        repo.collage(docId, ids)
+        runCatching { repo.collage(docId, ids) } // a full phone: no collage, but no crash
     }
     fun deletePages(ids: List<String>) = work {
         for (id in ids) repo.page(id)?.let { repo.deletePage(it) }

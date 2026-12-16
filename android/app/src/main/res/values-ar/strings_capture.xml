@@ -4,10 +4,10 @@
     <string name="cap_reading">جارٍ قراءة الصفحة</string>
     <string name="cap_straightening">جارٍ فرد الصفحة</string>
     <string name="cap_cleaning">جارٍ إزالة الظلال</string>
-    <string name="cap_fixed">تم التعديل · أُزيلت الظلال</string>
-    <string name="cap_fixed_plain">تم التعديل</string>
+    <string name="cap_fixed">تم فرد الصفحة · أُزيلت الظلال</string>
+    <string name="cap_fixed_plain">تم فرد الصفحة</string>
     <string name="cap_whole">تم الاحتفاظ بالصورة كاملة</string>
-    <string name="cap_no_edges_body">تم الاحتفاظ بالصورة كاملة. حدد الزوايا بنفسك أو أعد الالتقاط.</string>
+    <string name="cap_no_edges_body">حدد الزوايا بنفسك أو أعد التقاط الصورة.</string>
     <string name="cap_retake_short">إعادة الالتقاط</string>
     <string name="cap_set_corners">تحديد الزوايا</string>
     <string name="cap_add_page">إضافة صفحة</string>
@@ -22,4 +22,11 @@
         <item quantity="many">حفظ %1$s صفحة</item>
         <item quantity="other">حفظ %1$s صفحة</item>
     </plurals>
+    <string name="photo_unreadable">تعذر فتح الصورة. التقطها مرة أخرى أو اختر صورة غيرها.</string>
+    <string name="corner_top_left">الزاوية العلوية اليسرى</string>
+    <string name="corner_top_right">الزاوية العلوية اليمنى</string>
+    <string name="corner_bottom_right">الزاوية السفلية اليمنى</string>
+    <string name="corner_bottom_left">الزاوية السفلية اليسرى</string>
+    <string name="move_left">تحريك لليسار</string>
+    <string name="move_right">تحريك لليمين</string>
 </resources>

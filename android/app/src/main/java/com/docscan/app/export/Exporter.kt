@@ -22,6 +22,7 @@ import com.docscan.app.image.PageStore
 import com.docscan.app.ocr.OcrLine
 import com.docscan.app.ocr.ocrLinesFromJson
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -189,6 +190,7 @@ class Exporter(private val context: Context) {
         dir.listFiles()?.forEach { it.deleteRecursively() }
         val name = safeName(doc.document.title)
         var saved = 0
+        val written = ArrayList<Uri>()
         doc.orderedPages.forEachIndexed { i, page ->
             val jpeg = pageJpeg(page, quality, File(dir, "${name}_${i + 1}.jpg"))
             val fileName = "${name}_${i + 1}.jpg"
@@ -204,8 +206,11 @@ class Exporter(private val context: Context) {
                 try {
                     (resolver.openOutputStream(uri) ?: error("Cannot write to the gallery")).use { out -> jpeg.inputStream().use { it.copyTo(out) } }
                     resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                    written += uri
                 } catch (t: Throwable) {
-                    resolver.delete(uri, null, null); throw t
+                    // All or nothing, or trying again would leave the first pages in the gallery twice.
+                    (written + uri).forEach { runCatching { resolver.delete(it, null, null) } }
+                    throw t
                 }
             } else {
                 @Suppress("DEPRECATION")
@@ -291,7 +296,8 @@ class Exporter(private val context: Context) {
     /** Page images with an invisible, selectable text layer on top; optionally password protected (AES-256). */
     private fun writePdf(doc: DocumentWithPages, out: File, options: ExportOptions): File {
         PDFBoxResourceLoader.init(context.applicationContext)
-        PDDocument().use { pdf ->
+        // Pages are kept at full quality, so a long document no longer fits in memory: the rest goes to a temporary file.
+        PDDocument(MemoryUsageSetting.setupMixed(48L * 1024 * 1024).setTempDir(dir)).use { pdf ->
             val arabic = PDType0Font.load(pdf, context.assets.open("fonts/NotoSansArabic-Regular.ttf"))
             val latin = PDType0Font.load(pdf, context.assets.open("fonts/NotoSans-Regular.ttf"))
             val tmp = File(dir, "page.jpg")

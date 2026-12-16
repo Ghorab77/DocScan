@@ -100,16 +100,17 @@ object ImageProcessor {
         return turned
     }
 
-    fun save(bitmap: Bitmap, file: File, quality: Int = 94) {
+    /** False when the file could not be written whole: with no free space compress() does not throw. */
+    fun save(bitmap: Bitmap, file: File, quality: Int = 94): Boolean =
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
-    }
 
     /**
      * source -> crop -> clean-up -> rotation -> filter -> redactions/signatures, written to rendered.jpg and thumb.jpg.
      * Clean-up follows the page's own choice (PageEntity.cleanup); a page without one is cleaned when [clean] is on.
+     * False when the photo could not be read or a file could not be written.
      */
-    fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true) {
-        val source = decodeSource(store.source(page.id)) ?: return
+    fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true): Boolean {
+        val source = decodeSource(store.source(page.id)) ?: return false
         // Every step may hand back its input unchanged, so the pictures are collected without
         // duplicates and freed together once the files are written (one page = several full-size copies).
         val made = java.util.IdentityHashMap<Bitmap, Boolean>()
@@ -124,12 +125,12 @@ object ImageProcessor {
             val rotated = rotate(cropped, page.rotation * 90f).kept().after(cropped)
             val filtered = adjust(apply(page.scanFilter, rotated, page.soft), page.brightness, page.contrast).kept().after(rotated)
             val output = Composer.applyMarks(filtered, Mark.listFromJson(page.markup), store).kept().after(filtered)
-            save(output, store.rendered(page.id))
+            val written = save(output, store.rendered(page.id))
             val scale = 640f / max(output.width, output.height)
             val thumb = if (scale < 1f) Bitmap.createScaledBitmap(
                 output, (output.width * scale).roundToInt(), (output.height * scale).roundToInt(), true
             ).kept() else output
-            save(thumb, store.thumb(page.id), 85)
+            return save(thumb, store.thumb(page.id), 85) && written
         } finally {
             made.keys.forEach { if (!it.isRecycled) it.recycle() }
         }

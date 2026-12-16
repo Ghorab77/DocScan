@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FilterOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
@@ -28,24 +29,30 @@ class WrongPasswordException : Exception("Wrong password or damaged backup file"
 
 /**
  * Encrypted backup of every document, page photo, text and signature.
- * File layout: "DSBK1" | salt (16) | iv (16) | AES-256-CTR(zip) | HMAC-SHA256 (32) over everything before it.
- * Keys come from the password with PBKDF2-HMAC-SHA256 (200,000 rounds). Nothing leaves the phone
- * unless the user picks a place for the file.
+ * File layout: "DSBK2" | salt (16) | iv (16) | AES-256-CTR(zip) | HMAC-SHA256 (32) over everything before it.
+ * Keys come from the password with PBKDF2-HMAC-SHA256 (600,000 rounds; "DSBK1" files from
+ * older versions used 200,000 and still open). Nothing leaves the phone unless the user picks a place for the file.
  */
 class Backup(private val context: Context, private val dao: DocDao, private val store: PageStore) {
-    private val magic = "DSBK1".toByteArray()
+    private val magic = "DSBK2".toByteArray()
+    private val oldMagic = "DSBK1".toByteArray()
 
-    private fun keys(password: String, salt: ByteArray): Pair<SecretKeySpec, SecretKeySpec> {
-        val spec = PBEKeySpec(password.toCharArray(), salt, 200_000, 512)
+    private fun keys(password: String, salt: ByteArray, rounds: Int): Pair<SecretKeySpec, SecretKeySpec> {
+        val spec = PBEKeySpec(password.toCharArray(), salt, rounds, 512)
         val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         return SecretKeySpec(bytes.copyOfRange(0, 32), "AES") to SecretKeySpec(bytes.copyOfRange(32, 64), "HmacSHA256")
     }
 
-    suspend fun export(password: String, target: Uri): Int {
+    suspend fun export(password: String, target: Uri): Int = write(password, target, magic, ROUNDS)
+
+    /** Writes the first version of the file, so a test can check that it still opens. */
+    internal suspend fun exportOld(password: String, target: Uri): Int = write(password, target, oldMagic, OLD_ROUNDS)
+
+    private suspend fun write(password: String, target: Uri, magic: ByteArray, rounds: Int): Int {
         val docs = dao.allDocuments()
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val (encKey, macKey) = keys(password, salt)
+        val (encKey, macKey) = keys(password, salt, rounds)
         val mac = Mac.getInstance("HmacSHA256").apply { init(macKey) }
         val raw = context.contentResolver.openOutputStream(target, "w") ?: error("Cannot write the backup file")
         raw.use { fileOut ->
@@ -110,10 +117,12 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
             if (total < headerLen + 32) throw WrongPasswordException()
             val header = ByteArray(headerLen)
             FileInputStream(tmp).use { it.readFully(header) }
-            if (!header.copyOfRange(0, magic.size).contentEquals(magic)) throw WrongPasswordException()
+            val rounds = header.copyOfRange(0, magic.size).let {
+                if (it.contentEquals(magic)) ROUNDS else if (it.contentEquals(oldMagic)) OLD_ROUNDS else throw WrongPasswordException()
+            }
             val salt = header.copyOfRange(magic.size, magic.size + 16)
             val iv = header.copyOfRange(magic.size + 16, magic.size + 32)
-            val (encKey, macKey) = keys(password, salt)
+            val (encKey, macKey) = keys(password, salt, rounds)
             val bodyLen = total - 32
 
             // 1. Check the MAC before using anything.
@@ -141,7 +150,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                         val out = File(work, e.name)
                         if (!out.canonicalPath.startsWith(work.canonicalPath + File.separator)) continue
                         out.parentFile?.mkdirs()
-                        out.outputStream().use { zip.copyTo(it) }
+                        out.outputStream().use { copyBounded(zip, it, work) }
                     }
                 }
             }
@@ -163,6 +172,8 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
                 val list = (0 until pages.length()).map { k ->
                     val p = pages.getJSONObject(k)
                     val oldId = p.getString("id")
+                    // The id names a folder: one like "../.." must not reach the app's other files.
+                    if (!oldId.matches(SAFE_ID)) error("Unexpected page in the backup")
                     val newId = UUID.randomUUID().toString()
                     File(work, "pages/$oldId").listFiles()?.forEach { f -> f.copyTo(File(store.folder(newId), f.name), overwrite = true) }
                     PageEntity(
@@ -181,6 +192,20 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
         } finally {
             tmp.delete()
             work.deleteRecursively()
+        }
+    }
+
+    /** Unpacks one file, stopping at a size no page can have or when the phone is nearly full. */
+    private fun copyBounded(from: InputStream, to: OutputStream, folder: File) {
+        val buf = ByteArray(64 * 1024)
+        var size = 0L
+        while (true) {
+            val n = from.read(buf)
+            if (n < 0) return
+            if (size / MB != (size + n) / MB && folder.usableSpace < KEEP_FREE) error("Not enough free space")
+            size += n
+            if (size > MAX_FILE) error("Unexpected file in the backup")
+            to.write(buf, 0, n)
         }
     }
 
@@ -213,4 +238,12 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
         }
     }
 
+    private companion object {
+        const val ROUNDS = 600_000
+        const val OLD_ROUNDS = 200_000
+        const val MB = 1024L * 1024
+        const val MAX_FILE = 256 * MB
+        const val KEEP_FREE = 64 * MB
+        val SAFE_ID = Regex("[A-Za-z0-9_-]{1,64}")
+    }
 }

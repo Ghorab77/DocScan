@@ -6,13 +6,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Fullscreen
@@ -27,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +47,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -87,7 +95,15 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
     var touch by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(key) {
-        photo = withContext(Dispatchers.IO) { load() }?.asImageBitmap()
+        val read = withContext(Dispatchers.IO) { runCatching { load() }.getOrNull() }?.asImageBitmap()
+        if (read == null) { Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show(); onCancel() } else photo = read
+    }
+    fun movePoint(i: Int, x: Float, y: Float) {
+        val n = pts.copyOf()
+        n[i * 2] = x.coerceIn(0f, 1f)
+        n[i * 2 + 1] = y.coerceIn(0f, 1f)
+        if (!curved) Quad(n.copyOfRange(0, 8)).straightMids().copyInto(n, 8)
+        pts = n
     }
     fun setCorners(q: Quad) { pts = q.c + q.straightMids(); curved = false }
 
@@ -113,7 +129,7 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                 val ox = (bw - iw) / 2; val oy = (bh - ih) / 2
                 fun screen(i: Int) = Offset(ox + pts[i * 2] * iw, oy + pts[i * 2 + 1] * ih)
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(img, curved) {
+                    Modifier.fillMaxSize().pointerInput(img, curved, bw, bh) {
                         detectDragGestures(
                             onDragStart = { p ->
                                 val candidates = if (curved) 0 until 8 else 0 until 4
@@ -125,15 +141,12 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                                 change.consume()
                                 val i = active
                                 if (i >= 0) {
-                                    val n = pts.copyOf()
-                                    n[i * 2] = ((change.position.x - ox) / iw).coerceIn(0f, 1f)
-                                    n[i * 2 + 1] = ((change.position.y - oy) / ih).coerceIn(0f, 1f)
-                                    if (!curved) Quad(n.copyOfRange(0, 8)).straightMids().copyInto(n, 8)
-                                    pts = n
+                                    movePoint(i, (change.position.x - ox) / iw, (change.position.y - oy) / ih)
                                     touch = change.position
                                 }
                             },
                             onDragEnd = { active = -1 },
+                            onDragCancel = { active = -1 },
                         )
                     }
                 ) {
@@ -152,6 +165,8 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                         close()
                     }
                     drawPath(outline, Accent.copy(alpha = 0.12f))
+                    // White around the blue, as on the camera: seen on any paper or table.
+                    drawPath(outline, Color.White, style = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
                     drawPath(outline, Accent, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
                     for (i in 0 until 8) {
                         val p = screen(i)
@@ -183,6 +198,26 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                         }
                         drawCircle(Color.White, r, center, style = Stroke(3.dp.toPx()))
                     }
+                }
+                // The corners for a screen reader: found by name, moved with its actions menu.
+                val half = with(density) { 24.dp.toPx() }
+                val moves = listOf(
+                    stringResource(R.string.move_up) to Offset(0f, -0.02f), stringResource(R.string.move_down) to Offset(0f, 0.02f),
+                    stringResource(R.string.move_left) to Offset(-0.02f, 0f), stringResource(R.string.move_right) to Offset(0.02f, 0f),
+                )
+                listOf(R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_right, R.string.corner_bottom_left).forEachIndexed { i, id ->
+                    val name = stringResource(id)
+                    Box(
+                        Modifier.align(AbsoluteAlignment.TopLeft)
+                            .absoluteOffset { screen(i).let { IntOffset((it.x - half).toInt(), (it.y - half).toInt()) } }
+                            .size(48.dp)
+                            .semantics {
+                                contentDescription = name
+                                customActions = moves.map { (label, by) ->
+                                    CustomAccessibilityAction(label) { movePoint(i, pts[i * 2] + by.x, pts[i * 2 + 1] + by.y); true }
+                                }
+                            },
+                    )
                 }
             }
         }

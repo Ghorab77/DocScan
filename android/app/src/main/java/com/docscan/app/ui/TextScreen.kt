@@ -1,6 +1,7 @@
 package com.docscan.app.ui
 
 import android.content.ClipData
+import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -86,7 +87,10 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     LinkButton(stringResource(R.string.copy)) {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("DocScan", text))
+                        cm.setPrimaryClip(ClipData.newPlainText("DocScan", text).apply {
+                            // Android 13+ then shows no preview of the copied text on screen.
+                            description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        })
                         Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
                     }
                 }

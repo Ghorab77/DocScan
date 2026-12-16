@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -112,6 +113,16 @@ class Repository private constructor(private val context: Context) {
     /** Page ids waiting for or undergoing text recognition. */
     val ocrQueue: StateFlow<Set<String>> = _ocrQueue
 
+    private val _turning = MutableStateFlow<Set<String>>(emptySet())
+    /** New pages whose upright check has not run yet: their picture may still be turned. */
+    val turning: StateFlow<Set<String>> = _turning
+
+    init {
+        // Photos left behind when the app was closed in the middle of a scan: nothing points to them any more.
+        val old = System.currentTimeMillis() - 2_000
+        scope.launch(Dispatchers.IO) { captureDir().listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+    }
+
     val documents: Flow<List<DocumentWithPages>> = dao.observeDocuments()
 
     suspend fun document(id: Long) = dao.document(id)
@@ -120,8 +131,12 @@ class Repository private constructor(private val context: Context) {
     /** Folder for photos taken by the camera before they become pages. */
     fun captureDir(): File = File(context.cacheDir, "captures").apply { mkdirs() }
 
-    fun saveCapture(bitmap: Bitmap): File =
-        File(captureDir(), UUID.randomUUID().toString() + ".jpg").also { ImageProcessor.save(bitmap, it, 95) }
+    /** Throws when the picture cannot be written whole (no free space). */
+    fun saveCapture(bitmap: Bitmap): File {
+        val file = File(captureDir(), UUID.randomUUID().toString() + ".jpg")
+        if (!ImageProcessor.save(bitmap, file, 95)) { file.delete(); throw IOException("The picture could not be written") }
+        return file
+    }
 
     /** Name for a new document: "Scan" and the date and time. */
     fun defaultTitle(): String = context.getString(
@@ -149,8 +164,8 @@ class Repository private constructor(private val context: Context) {
         // PDF pages and collages (drawn, not photographed) are never cleaned.
         val cleanup = (if (settings.autoClean && filter != ScanFilter.ORIGINAL) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
         val entities = pages.mapIndexedNotNull { i, p ->
+            val pageId = UUID.randomUUID().toString()
             runCatching {
-                val pageId = UUID.randomUUID().toString()
                 p.photo.copyTo(store.source(pageId), overwrite = true)
                 val pageLook = filter ?: p.look ?: if (pickLook) ImageProcessor.autoLook(store, pageId, p.quad) else look
                 if (p.placed) placedPages += pageId
@@ -158,19 +173,28 @@ class Repository private constructor(private val context: Context) {
                     id = pageId, documentId = id, position = start + i, filter = pageLook.name, quad = p.quad?.toJson(),
                     cleanup = cleanup, rotation = ((p.rotation % 4) + 4) % 4, soft = p.soft,
                 )
-                ImageProcessor.renderFiles(store, entity, clean = settings.autoClean)
+                check(ImageProcessor.renderFiles(store, entity, clean = settings.autoClean)) { "The page could not be written" }
                 entity
-            }.onFailure { Log.w("DocScan", "page failed", it) }.getOrNull()
+            }.onFailure { Log.w("DocScan", "page failed", it); store.delete(pageId) }.getOrNull()
         }
         pages.forEach { if (it.photo.parentFile == captureDir()) it.photo.delete() }
         if (entities.isEmpty() && docId == null) {
             dao.deleteDocument(id)
             return@withContext null
         }
-        dao.insertPages(entities)
+        try { dao.insertPages(entities) } catch (t: Throwable) {
+            // Leave no empty document behind, or the next try makes a second one.
+            entities.forEach { store.delete(it.id) }
+            if (docId == null) runCatching { dao.deleteDocument(id) }
+            throw t
+        }
         if (docId != null) {
             if (tags.isNotEmpty()) addTags(docId, tags)
             dao.touch(docId)
+        }
+        if (settings.autoRotate) {
+            val toCheck = entities.filter { it.rotation == 0 && it.id !in placedPages }.map { it.id }
+            _turning.update { it + toCheck }
         }
         if (settings.autoOcr) entities.forEach { enqueueOcr(it.id) }
         // No text reading: sideways or upside-down pages are still turned upright (plan step 13).
@@ -319,6 +343,7 @@ class Repository private constructor(private val context: Context) {
                     val turns = engine.uprightTurns(bitmap)
                     if (turns != 0) turnUpright(page, turns)?.let { bitmap = it }
                 }
+                _turning.update { it - pageId }
                 val lines = engine.recognize(bitmap)
                 val docId = dao.page(pageId)?.documentId ?: return@launch
                 val text = lines.joinToString("\n") { it.text }
@@ -329,6 +354,7 @@ class Repository private constructor(private val context: Context) {
                 Log.e("DocScan", "OCR failed", t)
             } finally {
                 _ocrQueue.update { it - pageId }
+                _turning.update { it - pageId }
             }
         }
     }
@@ -347,6 +373,8 @@ class Repository private constructor(private val context: Context) {
                 if (turns != 0) turnUpright(page, turns)
             } catch (t: Throwable) {
                 Log.e("DocScan", "Upright check failed", t)
+            } finally {
+                _turning.update { it - pageId }
             }
         }
     }

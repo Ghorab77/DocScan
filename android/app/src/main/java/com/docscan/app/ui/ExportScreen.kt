@@ -57,7 +57,7 @@ import com.docscan.app.export.Quality
 import kotlinx.coroutines.launch
 
 /** Shortest PDF password Save and Share accept. */
-private const val PDF_PASSWORD_MIN = 4
+private const val PDF_PASSWORD_MIN = 8
 
 private data class FormatRow(val format: ExportFormat, val ext: String, val label: Int, val desc: Int, val tint: Color, val ink: Color, val share: Int)
 

@@ -23,6 +23,7 @@ colors:
   # Dark set (camera, page viewer, crop, text, adjust, redact and sign)
   dark-body: "#111112"
   dark-surface: "#1F1F22"
+  dark-neutral: "#2B2C30"      # quiet buttons on dark-body
   dark-text-primary: "#DFE2E5"
   dark-text-secondary: "#B0B5BB"
   dark-border: "#494D53"
@@ -60,7 +61,7 @@ motion:
   slow: 975ms      # one pass of the scanning light (730ms for the first and last)
   ease: "cubic-bezier(0.24, 1, 0.4, 1)"        # entrances and moves
   ease-exit: "cubic-bezier(0.3, 0, 0.6, 0.6)"
-  reduced: "nothing travels; the page cross-fades in 200ms or less and a spinner replaces the light"
+  reduced: "nothing travels; the page cross-fades in 200ms or less and a spinner that really turns replaces the light"
 
 touch:
   min-target: 44px   # every control; a 34px chip or 36px pill keeps a 44px hit area
@@ -103,7 +104,8 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 
 - One family per script. No display face in buttons, labels or data.
 - Use only the scale steps above. Headings are semibold or bold; body is regular.
-- English: Inter. Arabic: Cairo, `dir="rtl"`; numbers, PDF, Excel and QR stay Latin.
+- English: Inter. Arabic: Cairo, `dir="rtl"`; PDF, Excel and QR stay Latin. Counts and page
+  numbers use the digits of the phone's language; numbers inside a document are left as they are.
 
 ## Layout
 
@@ -166,8 +168,11 @@ page. It runs over the frozen photo, then over the straightened page, and repeat
 ready; the last pass uncovers the clean page. A short status line sits under the page.
 
 **`result-screen`**: page as large as it fits, then looks, tools (Retake, Crop, Rotate, Text), then
-Add page and Save. Save is the only accent button, except on a blurry photo (Retake) or with no
-edges (Set corners).
+Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
+edges (Set corners) or in text mode (Show text); Save then moves to the tools. The accent button is
+wider in English and equal in Arabic and in large text. The lower part takes at most half the
+screen: above that it scrolls and the two buttons stay. On a phone held sideways it stands beside
+the page, at the inline end, 340 px wide.
 
 **`save-sheet`**: a `picker-sheet` with name, PDF or Photos, Save to phone, Share, and a link to the full
 export screen. While saving, the sheet stays in place, dimmed, with the spinner centred over it.

@@ -13,8 +13,9 @@ on:
         type: boolean
         default: false
 
+# Only the job that publishes the release may write to the repository.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -23,30 +24,46 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     # A stalled download once held this job for the 6 hour maximum.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: "8.11.1"
 
       - name: Download OCR models and fonts
         run: |
-          pip install pyyaml fonttools==4.68.0
+          pip install pyyaml==6.0.2 fonttools==4.68.0
           python android/scripts/fetch_models.py
 
+      - name: Prepare the private signing key
+        env:
+          KEY: ${{ secrets.DOCSCAN_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            printf %s "$KEY" | base64 -di > "$RUNNER_TEMP/docscan.p12"
+            echo "DOCSCAN_KEYSTORE=$RUNNER_TEMP/docscan.p12" >> "$GITHUB_ENV"
+            echo "::notice::The APK is signed with the private key"
+          else
+            echo "::warning::The APK is signed with the public test key. See docs/signing.md."
+          fi
+
       - name: Build APK
+        env:
+          DOCSCAN_KEYSTORE_PASSWORD: ${{ secrets.DOCSCAN_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
           if ! gradle -p android assembleRelease assembleDebug assembleDebugAndroidTest --console=plain 2>&1 | tee build.log; then
@@ -57,17 +74,30 @@ jobs:
             exit 1
           fi
 
+      - name: Keep Robolectric's Android runtimes between builds
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-10818077-12650502-i7
+
       - name: Fetch Robolectric's Android runtimes
-        timeout-minutes: 30
+        timeout-minutes: 15
         # Robolectric looks in ~/.m2 before downloading; fetching here (with retries) avoids
-        # downloads failing in the middle of the test run.
+        # downloads failing in the middle of the test run. Google's copy of Maven Central first:
+        # Maven Central itself has stalled for 30 minutes here. Each file is checked against its sha512.
         run: |
-          for v in 14-robolectric-10818077-i7 15-robolectric-12650502-i7; do
-            d="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-            mkdir -p "$d"
-            curl -fsSL --connect-timeout 30 --speed-limit 50000 --speed-time 60 --max-time 600 --retry 5 --retry-all-errors -o "$d/android-all-instrumented-$v.jar"               "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/android-all-instrumented-$v.jar"
-            ls -l "$d"
-          done
+          fetch() {
+            f="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$1/android-all-instrumented-$1.jar"
+            mkdir -p "$(dirname "$f")"
+            for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+              if echo "$2  $f" | sha512sum -c --status 2>/dev/null; then echo "have $1"; return 0; fi
+              curl -fsSL --connect-timeout 30 --speed-limit 200000 --speed-time 30 --max-time 180 --retry 2 --retry-all-errors \
+                -o "$f" "$base/org/robolectric/android-all-instrumented/$1/android-all-instrumented-$1.jar" || true
+            done
+            echo "$2  $f" | sha512sum -c --status || { rm -f "$f"; echo "::error::Could not fetch $1"; return 1; }
+          }
+          fetch 14-robolectric-10818077-i7 7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          fetch 15-robolectric-12650502-i7 87bdd0341838f5f630e1ff412ab29cb2f06e0f8cb7751f14679d11b4ee6084873001f8f6a8581ae6e139fa7c9a654b632412827430f984ebecc3c2588674f7e7
 
       - name: Local tests (Robolectric, no device)
         run: |
@@ -100,7 +130,7 @@ jobs:
                           print(line)
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: DocScan-local-test-reports
@@ -148,7 +178,7 @@ jobs:
           else
             echo "::notice::Screenshot tests: all $HAVE pictures match their references"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: DocScan-screenshot-report
@@ -156,6 +186,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: Check the APK has no network permission
+        env:
+          DOCSCAN_KEYSTORE_PASSWORD: ${{ secrets.DOCSCAN_KEYSTORE_PASSWORD }}
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2
@@ -171,20 +203,27 @@ jobs:
           if grep -q "android.permission.INTERNET" permissions64.txt; then
             echo "::error::INTERNET permission found in the 64-bit APK"; exit 1
           fi
+          rm -f "$RUNNER_TEMP/docscan.p12"
+          # A release that can be debugged would let a computer read the documents over USB.
+          if "$AAPT2" dump badging DocScan.apk | grep -q "application-debuggable"; then
+            echo "::error::The release APK is debuggable"; exit 1
+          fi
+          "$(dirname "$AAPT2")/apksigner" verify DocScan.apk
+          "$(dirname "$AAPT2")/apksigner" verify DocScan-64bit.apk
           ls -l DocScan.apk DocScan-64bit.apk
           echo "::notice::APK sizes in MB: DocScan.apk $(( $(stat -c %s DocScan.apk) / 1048576 )), DocScan-64bit.apk $(( $(stat -c %s DocScan-64bit.apk) / 1048576 ))"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DocScan-apk
           path: DocScan.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DocScan-64bit-apk
           path: DocScan-64bit.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DocScan-test-apks
           path: |
@@ -202,7 +241,7 @@ jobs:
             if gh release create android-latest DocScan.apk DocScan-64bit.apk \
               --title "DocScan for Android (build ${{ github.run_number }})" \
               --target "${{ github.sha }}" \
-              --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. On most phones from the last years, DocScan-64bit.apk is the smaller download; if it will not install, use DocScan.apk. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone." 2> release.err; then
+              --notes "Open this page on your Android phone, tap DocScan.apk, then allow installing from your browser when asked. On most phones from the last years, DocScan-64bit.apk is the smaller download; if it will not install, use DocScan.apk. Offline: the app has no internet permission. The camera, page finding, text reading and QR codes all work on the phone. SHA-256: DocScan.apk $(sha256sum DocScan.apk | cut -d' ' -f1), DocScan-64bit.apk $(sha256sum DocScan-64bit.apk | cut -d' ' -f1)." 2> release.err; then
               exit 0
             fi
             echo "::warning::Release attempt $i failed: $(tr '\n' ' ' < release.err)"
@@ -232,22 +271,22 @@ jobs:
           echo "::error::Firebase Test Lab cannot run: repository secret GCP_SA_KEY not found. Add it under Settings > Secrets and variables > Actions > Secrets."
           exit 1
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: DocScan-apk
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: DocScan-test-apks
           path: test-apks
 
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
       - name: Choose devices
         run: |
@@ -303,7 +342,7 @@ jobs:
           done
           if [ "${{ steps.tests.outcome }}" != "success" ] || [ "${{ steps.robo.outcome }}" != "success" ]; then exit 1; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: test-lab-results

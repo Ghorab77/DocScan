@@ -22,7 +22,7 @@ The Android app (`android/`) is Kotlin + Jetpack Compose:
 
 The APK has no internet permission; CI fails the build if one appears. The scanner camera needs Google Play services (Play services fetches its scanner module once); without it, use **Import photos**. The OCR models are downloaded at build time by `android/scripts/fetch_models.py` and checked against fixed SHA-256 hashes.
 
-The APK is signed with a test key kept in the repository (`android/app/dev-keystore.p12`) so every build installs over the last one. Use a private key before publishing to Google Play.
+The APK is signed with a test key kept in the repository (`android/app/dev-keystore.p12`) so every build installs over the last one. Anyone can sign with that key, so use your own: see [docs/signing.md](docs/signing.md).
 
 ### Testing on Firebase Test Lab
 

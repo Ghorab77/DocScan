@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_sub">يخفي مستنداتك أيضًا في التطبيقات الأخيرة ويمنع لقطات الشاشة</string>
+    <string name="app_lock_needs_pin">لاستخدام هذا الخيار، اضبط أولًا قفل شاشة على الهاتف</string>
+    <string name="backup_password_short">استخدم %1$d أحرف على الأقل</string>
+</resources>

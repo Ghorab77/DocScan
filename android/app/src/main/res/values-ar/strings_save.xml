@@ -12,11 +12,11 @@
     <string name="save_sheet_name">الاسم</string>
     <string name="save_sheet_pdf">PDF</string>
     <string name="save_sheet_photos">صور</string>
-    <string name="save_sheet_more">Word وExcel وكلمة المرور والجودة</string>
+    <string name="save_sheet_more">المزيد: Word وExcel وكلمة المرور والجودة</string>
     <string name="save_sheet_saving">جارٍ الحفظ…</string>
     <string name="save_sheet_saved_pdf">تم الحفظ في التنزيلات</string>
     <string name="save_sheet_saved_photos">تم الحفظ في المعرض</string>
-    <string name="save_sheet_also_in_app">وهو موجود أيضًا في مستندات DocScan.</string>
+    <string name="save_sheet_also_in_app">محفوظ أيضًا في مستندات DocScan.</string>
     <string name="save_sheet_failed">تعذّر الحفظ. صفحاتك ما زالت هنا. تأكد من وجود مساحة فارغة على الهاتف وحاول مرة أخرى.</string>
     <string name="save_sheet_share_failed">تعذّرت المشاركة. صفحاتك ما زالت هنا. حاول مرة أخرى.</string>
     <string name="save_sheet_no_access">يحتاج DocScan إلى إذن التخزين للحفظ على هذا الهاتف. اسمح به وحاول مرة أخرى.</string>

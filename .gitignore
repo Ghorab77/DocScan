@@ -13,3 +13,6 @@ docscan-key.json
 .agents/
 gcp_key.json
 *.json.key
+
+# Private signing key: never commit
+docscan-release.*

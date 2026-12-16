@@ -524,7 +524,7 @@ class FunctionsTest {
         val saved = repo.exportBackup("good-password", Uri.fromFile(file))
         assertTrue(saved >= 1)
         val bytes = file.readBytes()
-        assertEquals("DSBK1", String(bytes, 0, 5))
+        assertEquals("DSBK2", String(bytes, 0, 5))
         assertTrue("Backup contains readable title", !String(bytes, Charsets.ISO_8859_1).contains("Backup test"))
 
         try {

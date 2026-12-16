@@ -69,7 +69,7 @@
     <string name="cam_steady_sub">Focused on the page · shoots when sharp</string>
     <string name="cam_turn_page">Turn the page</string>
     <string name="cam_turn_page_sub">It takes the next spread by itself</string>
-    <string name="cam_blurry_title">This shot is blurry</string>
+    <string name="cam_blurry_title">This photo is blurry</string>
     <string name="cam_blurry_body">The text may not read well. Hold the phone still and take it again.</string>
     <string name="cam_keep_anyway">Keep anyway</string>
     <string name="cam_chip_cleaned">Shadows cleaned</string>
@@ -112,7 +112,7 @@
     <string name="filter_bw">B&amp;W</string>
 
     <!-- Crop -->
-    <string name="adjust_corners">Adjust corners</string>
+    <string name="adjust_corners">Set corners</string>
     <string name="apply">Apply</string>
     <string name="full_page">Full page</string>
     <string name="flatten">Flatten</string>
@@ -223,7 +223,6 @@
     <string name="restore_password_body">Enter the password used when this backup was made.</string>
     <string name="password_repeat">Repeat password</string>
     <string name="passwords_differ">Passwords don’t match</string>
-    <string name="password_short">Use at least 6 characters</string>
     <string name="backup_done">Backup saved: %1$d documents</string>
     <string name="restore_done">Restored %1$d documents</string>
     <string name="wrong_password">Wrong password, or the file isn’t a DocScan backup.</string>

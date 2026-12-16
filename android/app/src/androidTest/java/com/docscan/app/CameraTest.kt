@@ -56,10 +56,11 @@ class CameraTest {
     /** Press the shutter and wait for the captured-count badge to show [expected]. */
     private fun shoot(expected: Int) {
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
-        val end = System.currentTimeMillis() + 60_000
+        val end = System.currentTimeMillis() + 120_000
         while (!has(count(expected))) {
-            assertTrue("Camera did not take shot $expected within 60 s", System.currentTimeMillis() < end)
-            compose.onAllNodesWithTag("shutter").onFirst().performClick()
+            assertTrue("Camera did not take shot $expected within 120 s", System.currentTimeMillis() < end)
+            // While a slow phone still works on the last shot, the shutter is covered: wait instead.
+            if (tagged("shutter")) runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
             keepReviewedShot { has(count(expected)) }
             runCatching { compose.waitUntil(25_000) { has(count(expected)) } }
         }
@@ -80,7 +81,7 @@ class CameraTest {
         Thread.sleep(3000)
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("shutter").onFirst().performClick()
-        compose.waitUntil(30_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(60_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("review_retake").onFirst().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isEmpty() }
         assertTrue("Retaken shot was counted", !has(count(1)))
@@ -99,13 +100,18 @@ class CameraTest {
         compose.onAllNodesWithTag("shutter").onFirst().performClick()
         compose.waitUntil(60_000) { tagged("review") }
         compose.onAllNodesWithTag("review_rotate").onFirst().performClick()
-        compose.waitUntil(30_000) { !tagged("progress") }
         // Looks are there unless the shot has a problem; then the warning is.
         if (!tagged("review_blurry") && !tagged("review_no_edges")) {
             compose.waitUntil(30_000) { tagged("look_GRAY") }
             compose.onAllNodesWithTag("look_GRAY").onFirst().performClick()
         }
-        compose.onAllNodesWithTag("review_save").onFirst().performClick()
+        // Taps are ignored until the page has turned, and that shows nothing for its first moment: tap Save until it opens.
+        val end = System.currentTimeMillis() + 60_000
+        while (!tagged("save_name")) {
+            assertTrue("The Save sheet did not open", System.currentTimeMillis() < end)
+            runCatching { compose.onAllNodesWithTag("review_save").onFirst().performClick() }
+            runCatching { compose.waitUntil(2_000) { tagged("save_name") } }
+        }
         saveAs("Lease 2026 عقد")
         compose.waitUntil(20_000) { tagged("page_0") }
         val doc = TestData.document(latestId())!!

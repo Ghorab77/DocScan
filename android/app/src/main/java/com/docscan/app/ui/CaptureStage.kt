@@ -14,10 +14,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -33,23 +36,31 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.docscan.app.R
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -70,7 +81,21 @@ internal object Motion {
     /** "Remove animations" is on in the phone's settings: nothing may travel across the screen. */
     fun reduced(context: Context): Boolean =
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    /** Runs fades at their real length even when the phone has animations off: nothing travels in a fade. */
+    object RealTime : MotionDurationScale { override val scaleFactor = 1f }
 }
+
+/** A phone held sideways: the result's controls stand beside the page, not under it, or no room is left for the page. */
+@Composable
+internal fun shortWindow(): Boolean = LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 560 }
+
+/** Width of the controls beside the page in a [shortWindow]. */
+internal val SidePanel = 340.dp
+
+/** Where nothing may be put: the navigation bar and the camera cutout. */
+internal val sideInsets: WindowInsets
+    @Composable get() = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
 
 /** The page cut out of the photo: where it was ([quad], null = the whole photo) and how it looks before cleaning. */
 internal interface CutPage {
@@ -127,24 +152,26 @@ internal class CaptureStage(private val still: Boolean) {
     private val fly = Animatable(0f)
     private val mix = Animatable(0f)
     private val fade = Animatable(1f)
+    private val fades: CoroutineContext = if (still) Motion.RealTime else EmptyCoroutineContext
 
     /** Plays the whole sequence. False when the photo could not be read. */
     suspend fun play(cut: Deferred<CutPage?>, done: Deferred<FinishedPage?>): Boolean = coroutineScope {
-        launch { flash.snapTo(if (still) 0.2f else 0.85f); flash.animateTo(0f, tween(Motion.MEDIUM)) }
+        launch(fades) { flash.snapTo(if (still) 0.2f else 0.85f); flash.animateTo(0f, tween(Motion.MEDIUM)) }
         delay(200)
         status = R.string.cap_reading
         pass(Motion.SCAN)
         while (!cut.isCompleted) pass(Motion.SLOW)
         val c = cut.await() ?: return@coroutineScope false
 
-        status = R.string.cap_straightening
+        // Without edges nothing is straightened, and with animations off it is over at once.
+        if (c.quad != null && !still) status = R.string.cap_straightening
         quad = c.quad; photoAspect = c.photoAspect
         aspect.snapTo(c.page.width.toFloat() / c.page.height)
         raw = c.page
         outlined = false
-        if (still) { flat.snapTo(1f); world.snapTo(0f) }
+        if (still) { flat.snapTo(1f); withContext(fades) { world.animateTo(0f, tween(Motion.FAST)) } }
         else coroutineScope {
-            launch { world.animateTo(0f, tween(Motion.MEDIUM)) }
+            launch { world.animateTo(0f, tween(Motion.MEDIUM, easing = Motion.Move)) }
             launch { flat.animateTo(1f, tween(Motion.MEDIUM, easing = Motion.Move)) }
         }
 
@@ -194,6 +221,7 @@ internal class CaptureStage(private val still: Boolean) {
         turnTo(90f)
         angle.snapTo(0f)
         aspect.snapTo(turned.width.toFloat() / turned.height)
+        next = null // left over when a fade was cut short
         page = turned
     }
 
@@ -201,18 +229,21 @@ internal class CaptureStage(private val still: Boolean) {
     suspend fun show(other: Bitmap) {
         mix.snapTo(0f)
         next = other
-        coroutineScope {
-            launch { aspect.animateTo(other.width.toFloat() / other.height, tween(if (still) 0 else Motion.FAST)) }
-            launch { mix.animateTo(1f, tween(Motion.FAST)) }
+        try {
+            coroutineScope {
+                launch { aspect.animateTo(other.width.toFloat() / other.height, tween(if (still) 0 else Motion.FAST)) }
+                launch { mix.animateTo(1f, tween(Motion.FAST)) }
+            }
+            page = other
+        } finally {
+            if (next === other) next = null // also when another change cuts the fade short
         }
-        page = other
-        next = null
     }
 
     /** The page lands on the stack of captured pages while the camera comes back behind it. */
     suspend fun flyAway() {
         settled = false
-        if (still) { fade.animateTo(0f, tween(Motion.FAST)); return }
+        if (still) { withContext(fades) { fade.animateTo(0f, tween(Motion.FAST)) }; return }
         coroutineScope {
             launch { night.animateTo(0f, tween(Motion.MEDIUM)) }
             launch { fly.animateTo(1f, tween(Motion.MEDIUM, easing = Motion.Move)) }
@@ -238,9 +269,11 @@ internal class CaptureStage(private val still: Boolean) {
         if (before != null || after != null) {
             // The page lifts a little while it leaves the desk.
             val lift = (4f + 16f * sin(flat.value * PI.toFloat())).dp.toPx() * flat.value * (1f - fly.value)
-            if (lift > 0f) drawPath(outline(FloatArray(8) { pts[it] + if (it % 2 == 0) lift * 0.4f else lift }), Color.Black, 0.28f * fade.value)
+            // Only over the desk or the camera: on the dark ground behind the result it cannot be seen.
+            if (lift > 0f && (world.value > 0f || night.value < 1f)) shadow(FloatArray(8) { pts[it] + if (it % 2 == 0) lift * 0.4f else lift }, fade.value)
         }
-        if (before != null && reveal.value < 1f) mapped(before, pts, fade.value)
+        // With animations off the page fades in where it belongs while the photo fades away.
+        if (before != null && reveal.value < 1f) mapped(before, pts, fade.value * if (still) 1f - world.value else 1f)
         if (after != null) mapped(after, pts, fade.value, reveal.value)
         next?.let { mapped(it, pts, mix.value * fade.value) }
 
@@ -261,6 +294,13 @@ internal class CaptureStage(private val still: Boolean) {
         val k = max(size.width / b.width, size.height / b.height)
         val m = Matrix().apply { setScale(k, k); postTranslate((size.width - b.width * k) / 2, (size.height - b.height * k) / 2) }
         c.nativeCanvas.drawBitmap(b, m, paint(alpha))
+    }
+
+    /** A soft shadow: a few thin coats, each a little wider than the last. */
+    private fun DrawScope.shadow(pts: FloatArray, alpha: Float) = drawIntoCanvas { c ->
+        val path = outline(pts).asAndroidPath()
+        val p = paint(0.08f * alpha).apply { style = Paint.Style.FILL_AND_STROKE; strokeJoin = Paint.Join.ROUND }
+        for (coat in 0 until 6) { p.strokeWidth = coat * 3.dp.toPx(); c.nativeCanvas.drawPath(path, p) }
     }
 
     /** [b] drawn onto four corners; only its top [part] when the light has not passed the rest yet. */
@@ -290,14 +330,18 @@ internal class CaptureStage(private val still: Boolean) {
         val p = Paint().apply {
             shader = LinearGradient(
                 0f, top, 0f, edge,
-                intArrayOf(0x000171E3, 0x590171E3, 0xA66DB5FF.toInt(), 0xF2FFFFFF.toInt()), floatArrayOf(0f, 0.62f, 0.95f, 1f), Shader.TileMode.CLAMP,
+                intArrayOf(0x005AA5FF, 0x665AA5FF, 0xD9D9EBFF.toInt(), 0xFFFFFFFF.toInt()), floatArrayOf(0f, 0.7f, 0.96f, 1f), Shader.TileMode.CLAMP,
             )
         }
+        // The glow on the paper just ahead of the edge.
+        val ahead = edge + side * 0.045f
+        val glow = Paint().apply { shader = LinearGradient(0f, edge, 0f, ahead, 0xB09CCAFF.toInt(), 0x009CCAFF, Shader.TileMode.CLAMP) }
         val n = c.nativeCanvas
         n.save()
         n.concat(m)
         n.clipRect(0f, 0f, side, side)
         n.drawRect(0f, top, side, edge, p)
+        n.drawRect(0f, edge, side, ahead, glow)
         n.restore()
     }
 
@@ -352,18 +396,35 @@ internal fun DrawScope.handles(pts: FloatArray) {
 
 @Composable
 internal fun StagePicture(stage: CaptureStage, area: Rect, stack: Rect?, modifier: Modifier) {
-    Canvas(modifier) { with(stage) { draw(area, stack) } }
+    val short = shortWindow()
+    val insets = sideInsets
+    Canvas(modifier) { with(stage) { draw(pageArea(area, short, insets), stack) } }
+}
+
+/** [area] with room for a title in large text, and beside the controls instead of above them in a [short] window. */
+private fun DrawScope.pageArea(area: Rect, short: Boolean, insets: WindowInsets): Rect {
+    // The title's two lines in the 1.6 em of Arabic, over the 72 dp [area] leaves for them.
+    val top = area.top + max(0f, (16.sp.toPx() + 12.sp.toPx()) * 1.6f + 24.dp.toPx() - 72.dp.toPx())
+    if (!short) return Rect(area.left, top, area.right, max(top + 1f, area.bottom))
+    val gap = area.left
+    val panel = SidePanel.toPx()
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    return Rect(
+        insets.getLeft(this, layoutDirection) + if (rtl) panel else gap, top,
+        size.width - insets.getRight(this, layoutDirection) - if (rtl) gap else panel,
+        max(top + 1f, size.height - insets.getBottom(this) - gap),
+    )
 }
 
 /** What the app is doing to the page right now, read out as it changes. */
 @Composable
 internal fun StageStatus(text: Int, spinner: Boolean, modifier: Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(DarkTile).padding(horizontal = 16.dp, vertical = 10.dp)
+        modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(50)).background(DarkTile).padding(horizontal = 20.dp, vertical = 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }.testTag("stage_status"),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (spinner) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-        Text(stringResource(text), style = txt(14, FontWeight.Medium, Color.White))
+        if (spinner) Spinner(20.dp, 2.5.dp)
+        Text(stringResource(text), style = txt(16, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center)
     }
 }

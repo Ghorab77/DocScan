@@ -119,27 +119,72 @@ object Composer {
      * sideways shift (a shot taken a little to one side), and the shot is placed with that shift
      * so the two line up.
      */
-    fun stitch(shots: List<Bitmap>, width: Int = 1240, maxHeight: Int = 9000): Bitmap {
-        val scaled = shots.map { Bitmap.createScaledBitmap(it, width, max(1, (it.height * width.toFloat() / it.width).roundToInt()), true) }
-        val matches = ArrayList<Overlap>() // rows of each shot to skip (overlap with the previous) and its sideways shift
-        matches += Overlap(0, 0)
-        for (i in 1 until scaled.size) matches += overlap(scaled[i - 1], scaled[i])
-        val total = min(maxHeight, scaled.indices.sumOf { scaled[it].height - matches[it].rows })
-        val out = Bitmap.createBitmap(width, max(1, total), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.WHITE)
-        var y = 0
-        var x = 0
-        for (i in scaled.indices) {
-            val b = scaled[i]
-            val skip = matches[i].rows
-            x += matches[i].shift
-            val part = Bitmap.createBitmap(b, 0, skip, b.width, b.height - skip)
-            canvas.drawBitmap(part, x.toFloat(), y.toFloat(), null)
-            y += part.height
-            if (y >= total) break
+    fun stitch(shots: List<Bitmap>, width: Int = 1240): Bitmap = lay(shots, width).let { it.draw(0, it.height) }
+
+    /**
+     * [stitch], handed out in pages of at most [maxHeight] rows so a very long page still fits in memory and
+     * nothing is cut off. It is divided between lines of writing, where a row near the end of a page is emptiest.
+     */
+    suspend fun stitchPages(shots: List<Bitmap>, width: Int = 1240, maxHeight: Int = 9000, onPage: suspend (Bitmap) -> Unit) {
+        val strip = lay(shots, width)
+        var from = 0
+        while (from < strip.height) {
+            val left = strip.height - from
+            val pages = (left + maxHeight - 1) / maxHeight
+            val rows = (left + pages - 1) / pages
+            val page = strip.draw(from, rows)
+            val cut = if (pages == 1) rows else emptiestRow(page)
+            onPage(if (cut < rows) Bitmap.createBitmap(page, 0, 0, width, cut) else page)
+            from += cut
         }
-        return out
+    }
+
+    /** Shots placed under one another: the first [skips] rows of each repeat the one above. */
+    private class Strip(val shots: List<Bitmap>, val skips: IntArray, val xs: IntArray, val ys: IntArray, val width: Int, val height: Int) {
+        /** [rows] rows of the joined page, starting at row [from]. */
+        fun draw(from: Int, rows: Int): Bitmap {
+            val out = Bitmap.createBitmap(width, max(1, rows), Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawColor(Color.WHITE)
+            shots.forEachIndexed { i, b ->
+                val top = ys[i] - from
+                val tall = b.height - skips[i]
+                if (tall <= 0 || top >= rows || top + tall <= 0) return@forEachIndexed
+                canvas.drawBitmap(
+                    b, android.graphics.Rect(0, skips[i], b.width, b.height),
+                    android.graphics.Rect(xs[i], top, xs[i] + b.width, top + tall), null,
+                )
+            }
+            return out
+        }
+    }
+
+    private fun lay(shots: List<Bitmap>, width: Int): Strip {
+        val scaled = shots.map { Bitmap.createScaledBitmap(it, width, max(1, (it.height * width.toFloat() / it.width).roundToInt()), true) }
+        val skips = IntArray(scaled.size); val xs = IntArray(scaled.size); val ys = IntArray(scaled.size)
+        var x = 0
+        var y = 0
+        for (i in scaled.indices) {
+            if (i > 0) overlap(scaled[i - 1], scaled[i]).let { skips[i] = it.rows; x += it.shift }
+            xs[i] = x; ys[i] = y
+            y += scaled[i].height - skips[i]
+        }
+        return Strip(scaled, skips, xs, ys, width, y)
+    }
+
+    /** The row with the least drawn on it (and around it) in the last twelfth of [page]. */
+    private fun emptiestRow(page: Bitmap): Int {
+        val first = page.height - max(1, page.height / 12)
+        val rows = page.height - first
+        val px = IntArray(page.width)
+        val ink = LongArray(rows) { r ->
+            page.getPixels(px, 0, page.width, 0, first + r, page.width, 1)
+            var sum = 0L
+            for (i in 1 until px.size) sum += kotlin.math.abs((px[i] shr 8 and 0xFF) - (px[i - 1] shr 8 and 0xFF))
+            sum
+        }
+        val best = (0 until rows).minByOrNull { r -> (max(0, r - 4)..min(rows - 1, r + 4)).sumOf { ink[it] } } ?: 0
+        return max(1, first + best)
     }
 
     /** [rows] at the top of the next shot repeat the previous one, whose content sits [shift] px further right. */

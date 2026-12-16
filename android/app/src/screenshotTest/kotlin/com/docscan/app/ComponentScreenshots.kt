@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.docscan.app.data.ScanFilter
@@ -116,13 +117,13 @@ fun DarkToolsPreview() = DocScanTheme {
 
 /** The result after a shot (ui/CaptureResult.kt), without the page picture behind it. */
 @Composable
-private fun Result(problem: ShotProblem) = DocScanTheme {
+private fun Result(problem: ShotProblem, textMode: Boolean = false, height: Dp = 420.dp) = DocScanTheme {
     val look = ImageBitmap(8, 8)
-    Box(Modifier.background(Night).height(420.dp)) {
+    Box(Modifier.background(Night).height(height)) {
         ResultControls(
             ResultInfo(
-                title = stringResource(R.string.cap_page_n, "2"), subtitle = stringResource(R.string.cap_fixed), problem = problem,
-                look = ScanFilter.MAGIC, looks = ScanFilter.entries.map { it to look }, editable = true, textMode = false,
+                title = stringResource(R.string.cap_page_n, "2"), subtitle = stringResource(if (problem == ShotProblem.NO_EDGES) R.string.cap_whole else R.string.cap_fixed), problem = problem,
+                look = ScanFilter.MAGIC, looks = ScanFilter.entries.map { it to look }, editable = true, textMode = textMode,
                 saveLabel = stringResource(R.string.save),
             ),
             ResultActions({}, {}, {}, {}, {}, {}, {}, {}),
@@ -138,6 +139,21 @@ fun ResultBlurryPreview() = Result(ShotProblem.BLURRY)
 
 @PreviewTest @DocScanPreviews @Composable
 fun ResultNoEdgesPreview() = Result(ShotProblem.NO_EDGES)
+
+@PreviewTest @DocScanPreviews @Composable
+fun ResultTextModeNoEdgesPreview() = Result(ShotProblem.NO_EDGES, textMode = true)
+
+/** A phone held sideways: the controls stand beside the page. */
+@Preview(name = "en", device = "spec:width=800dp,height=360dp,dpi=240")
+@Preview(name = "ar", device = "spec:width=800dp,height=360dp,dpi=240", locale = "ar")
+@PreviewTest @Composable
+fun ResultSidewaysPreview() = Result(ShotProblem.NONE, height = 360.dp)
+
+/** The largest text on a small phone: the upper part scrolls and the two buttons stay. */
+@Preview(name = "en", device = "spec:width=360dp,height=640dp,dpi=320", fontScale = 2f)
+@Preview(name = "ar", device = "spec:width=360dp,height=640dp,dpi=320", fontScale = 2f, locale = "ar")
+@PreviewTest @Composable
+fun ResultLargeTextPreview() = Result(ShotProblem.NONE, height = 640.dp)
 
 @PreviewTest @DocScanPreviews @Composable
 fun SaveSheetPreview() = DocScanTheme {

@@ -73,9 +73,7 @@ import com.docscan.app.export.ExportFormat
 import com.docscan.app.export.ExportOptions
 import com.docscan.app.export.Quality
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /** What the save sheet writes: one PDF, or the pages as pictures. */
@@ -112,8 +110,7 @@ internal class SaveSession(val key: String, name: String, format: SaveFormat = S
                 docId = id
                 // The name may have been changed since the document was made.
                 if (title.isNotEmpty() && vm.repo.document(id)?.document?.title != title) vm.rename(id, title).join()
-                // The next screen looks the document up in the list: let the list catch up first.
-                withTimeoutOrNull(3_000L) { vm.documents.first { list -> list.orEmpty().any { it.document.id == id } } }
+                vm.awaitListed(id)
                 action(id)
             } catch (c: CancellationException) {
                 throw c
@@ -126,8 +123,9 @@ internal class SaveSession(val key: String, name: String, format: SaveFormat = S
         }
     }
 
-    /** The document as it is now; for a PDF, once its text has been read. */
+    /** The document as it is now: its pages the right way up and, for a PDF, their text read. */
     suspend fun document(vm: AppViewModel, id: Long): DocumentWithPages {
+        vm.awaitUpright(id)
         if (format == SaveFormat.PDF) vm.awaitText(id)
         return checkNotNull(vm.repo.document(id)) { "The document is gone" }
     }
@@ -165,7 +163,8 @@ fun SaveSheet(
     val scope = rememberCoroutineScope()
     val saver = remember(vm) { SaveSession.saver(vm) }
     val session = rememberSaveable(saver = saver) {
-        SaveSession(UUID.randomUUID().toString(), initialName).also { vm.saveSession = it }
+        // Closed and opened again during the same scan: the name and format are still there.
+        vm.saveSession ?: SaveSession(UUID.randomUUID().toString(), initialName).also { vm.saveSession = it }
     }
     val done by rememberUpdatedState(onDone)
     val more by rememberUpdatedState(onMore)
@@ -194,7 +193,7 @@ fun SaveSheet(
     ModalBottomSheet(
         onDismissRequest = {
             // Some Android versions let Back through to the sheet anyway: bring it back.
-            if (session.working) scope.launch { sheetState.show() } else onDismiss(session.docId)
+            if (session.working) scope.launch { sheetState.show() } else { session.problem = null; onDismiss(session.docId) }
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -330,7 +329,7 @@ private fun SavedMessage(format: SaveFormat) {
 @Composable
 private fun ShareButton(working: Boolean, onShare: () -> Unit) = SecondaryButton(
     stringResource(R.string.share), Modifier.fillMaxWidth().testTag("save_share"), icon = Icons.Outlined.IosShare,
-    enabled = !working, onClick = onShare,
+    enabled = !working, filled = true, onClick = onShare,
 )
 
 @Composable

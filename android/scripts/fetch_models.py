@@ -21,13 +21,15 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 ASSETS = pathlib.Path(__file__).resolve().parents[1] / "app" / "src" / "main" / "assets"
-HF = "https://huggingface.co/PaddlePaddle/{}/resolve/main/{}"
-NOTO = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/{0}/hinted/ttf/{0}-Regular.ttf"
+HF = "https://huggingface.co/PaddlePaddle/{}/resolve/{}/{}"
+NOTO = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/0e03236297f1d4827976821753e93efc2bce365a/fonts/{0}/hinted/ttf/{0}-Regular.ttf"
+# Every download is pinned to a commit and checked against its sha256.
+REC_COMMIT = "14aaedcd75825982689ecf5cd64ab33ee083215a"
 
 MODELS = {
-    "det.onnx": (HF.format("PP-OCRv5_mobile_det_onnx", "inference.onnx"),
+    "det.onnx": (HF.format("PP-OCRv5_mobile_det_onnx", "e6f4fa85f00e168c862bc462aebca69eef9b3d3d", "inference.onnx"),
                  "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"),
-    "rec.onnx": (HF.format("arabic_PP-OCRv5_mobile_rec_onnx", "inference.onnx"),
+    "rec.onnx": (HF.format("arabic_PP-OCRv5_mobile_rec_onnx", REC_COMMIT, "inference.onnx"),
                  "799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110"),
 }
 # DocQuadNet-256 trained weights, ONNX Runtime format (assets/docquad/).
@@ -37,8 +39,12 @@ DOCQUAD = {
         "app/src/main/assets/docquad/docquadnet256_trained_opset17.ort",
         "f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a"),
 }
-REC_CONFIG = HF.format("arabic_PP-OCRv5_mobile_rec_onnx", "inference.yml")
-FONTS = ["NotoSans", "NotoSansArabic"]
+REC_CONFIG = (HF.format("arabic_PP-OCRv5_mobile_rec_onnx", REC_COMMIT, "inference.yml"),
+              "21368419e6c016c31db55d316d59e11c128e1913e6e6fe10287084710043d3a6")
+FONTS = {
+    "NotoSans": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+    "NotoSansArabic": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48",
+}
 # Interface fonts, variable files from a fixed google/fonts commit: url, sha256, axes to pin.
 GOOGLE_FONTS = "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/"
 UI_FONTS = {
@@ -64,6 +70,14 @@ def get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "docscan-build"})
     with urllib.request.urlopen(req, timeout=120) as r:
         return r.read()
+
+
+def checked(name: str, url: str, sha: str) -> bytes:
+    data = get(url)
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != sha:
+        raise SystemExit(f"{name}: unexpected sha256 {digest}")
+    return data
 
 
 def ui_fonts() -> None:
@@ -121,15 +135,15 @@ def main() -> None:
         target.write_bytes(data)
         print("got ", name, len(data))
 
-    config = yaml.safe_load(get(REC_CONFIG))
+    config = yaml.safe_load(checked("inference.yml", *REC_CONFIG))
     chars = config["PostProcess"]["character_dict"]
     (ocr / "dict.json").write_text(json.dumps(chars, ensure_ascii=False), encoding="utf-8")
     print("dict", len(chars), "characters")
 
-    for font in FONTS:
+    for font, sha in FONTS.items():
         target = fonts / f"{font}-Regular.ttf"
-        if not target.exists():
-            target.write_bytes(get(NOTO.format(font)))
+        if not target.exists() or hashlib.sha256(target.read_bytes()).hexdigest() != sha:
+            target.write_bytes(checked(font, NOTO.format(font), sha))
         print("font", target.name)
 
     ui_fonts()

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_sub">Also hides your documents in recent apps and blocks screenshots</string>
+    <string name="app_lock_needs_pin">Set a screen lock on this phone first to use this</string>
+    <string name="backup_password_short">Use at least %1$d characters</string>
+</resources>

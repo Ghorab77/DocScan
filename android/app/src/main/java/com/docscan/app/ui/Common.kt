@@ -51,6 +51,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -88,6 +91,7 @@ val ErrorText = Color(0xFFD31130)      // --color-text-error (destructive labels
 val Night = Color(0xFF111112)          // --color-background-body (dark)
 val Dark = Color(0xFF111112)
 val DarkTile = Color(0xFF1F1F22)       // --color-background-surface (dark)
+val DarkNeutral = Color(0xFF2B2C30)    // quiet buttons on the dark ground
 val DarkLine = Color(0xFF494D53)       // --color-border-emphasized (dark)
 val OnDark = Color(0xFFDFE2E5)         // --color-text-primary (dark)
 val Faint = Color(0xFFB0B5BB)          // --color-text-secondary (dark); dark surfaces only
@@ -143,7 +147,7 @@ fun DocScanTheme(content: @Composable () -> Unit) {
         primary = Accent, onPrimary = Color.White, background = Ground, onBackground = Ink,
         surface = Card, onSurface = Ink, surfaceVariant = Field, onSurfaceVariant = Sub,
         surfaceContainer = Card, surfaceContainerLow = Card, surfaceContainerHigh = Card, surfaceContainerLowest = Card,
-        outline = Line, outlineVariant = Divider, error = ErrorText,
+        outline = Control, outlineVariant = Divider, error = ErrorText,
     )
     MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
@@ -226,7 +230,7 @@ fun tagLabel(tag: String) = when (tag) {
 @Composable
 fun CircleButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(20.dp), tint = Ink) }
 }
@@ -254,7 +258,7 @@ fun Header(
 fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onClick: () -> Unit) {
     // The text looks the same as before; the touch area is at least 48 x 48 dp.
     Box(
-        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = txt(17, if (bold) FontWeight.SemiBold else FontWeight.Normal, color)) }
@@ -264,7 +268,7 @@ fun LinkButton(text: String, color: Color = Accent, bold: Boolean = false, onCli
 @Composable
 fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
+        Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(28.dp), tint = color)
@@ -276,7 +280,7 @@ fun BackLink(text: String, color: Color = Accent, onClick: () -> Unit) {
 @Composable
 fun PillButton(text: String, onClick: () -> Unit) {
     // Looks 36 dp tall; the touch area is 48 dp.
-    Box(Modifier.height(48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
             Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
@@ -287,27 +291,30 @@ fun PillButton(text: String, onClick: () -> Unit) {
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
-            .clickable(enabled = enabled, onClick = onClick),
+        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = Color.White); Box(Modifier.size(8.dp)) }
-        Text(text, style = txt(17, FontWeight.SemiBold, Color.White))
+        Text(text, style = txt(17, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 fun SecondaryButton(
-    text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit,
+    text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, filled: Boolean = false, onClick: () -> Unit,
 ) {
     val ink = if (enabled) Ink else TextDisabled
     Surface(
-        onClick = onClick, modifier = modifier.height(52.dp), enabled = enabled, shape = RoundedCornerShape(RadiusContainer),
-        color = Card, border = BorderStroke(1.dp, Line),
+        onClick = onClick, modifier = modifier.heightIn(min = 52.dp).semantics { role = Role.Button }, enabled = enabled, shape = RoundedCornerShape(RadiusContainer),
+        color = if (filled) Field else Card, border = if (filled) null else BorderStroke(1.dp, Line),
     ) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = ink); Box(Modifier.size(8.dp)) }
-            Text(text, style = txt(15, FontWeight.SemiBold, ink))
+            Text(text, style = txt(15, FontWeight.SemiBold, ink), textAlign = TextAlign.Center)
         }
     }
 }
@@ -333,7 +340,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
 @Composable
 fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
@@ -378,7 +385,7 @@ fun PickerSheet(
 fun RowScope.SheetButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val bg = when { !primary -> Divider; enabled -> Accent; else -> Accent.copy(alpha = 0.45f) }
     Box(
-        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(bg).clickable(enabled = enabled, onClick = onClick),
+        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(bg).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = txt(16, FontWeight.SemiBold, if (primary) Card else Ink), maxLines = 1) }
 }

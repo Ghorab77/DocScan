@@ -4,7 +4,6 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.biometric.BiometricManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,11 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import com.docscan.app.AppLanguage
+import com.docscan.app.AppLock
 import com.docscan.app.BuildConfig
 import com.docscan.app.R
 import com.docscan.app.data.AppSettings
@@ -56,7 +59,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val LOCK_AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+/** Shortest password for a new backup: the file can be copied and guessed at elsewhere. */
+private const val BACKUP_PASSWORD_MIN = 10
 
 @Composable
 fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
@@ -77,7 +81,7 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     var languageMenu by remember { mutableStateOf(false) }
     var showLicences by remember { mutableStateOf(false) }
     val language = remember { AppLanguage.current(context) }
-    val canLock = remember { BiometricManager.from(context).canAuthenticate(LOCK_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS }
+    val canLock = remember { AppLock.canUse(context) }
 
     // Backup: ask for a password, then where to save / which file to read.
     var askPassword by remember { mutableStateOf<Boolean?>(null) } // true = export, false = restore
@@ -132,7 +136,13 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 ToggleRow(stringResource(R.string.auto_ocr), autoOcr) { autoOcr = it; settings.autoOcr = it }
             }
             Section(stringResource(R.string.section_privacy)) {
-                ToggleRow(stringResource(R.string.app_lock), lock, enabled = canLock || lock) { lock = it; settings.appLock = it }
+                ToggleRow(stringResource(R.string.app_lock), lock, enabled = canLock || lock, sub = stringResource(if (canLock || lock) R.string.app_lock_sub else R.string.app_lock_needs_pin)) { on ->
+                    // Turning it on or off needs the fingerprint or phone lock, so someone handed the open phone cannot.
+                    (context as? FragmentActivity)?.let { activity ->
+                        val change = { lock = on; settings.appLock = on; AppLock.protect(activity, on) }
+                        if (AppLock.nothingToAsk(activity)) change() else AppLock.ask(activity, change)
+                    }
+                }
                 Sep()
                 ValueRow(stringResource(R.string.network_access), stringResource(R.string.network_never), chevron = false, valueColor = Green)
             }
@@ -193,11 +203,11 @@ private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit,
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
     val error = when {
-        confirm && a.isNotEmpty() && a.length < 6 -> stringResource(R.string.password_short)
+        confirm && a.isNotEmpty() && a.length < BACKUP_PASSWORD_MIN -> stringResource(R.string.backup_password_short, BACKUP_PASSWORD_MIN)
         confirm && b.isNotEmpty() && a != b -> stringResource(R.string.passwords_differ)
         else -> null
     }
-    val ok = if (confirm) a.length >= 6 && a == b else a.isNotEmpty()
+    val ok = if (confirm) a.length >= BACKUP_PASSWORD_MIN && a == b else a.isNotEmpty()
     PickerSheet(stringResource(R.string.backup_password_title), onDismiss, buttons = {
         SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
         SheetButton(stringResource(R.string.done), primary = true, enabled = ok) { onOk(a) }
@@ -224,12 +234,17 @@ private fun Sep() = Box(Modifier.fillMaxWidth().height(1.dp).background(Divider)
 
 @Composable
 private fun ToggleRow(label: String, value: Boolean, enabled: Boolean = true, sub: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = if (sub != null) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The whole row is the switch, so a screen reader says its name with its state.
+    Row(
+        Modifier.fillMaxWidth().toggleable(value, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 60.dp).padding(vertical = if (sub != null) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = txt(16))
             if (sub != null) Text(sub, style = txt(12, color = Sub), modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(value, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Color(0xFFD5D8DE), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
+        Switch(value, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Accent, uncheckedTrackColor = Control, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
     }
 }
 

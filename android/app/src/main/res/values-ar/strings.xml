@@ -120,7 +120,7 @@
     <string name="filter_bw">أبيض وأسود</string>
 
     <!-- Crop -->
-    <string name="adjust_corners">ضبط الزوايا</string>
+    <string name="adjust_corners">تحديد الزوايا</string>
     <string name="apply">تطبيق</string>
     <string name="full_page">الصفحة كاملة</string>
     <string name="flatten">تسطيح</string>
@@ -231,7 +231,6 @@
     <string name="restore_password_body">أدخل كلمة المرور التي استُخدمت عند إنشاء هذه النسخة.</string>
     <string name="password_repeat">أعد كتابة كلمة المرور</string>
     <string name="passwords_differ">كلمتا المرور غير متطابقتين</string>
-    <string name="password_short">استخدم 6 أحرف على الأقل</string>
     <string name="backup_done">تم حفظ النسخة: %1$d مستندات</string>
     <string name="restore_done">تمت استعادة %1$d مستندات</string>
     <string name="wrong_password">كلمة المرور خاطئة، أو الملف ليس نسخة احتياطية من DocScan.</string>
