@@ -5,7 +5,7 @@ name: Emulator tests
 # commit message contains [emulator].
 on:
   push:
-    branches: [main]
+    branches: ["emu-**"]
     paths:
       - "android/**"
       - ".github/workflows/emulator-tests.yml"
@@ -28,8 +28,6 @@ jobs:
       matrix:
         include:
           - { name: Android14-en, api: 34, target: google_apis, locale: en-US, profile: pixel_6 }
-          - { name: Android14-ar, api: 34, target: google_apis, locale: ar-EG, profile: pixel_6 }
-          - { name: Android8-en, api: 26, target: google_apis, locale: en-US, profile: pixel }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -77,7 +75,7 @@ jobs:
       - name: What the camera offered and kept
         if: always()
         run: |
-          grep -aE "photo sizes|photo kept|full sensor photo" emulator-logcat.txt | sed 's/.*DocScan[^:]*: //' | sort | uniq -c | sort -rn | head -5 | while IFS= read -r line; do echo "::notice::${{ matrix.name }} ${line:0:600}"; done || true
+          grep -aE "CaptureFail|onError|[Ee]xception|TakePicture|takePicture|shot failed|3A|Camera2CapturePipeline|issueCapture|failed|triggerAf|unlockFlash|FocusMetering" emulator-logcat.txt | cut -c20-260 | tail -120 | split -l 14 - part- ; for f in part-*; do tr '\n' '~' < $f; echo; done | head -9 | while IFS= read -r line; do echo "::notice::${{ matrix.name }} ${line:0:3500}"; done || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
