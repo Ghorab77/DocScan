@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- The phone's own camera app writes its one photo here. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

@@ -106,4 +106,8 @@
     <string name="photo_quality_note">These are the sizes this phone’s camera gives to apps. Larger photos take more space.</string>
     <string name="photo_size_now">Photo quality, %1$s megapixels</string>
     <string name="cap_hold_still">Hold still</string>
+    <string name="photo_phone">Phone’s camera</string>
+    <string name="photo_phone_sub">The shutter opens your phone’s own camera app, which may take larger photos.</string>
+    <string name="photo_phone_none">No camera app could be opened.</string>
+    <string name="photo_phone_now">Photo quality, phone’s camera</string>
 </resources>

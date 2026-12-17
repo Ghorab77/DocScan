@@ -137,6 +137,7 @@ class Repository private constructor(private val context: Context) {
     val turning: StateFlow<Set<String>> = _turning
 
     init {
+        runCatching { rescuePhonePhoto() }.onFailure { Log.w("DocScan", "phone camera photo lost", it) }
         // Photos left behind when the app was closed, except those of a scan that can still be continued.
         val old = System.currentTimeMillis() - 2_000
         scope.launch(Dispatchers.IO) { KeptScan.sweep(captureDir(), old) }
@@ -152,6 +153,43 @@ class Repository private constructor(private val context: Context) {
      * when the phone is full, and a scan not saved yet would go with it.
      */
     fun captureDir(): File = File(context.noBackupFilesDir, "captures").apply { mkdirs() }
+
+    /** Where the phone's own camera app writes its photo; nothing else in the app's storage is open to it. */
+    val phonePhoto: File get() = File(File(context.cacheDir, "camera").apply { mkdirs() }, "photo.jpg")
+
+    /** An empty place for the phone's camera app to write to. */
+    fun phonePhotoUri(): Uri {
+        phonePhoto.delete()
+        return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", phonePhoto)
+    }
+
+    /** Moves the phone's photo to [file], without the place it was made; false when there is none. */
+    fun takePhonePhoto(file: File): Boolean {
+        val photo = phonePhoto
+        if (photo.length() == 0L) return false
+        if (!photo.renameTo(file)) { photo.copyTo(file, overwrite = true); photo.delete() }
+        runCatching { ImageProcessor.forgetPlace(file) }.onFailure { Log.w("DocScan", "photo details not changed", it) }
+        return true
+    }
+
+    /** Android ended the app while the phone's camera was open: its photo joins the scan that is offered back. */
+    private fun rescuePhonePhoto() {
+        val file = File(captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
+        if (!takePhonePhoto(file)) return
+        val kept = KeptScan.read(captureDir())
+        KeptScan.write(captureDir(), KeptScan(kept?.docId, kept?.modes ?: listOf("DOCUMENT"), kept?.pages.orEmpty() + NewPage(file, null)))
+    }
+
+    /** The photo itself when it is a large one, so none of its detail is lost; null: decode and save it instead. */
+    private fun wholePhoto(uri: Uri): File? {
+        val file = File(captureDir(), UUID.randomUUID().toString() + ".jpg")
+        return runCatching {
+            if (!ImageProcessor.isLargeJpeg { context.contentResolver.openInputStream(uri) }) return null
+            context.contentResolver.openInputStream(uri)!!.use { from -> file.outputStream().use { from.copyTo(it) } }
+            ImageProcessor.forgetPlace(file)
+            file
+        }.onFailure { Log.w("DocScan", "photo not kept whole", it); file.delete() }.getOrNull()
+    }
 
     /** Throws when the picture cannot be written whole (no free space). */
     fun saveCapture(bitmap: Bitmap): File {
@@ -249,7 +287,7 @@ class Repository private constructor(private val context: Context) {
         val pages = uris.mapNotNull { uri ->
             runCatching {
                 val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
-                NewPage(saveCapture(bitmap), if (settings.autoCrop) PageModel.detect(context, bitmap) else null)
+                NewPage(wholePhoto(uri) ?: saveCapture(bitmap), if (settings.autoCrop) PageModel.detect(context, bitmap) else null)
             }.getOrNull()
         }
         addPages(docId, pages, folder = folder)

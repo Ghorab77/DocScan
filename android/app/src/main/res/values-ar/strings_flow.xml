@@ -118,4 +118,8 @@
     <string name="photo_quality_note">هذه هي الأحجام التي تتيحها كاميرا هذا الهاتف للتطبيقات. الصور الأكبر تشغل مساحة أكبر.</string>
     <string name="photo_size_now">جودة الصورة، %1$s ميجابكسل</string>
     <string name="cap_hold_still">ثبّت الهاتف</string>
+    <string name="photo_phone">كاميرا الهاتف</string>
+    <string name="photo_phone_sub">يفتح زر التصوير تطبيق الكاميرا في هاتفك، وقد يلتقط صورًا أكبر.</string>
+    <string name="photo_phone_none">تعذر فتح تطبيق الكاميرا.</string>
+    <string name="photo_phone_now">جودة الصورة، كاميرا الهاتف</string>
 </resources>

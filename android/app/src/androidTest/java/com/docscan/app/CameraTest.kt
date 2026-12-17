@@ -158,6 +158,30 @@ class CameraTest {
         assertTrue("The photo has $got pixels, the camera offers $sizes", got >= least * 0.95)
     }
 
+    /** The phone's own camera app, played by the test: its photo goes through the same steps, every pixel kept. */
+    @Test fun thePhonesCameraTakesThePhoto() {
+        androidx.test.espresso.intent.Intents.init()
+        try {
+            androidx.test.espresso.intent.Intents.intending(androidx.test.espresso.intent.matcher.IntentMatchers.hasAction(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)).respondWithFunction { asked ->
+                @Suppress("DEPRECATION") val to = asked.getParcelableExtra<android.net.Uri>(android.provider.MediaStore.EXTRA_OUTPUT)!!
+                context.contentResolver.openOutputStream(to)!!.use { TestData.photo().compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK, null)
+            }
+            openCamera()
+            clickTag("camera_hd")
+            clickTag("photo_phone")
+            compose.waitUntil(10_000) { !tagged("photo_phone") }
+            assertTrue("Auto-capture cannot press another app's shutter", !tagged("camera_auto"))
+            clickTag("shutter")
+            setEdges()
+            tapUntil("review_save") { tagged("doc_share") }
+            val page = TestData.document(latestId())!!.pages.single()
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(repo.store.source(page.id).path, bounds)
+            assertEquals(TestData.photo().width, bounds.outWidth)
+        } finally { repo.settings.photoSize = null; androidx.test.espresso.intent.Intents.release() }
+    }
+
     /** Straight from the result to the gallery; the page stays and can still be saved. */
     @Test fun theResultGoesToTheGallery() {
         openCamera()

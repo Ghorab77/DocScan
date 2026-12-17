@@ -13,8 +13,9 @@ import kotlin.math.roundToInt
 /**
  * A photo size the back camera offers. [full]: every pixel of the sensor, which phones only give in a
  * special mode (Android 12 and newer) that CameraX cannot use, so [FullSensor] takes it.
+ * [camera]: the size belongs to another entry for the same lens. [special]: it needs that special mode.
  */
-data class PhotoSize(val width: Int, val height: Int, val full: Boolean = false) {
+data class PhotoSize(val width: Int, val height: Int, val full: Boolean = false, val camera: String? = null, val special: Boolean = full) {
     val pixels: Long get() = width.toLong() * height
     val megapixels: Int get() = (pixels / 1_000_000f).roundToInt()
     val key: String get() = "${width}x$height"
@@ -33,8 +34,34 @@ object PhotoSizes {
         val usual = jpegs(about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
         val full = if (Build.VERSION.SDK_INT < 31) emptyList()
         else jpegs(about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION))
-        choose(usual, full).also { Log.i("DocScan", "photo sizes: $it; usual: $usual; full sensor: $full") }
+        val sizes = choose(usual, full)
+        val most = sizes.firstOrNull()
+        // Asked only when the usual entry keeps the whole sensor to itself.
+        val other = if (Build.VERSION.SDK_INT < 31 || most == null || most.full) null else otherEntry(manager, about, most)
+        val switches = DetailSwitch.of(about).map { it.first.name }
+        (listOfNotNull(other) + sizes).also { Log.i("DocScan", "photo sizes: $it; usual: $usual; full sensor: $full; detail switches: $switches") }
     }.onFailure { Log.w("DocScan", "photo sizes unknown", it) }.getOrDefault(emptyList())
+
+    /**
+     * Some phones list the main lens more than once, and only one of the entries gives every pixel. The same
+     * focal length means the same lens; the ids past the listed ones are those makers use for such entries.
+     */
+    private fun otherEntry(manager: CameraManager, about: CameraCharacteristics, most: PhotoSize): PhotoSize? {
+        val usualId = backCamera(manager)
+        val lens = about.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
+        val ids = manager.cameraIdList.toList() + ((2..9) + (20..25)).map { it.toString() }
+        return ids.distinct().filter { it != usualId }.mapNotNull { id ->
+            runCatching {
+                val it = manager.getCameraCharacteristics(id)
+                val focal = it.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return@runCatching null
+                if (it.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK || abs(focal / lens - 1f) > 0.03f) return@runCatching null
+                val plain = choose(jpegs(it.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)), emptyList()).firstOrNull()
+                val special = if (Build.VERSION.SDK_INT < 31) null
+                else choose(jpegs(it.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)), emptyList()).firstOrNull()
+                listOfNotNull(plain?.copy(full = true, camera = id, special = false), special?.copy(full = true, camera = id, special = true)).maxByOrNull { s -> s.pixels }
+            }.getOrNull()
+        }.filter { it.pixels > most.pixels * 1.2 }.maxByOrNull { it.pixels }
+    }
 
     private fun jpegs(map: StreamConfigurationMap?): List<Pair<Int, Int>> = if (map == null) emptyList() else
         (map.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() + map.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty())

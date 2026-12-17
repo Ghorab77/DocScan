@@ -107,6 +107,29 @@ object ImageProcessor {
         else -> 0
     }
 
+    /** Takes out where the photo was made: a page may be shared, and the app never needs it. The picture stays as it is. */
+    fun forgetPlace(file: File) {
+        val exif = ExifInterface(file.path)
+        val known = PLACE.filter { exif.getAttribute(it) != null }
+        if (known.isEmpty()) return
+        known.forEach { exif.setAttribute(it, null) }
+        exif.saveAttributes()
+    }
+
+    private val PLACE = listOf(
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+        ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF, ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_AREA_INFORMATION, ExifInterface.TAG_GPS_IMG_DIRECTION, ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
+        ExifInterface.TAG_GPS_DEST_LATITUDE, ExifInterface.TAG_GPS_DEST_LATITUDE_REF, ExifInterface.TAG_GPS_DEST_LONGITUDE, ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
+    )
+
+    /** A JPEG photo with more pixels than a page is decoded with: worth keeping as it is. */
+    fun isLargeJpeg(open: () -> InputStream?): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        return bounds.outMimeType == "image/jpeg" && max(bounds.outWidth, bounds.outHeight) > fullSide
+    }
+
     private fun finished(bitmap: Bitmap, cap: Int, degrees: Float): Bitmap {
         // Free each full-size copy as soon as the next one exists: on a small phone the decoded photo,
         // its capped copy and the turned copy would otherwise all be alive at once.

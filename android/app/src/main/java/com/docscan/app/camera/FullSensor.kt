@@ -57,7 +57,7 @@ object FullSensor {
             val started = System.currentTimeMillis()
             try {
                 withTimeout(ALL_MS) { shoot(context, size, display, torch, focus, file) }
-                Log.i("DocScan", "full sensor photo ${size.key} in ${System.currentTimeMillis() - started} ms, ${file.length() / 1024} KB")
+                Log.i("DocScan", "full sensor photo ${size.key} (camera ${size.camera ?: "usual"}) in ${System.currentTimeMillis() - started} ms, ${file.length() / 1024} KB")
                 file.length() > 0
             } catch (t: Throwable) {
                 // Running out of time is a failure here; being called off is not.
@@ -69,7 +69,7 @@ object FullSensor {
 
     private suspend fun shoot(context: Context, size: PhotoSize, display: Int, torch: Boolean, focus: Pair<Float, Float>?, file: File) {
         val manager = context.getSystemService(CameraManager::class.java)
-        val id = PhotoSizes.backCamera(manager) ?: error("no back camera")
+        val id = size.camera ?: PhotoSizes.backCamera(manager) ?: error("no back camera")
         val about = manager.getCameraCharacteristics(id)
         val thread = HandlerThread("full-sensor").apply { start() }
         val handler = Handler(thread.looper)
@@ -94,7 +94,7 @@ object FullSensor {
             val ready = CompletableDeferred<CameraCaptureSession>()
             val outputs = listOf(
                 OutputConfiguration(frames.surface),
-                OutputConfiguration(stills.surface).apply { addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION) },
+                OutputConfiguration(stills.surface).apply { if (size.special) addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION) },
             )
             camera.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) { ready.complete(session) }
@@ -143,7 +143,8 @@ object FullSensor {
             val still = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(stills.surface)
                 common()
-                set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                if (size.special) set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                else DetailSwitch.of(about).forEach { (key, on) -> runCatching { set(key, on) } }
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
                 set(CaptureRequest.JPEG_ORIENTATION, orientation)
             }

@@ -1,6 +1,7 @@
 package com.docscan.app.ui
 
 import com.docscan.app.image.SamplePage
+import com.docscan.app.camera.DetailSwitch
 import com.docscan.app.camera.FullSensor
 import com.docscan.app.camera.PhotoSize
 import com.docscan.app.camera.PhotoSizes
@@ -45,6 +46,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -251,6 +254,9 @@ internal class CameraScan(val screen: Screen) {
     var review by mutableStateOf<Review?>(null)
     /** The shot whose edges are being set. Kept as it is when the screen is built again meanwhile. */
     var unset by mutableStateOf<NewPage?>(null)
+    /** The phone's own camera app is open for a shot in this mode, and its photo has [arrived]. */
+    var awaiting: ScanMode? = null
+    var arrived by mutableStateOf(false)
     /** The new document's name, when the person gave it one. */
     var name by mutableStateOf<String?>(null)
     /** The made-up page was scanned already. */
@@ -293,6 +299,10 @@ private const val VIEW_PHOTO_SIDE = 2400
 private const val LONG_WIDTH = 1240
 /** Longer than any phone needs to take a photo. */
 private const val PHOTO_WAIT_MS = 35_000L
+/** The photo is taken after this long even when the camera is still looking for its focus. */
+private const val REFOCUS_MS = 1_000L
+/** The choice of the phone's own camera app, kept in place of a photo size. */
+internal const val PHONE_CAMERA = "phone"
 /** Behind the controls on the camera picture: white text stays readable (7:1) even over white paper. */
 private val CameraPill = Color(0xA6000000)
 
@@ -318,6 +328,8 @@ private class AutoWatch {
     var focusQuad: Quad? = null
     var focusTime = 0L
     var focusHoldUntil = 0L
+    /** Where the person tapped to focus, for as long as it holds. */
+    var tapped: Offset? = null
 
     /** A shot was taken (by hand or by itself): remember this page so a book spread is never shot twice. */
     fun shot(q: Quad?, m: ScanMode) {
@@ -377,7 +389,7 @@ private fun uprightBitmap(proxy: ImageProxy): Bitmap {
 private fun maxDelta(a: Quad, b: Quad): Float = PageSearch.drift(a, b)
 
 
-@OptIn(ExperimentalGetImage::class)
+@OptIn(ExperimentalGetImage::class, ExperimentalCamera2Interop::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) {
@@ -432,6 +444,12 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     var mode by remember { mutableStateOf(screen.mode) }
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
+    // The photo size, the HD button: the largest one the phone has unless the person picked another.
+    var photoKey by remember { mutableStateOf(repo.settings.photoSize) }
+    /** The phone's own camera app takes the photos. The sample needs no camera at all. */
+    fun phoneCamera() = photoKey == PHONE_CAMERA && !screen.sample
+    /** Another app's shutter cannot be pressed from here. */
+    fun autoOn() = auto && !phoneCamera()
     var torch by remember { mutableStateOf(false) }
     var quad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf(0.75f) }
@@ -478,9 +496,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val ratio = remember { ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build() }
-    // The photo size, the HD button: the largest one the phone has unless the person picked another.
     var photoSizes by remember { mutableStateOf(PhotoSizes.of(context).filter { !it.full || repo.settings.fullSensorFails < 2 }) }
-    var photoKey by remember { mutableStateOf(repo.settings.photoSize) }
     val photoSize = photoSizes.firstOrNull { it.key == photoKey } ?: photoSizes.firstOrNull()
     var sizesShown by remember { mutableStateOf(false) }
     /** The camera would not start with the chosen size: about 12 megapixels, which every phone manages. */
@@ -495,7 +511,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     .setAllowedResolutionMode(if (usual == null) ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION else ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
                     .setResolutionStrategy(ResolutionStrategy(usual?.let { Size(it.width, it.height) } ?: Size(4160, 3120), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                     .build()
-            ).build()
+            )
+            // Only photos made of single pixels: turned on for a joined one, it would cost light for nothing.
+            .also { b -> if (usual != null && usual.pixels >= DetailSwitch.FROM) DetailSwitch.of(context).forEach { (key, on) -> Camera2Interop.Extender(b).setCaptureRequestOption(key, on) } }
+            .build()
     }
     val analysis = remember {
         ImageAnalysis.Builder()
@@ -647,8 +666,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     fun shoot(shotMode: ScanMode, liveQuad: Quad?, frozen: Bitmap?, file: File, photo: CompletableDeferred<File?>) {
         // A page taken by hand: the person checks the edges, then sees the result. Auto-capture, Batch and the
         // sides of an ID card or long page go on by themselves.
-        val byHand = screen.sample || !auto && (shotMode == ScanMode.DOCUMENT || shotMode == ScanMode.TEXT)
-        val stays = byHand || !auto && shotMode == ScanMode.BOOK
+        val byHand = screen.sample || !autoOn() && (shotMode == ScanMode.DOCUMENT || shotMode == ScanMode.TEXT)
+        val stays = byHand || !autoOn() && shotMode == ScanMode.BOOK
         val s = CaptureStage(still).also { it.frozen = frozen; it.live = liveQuad; it.frameAspect = frameAspect; it.card = card }
         stage = s
         shotJob = scope.launch {
@@ -658,6 +677,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 // A camera that never answers (another app took it) must not keep the light running.
                 suspend fun taken(): File? = if (screen.sample) photo.await() else withTimeoutOrNull(PHOTO_WAIT_MS) { photo.await() }.also { if (it == null) photo.complete(null) }
                 fun failed() {
+                    if (scan.unset?.photo == file) scan.unset = null
                     tick(ok = false)
                     Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
                     stage = null
@@ -683,6 +703,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 val result = if (s.play(cut, done, set)) done.await() else null
                 if (result == null) { failed(); return@launch }
                 made = result
+                if (scan.unset?.photo == file) scan.unset = null
                 val r = result.review
                 if (stays && r != null) {
                     kept = true
@@ -690,7 +711,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     s.settle()
                 } else {
                     // It lands on the stack by itself and the camera goes on.
-                    delay(if (auto) 650 else 250)
+                    delay(if (autoOn()) 650 else 250)
                     s.flyAway()
                     kept = true
                     scan.used(shotMode)
@@ -711,10 +732,87 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 
+    /** Normalised analysis-frame point to preview-view pixels (the preview fills the view, centred, like the outline). */
+    fun frameToView(nx: Float, ny: Float): Offset {
+        val vw = previewView.width.toFloat(); val vh = previewView.height.toFloat()
+        val dw: Float; val dh: Float
+        if (vw / vh > frameAspect) { dw = vw; dh = vw / frameAspect } else { dh = vh; dw = vh * frameAspect }
+        return Offset((vw - dw) / 2 + nx * dw, (vh - dh) / 2 + ny * dh)
+    }
+
+    /** Focus and exposure on a view point (design 4.3), with the focus ring shown there briefly. [done]: it is sharp, or cannot be. */
+    fun focusAt(p: Offset, done: () -> Unit = {}) {
+        val cam = camera ?: return done()
+        if (previewView.width == 0 || previewView.height == 0) return done()
+        val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(5, TimeUnit.SECONDS).build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action).addListener({ done() }, mainExecutor) }.onFailure { done() }
+        focusRing = p
+        focusTick++
+    }
+
+    /** Focuses once more right before a photo taken by hand: on the spot just tapped, else on the page. */
+    suspend fun refocus() {
+        if (previewView.width == 0 || previewView.height == 0) return
+        val tapped = watch.tapped?.takeIf { SystemClock.uptimeMillis() < watch.focusHoldUntil }
+        val c = quad?.c
+        val p = tapped ?: if (c != null) frameToView((c[0] + c[2] + c[4] + c[6]) / 4f, (c[1] + c[3] + c[5] + c[7]) / 4f)
+        else Offset(previewView.width / 2f, previewView.height / 2f)
+        val sharp = CompletableDeferred<Unit>()
+        focusAt(p) { sharp.complete(Unit) }
+        withTimeoutOrNull(REFOCUS_MS) { sharp.await() }
+    }
+
     fun shotFile() = File(repo.captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
 
-    fun capture() {
-        if (capturing || finishing || stage != null || mode == ScanMode.QR || camera == null) return
+    val phoneCameraApp = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        capturing = false
+        if (taken) scan.arrived = true else { scan.awaiting = null; repo.phonePhoto.delete() }
+    }
+    fun openPhoneCamera() {
+        capturing = true
+        scan.awaiting = mode
+        try { phoneCameraApp.launch(repo.phonePhotoUri()) } catch (t: Exception) {
+            android.util.Log.w("DocScan", "no camera app", t)
+            capturing = false
+            scan.awaiting = null
+            photoKey = null
+            repo.settings.photoSize = null
+            Toast.makeText(context, R.string.photo_phone_none, Toast.LENGTH_LONG).show()
+        }
+    }
+    // Back from the phone's camera, also when the app had to be unlocked in between.
+    LaunchedEffect(scan.arrived, card == null, stage == null) {
+        val shotMode = scan.awaiting
+        if (!scan.arrived || shotMode == null || card == null || stage != null) return@LaunchedEffect
+        capturing = true
+        val file = shotFile()
+        withContext(NonCancellable) {
+            val there = withContext(Dispatchers.IO) { runCatching { repo.takePhonePhoto(file) }.getOrDefault(false) }
+            scan.arrived = false
+            scan.awaiting = null
+            // Part of the scan from here on, so nothing that closes this screen loses it.
+            if (there) scan.unset = NewPage(file, null)
+        }
+        val picture = attempt { ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) }
+        if (picture == null) {
+            scan.unset = null
+            file.delete()
+            capturing = false
+            tick(ok = false)
+            Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        frameAspect = picture.width.toFloat() / picture.height
+        shoot(shotMode, null, picture, file, CompletableDeferred(file))
+    }
+
+    /** [byItself]: auto-capture, which waited for a sharp picture already. */
+    fun capture(byItself: Boolean = false) {
+        if (capturing || finishing || stage != null || mode == ScanMode.QR) return
+        if (phoneCamera()) { openPhoneCamera(); return }
+        if (camera == null) return
         capturing = true
         watch.shot(quad, mode)
         val file = shotFile()
@@ -730,9 +828,18 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         // A book, card or long page is joined or shrunk anyway: the quicker photo has all it needs.
         val full = android.os.Build.VERSION.SDK_INT >= 31 && size?.full == true && (mode == ScanMode.DOCUMENT || mode == ScanMode.BATCH || mode == ScanMode.TEXT)
         if (!full) {
-            tick()
-            usualPhoto()
-            shoot(mode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo)
+            val shotMode = mode
+            fun now() {
+                tick()
+                usualPhoto()
+                shoot(shotMode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo)
+            }
+            if (byItself) { now(); return }
+            scope.launch(Dispatchers.Main) {
+                refocus()
+                // Left, or another mode picked, in that moment.
+                if (stage != null || finishing || camera == null || mode != shotMode) capturing = false else now()
+            }
             return
         }
         shoot(mode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo)
@@ -778,26 +885,6 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val photo = CompletableDeferred<File?>()
         shoot(ScanMode.DOCUMENT, SamplePage.QUAD, picture, file, photo)
         photo.complete(attempt { file.takeIf { ImageProcessor.save(picture, it, 95) } })
-    }
-
-    /** Normalised analysis-frame point to preview-view pixels (the preview fills the view, centred, like the outline). */
-    fun frameToView(nx: Float, ny: Float): Offset {
-        val vw = previewView.width.toFloat(); val vh = previewView.height.toFloat()
-        val dw: Float; val dh: Float
-        if (vw / vh > frameAspect) { dw = vw; dh = vw / frameAspect } else { dh = vh; dw = vh * frameAspect }
-        return Offset((vw - dw) / 2 + nx * dw, (vh - dh) / 2 + ny * dh)
-    }
-
-    /** Focus and exposure on a view point (design 4.3), with the focus ring shown there briefly. */
-    fun focusAt(p: Offset) {
-        val cam = camera ?: return
-        if (previewView.width == 0 || previewView.height == 0) return
-        val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
-        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
-            .setAutoCancelDuration(5, TimeUnit.SECONDS).build()
-        runCatching { cam.cameraControl.startFocusAndMetering(action) }
-        focusRing = p
-        focusTick++
     }
 
     /** [mode] was used for a kept page or the one on the result screen. */
@@ -936,6 +1023,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     var askDiscard by remember { mutableStateOf(false) }
     fun leave() {
+        scan.unset = null
         shotJob?.cancel()
         drop()
         pages.forEach { it.photo.delete() }
@@ -952,7 +1040,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             cropping -> cropping = false
             review != null -> askDrop = true
             setting != null -> setting?.second?.complete(null)
-            stage != null -> { shotJob?.cancel(); stage = null; if (screen.sample && total == 0) vm.back() }
+            stage != null -> { scan.unset = null; shotJob?.cancel(); stage = null; if (screen.sample && total == 0) vm.back() }
             else -> cancel()
         }
     }
@@ -966,9 +1054,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     // ---- Live analysis: page outline + auto capture, or QR codes
 
     val modeNow by rememberUpdatedState(mode)
-    val autoNow by rememberUpdatedState(auto)
+    val autoNow by rememberUpdatedState(autoOn())
     val qrShowing by rememberUpdatedState(qrValue != null)
-    val captureNow by rememberUpdatedState({ capture() })
+    val captureNow by rememberUpdatedState({ capture(byItself = true) })
     val reviewing by rememberUpdatedState(stage != null || finishing || askDiscard || allModes)
     // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
     // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
@@ -1130,12 +1218,12 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 }
             }
             Spacer(Modifier.width(4.dp))
-            if (photoSize != null) {
-                val now = stringResource(R.string.photo_size_now, localMegapixels(photoSize))
+            if (photoSize != null || phoneCamera()) {
+                val now = if (phoneCamera() || photoSize == null) stringResource(R.string.photo_phone_now) else stringResource(R.string.photo_size_now, localMegapixels(photoSize))
                 TouchTarget(CircleShape, Modifier.testTag("camera_hd"), onClick = { sizesShown = true }) { Icon(Icons.Outlined.Hd, now, Modifier.size(28.dp), tint = Color.White) }
                 Spacer(Modifier.width(4.dp))
             }
-            TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_auto"), onClick = { auto = !auto; repo.settings.autoCapture = auto }) {
+            if (!phoneCamera()) TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_auto"), onClick = { auto = !auto; repo.settings.autoCapture = auto }) {
                 Box(
                     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (auto) Color.White else DarkNeutral).padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
@@ -1176,6 +1264,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                         detectTapGestures { p ->
                             watch.focusHoldUntil = SystemClock.uptimeMillis() + AutoWatch.TAP_HOLD_MS
                             watch.focusQuad = null
+                            watch.tapped = p
                             focusAt(p)
                         }
                     },
@@ -1208,7 +1297,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             if (granted) {
                 val pageModes = mode != ScanMode.QR && mode != ScanMode.ID && mode != ScanMode.LONG
                 val turnHint = bookWaiting && mode == ScanMode.BOOK
-                val meter = pageModes && auto && (quad != null || turnHint)
+                val meter = pageModes && autoOn() && (quad != null || turnHint)
                 val hint = when {
                     mode == ScanMode.QR -> stringResource(R.string.hint_qr)
                     mode == ScanMode.ID -> stringResource(if (idShots.size % 2 == 0) R.string.hint_id_front else R.string.hint_id_back)
@@ -1422,7 +1511,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 
-    if (sizesShown) PhotoSizeSheet(photoSizes, photoSize, onDismiss = { sizesShown = false }) {
+    if (sizesShown) PhotoSizeSheet(
+        photoSizes, photoSize, phoneCamera(), onDismiss = { sizesShown = false },
+        onPhone = { photoKey = PHONE_CAMERA; repo.settings.photoSize = PHONE_CAMERA; sizesShown = false },
+    ) {
         // The largest is kept as "the largest", so it stays right on another phone.
         photoKey = if (it == photoSizes.first()) null else it.key
         repo.settings.photoSize = photoKey
@@ -1464,31 +1556,38 @@ private fun localMegapixels(size: PhotoSize): String {
 
 /** The HD button's list: the photo sizes this phone's camera has, the largest first. */
 @Composable
-internal fun PhotoSizeSheet(sizes: List<PhotoSize>, chosen: PhotoSize?, onDismiss: () -> Unit, onPick: (PhotoSize) -> Unit) =
+internal fun PhotoSizeSheet(sizes: List<PhotoSize>, chosen: PhotoSize?, phone: Boolean, onDismiss: () -> Unit, onPhone: () -> Unit, onPick: (PhotoSize) -> Unit) =
     PickerSheet(stringResource(R.string.photo_quality), onDismiss = onDismiss) {
-        PhotoSizeList(sizes, chosen, onPick)
+        PhotoSizeList(sizes, chosen, phone, onPhone, onPick)
         Text(stringResource(R.string.photo_quality_note), style = txt(14, color = Sub))
     }
 
+/** [phone]: the phone's own camera app is chosen, the last line of the list. */
 @Composable
-internal fun PhotoSizeList(sizes: List<PhotoSize>, chosen: PhotoSize?, onPick: (PhotoSize) -> Unit) {
+internal fun PhotoSizeList(sizes: List<PhotoSize>, chosen: PhotoSize?, phone: Boolean, onPhone: () -> Unit, onPick: (PhotoSize) -> Unit) {
     Column(Modifier.selectableGroup()) {
         sizes.forEachIndexed { i, s ->
-            val on = s == chosen
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(RadiusElement))
-                    .selectable(on, role = Role.RadioButton) { onPick(s) }.padding(vertical = 8.dp).testTag("photo_size_$i"),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    val name = stringResource(R.string.photo_mp, localMegapixels(s))
-                    Text(if (i == 0) stringResource(R.string.photo_best, name) else name, style = txt(16, FontWeight.SemiBold, if (on) Accent else Ink))
-                    if (s.full) Text(stringResource(R.string.photo_full_sub), style = txt(14, color = Sub))
-                }
-                if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
-            }
+            val name = stringResource(R.string.photo_mp, localMegapixels(s))
+            PhotoSizeLine(
+                if (i == 0) stringResource(R.string.photo_best, name) else name, if (s.full) stringResource(R.string.photo_full_sub) else null,
+                !phone && s == chosen, Modifier.testTag("photo_size_$i"),
+            ) { onPick(s) }
         }
+        PhotoSizeLine(stringResource(R.string.photo_phone), stringResource(R.string.photo_phone_sub), phone, Modifier.testTag("photo_phone"), onPhone)
     }
+}
+
+@Composable
+private fun PhotoSizeLine(name: String, about: String?, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(RadiusElement))
+        .selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    Column(Modifier.weight(1f)) {
+        Text(name, style = txt(16, FontWeight.SemiBold, if (on) Accent else Ink))
+        if (about != null) Text(about, style = txt(14, color = Sub))
+    }
+    if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
 }
 
 /** The modes in a row, the chosen one in the middle: a tap or a swipe along the row changes it. */
