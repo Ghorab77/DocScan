@@ -73,8 +73,7 @@ internal fun place(width: Int, height: Int, size: PageSize): Placement {
 }
 
 /** Writes export files into cache/exports and builds share intents for them. */
-class Exporter(private val context: Context) {
-    private val store = PageStore(context)
+class Exporter(private val context: Context, private val store: PageStore = PageStore(context)) {
     private val dir get() = File(context.cacheDir, "exports").apply { mkdirs() }
 
     fun export(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): Intent {

@@ -66,7 +66,7 @@ sealed interface Screen {
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val repo = Repository.get(app)
-    private val exporter = Exporter(app)
+    private val exporter = Exporter(app, repo.store)
 
     val documents: StateFlow<List<DocumentWithPages>?> =
         repo.documents.stateIn(viewModelScope, SharingStarted.Eagerly, null)
