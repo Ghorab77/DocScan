@@ -173,7 +173,9 @@ class CameraTest {
             compose.waitUntil(10_000) { !tagged("photo_phone") }
             assertTrue("Auto-capture cannot press another app's shutter", !tagged("camera_auto"))
             clickTag("shutter")
+            compose.waitUntil(60_000) { tagged("edges_next") }
             setEdges()
+            compose.waitUntil(90_000) { tagged("review_save") }
             tapUntil("review_save") { tagged("doc_share") }
             val page = TestData.document(latestId())!!.pages.single()
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

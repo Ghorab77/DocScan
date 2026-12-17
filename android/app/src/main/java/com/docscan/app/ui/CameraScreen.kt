@@ -782,11 +782,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             Toast.makeText(context, R.string.photo_phone_none, Toast.LENGTH_LONG).show()
         }
     }
-    // Back from the phone's camera, also when the app had to be unlocked in between.
-    LaunchedEffect(scan.arrived, card == null, stage == null) {
-        val shotMode = scan.awaiting
-        if (!scan.arrived || shotMode == null || card == null || stage != null) return@LaunchedEffect
-        capturing = true
+    /** The phone's photo goes on like one taken here. */
+    suspend fun phoneShot(shotMode: ScanMode) {
         val file = shotFile()
         withContext(NonCancellable) {
             val there = withContext(Dispatchers.IO) { runCatching { repo.takePhonePhoto(file) }.getOrDefault(false) }
@@ -802,10 +799,18 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             capturing = false
             tick(ok = false)
             Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
-            return@LaunchedEffect
+            return
         }
         frameAspect = picture.width.toFloat() / picture.height
         shoot(shotMode, null, picture, file, CompletableDeferred(file))
+    }
+    // Back from the phone's camera, also when the app had to be unlocked in between. The work runs in the
+    // screen's own scope: it changes what this effect watches, which would call the effect off halfway.
+    LaunchedEffect(scan.arrived, card == null, stage == null) {
+        val shotMode = scan.awaiting
+        if (!scan.arrived || shotMode == null || card == null || stage != null || capturing) return@LaunchedEffect
+        capturing = true
+        scope.launch(Dispatchers.Main) { phoneShot(shotMode) }
     }
 
     /** [byItself]: auto-capture, which waited for a sharp picture already. */
