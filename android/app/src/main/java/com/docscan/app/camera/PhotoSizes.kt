@@ -21,7 +21,7 @@ data class PhotoSize(val width: Int, val height: Int, val full: Boolean = false)
 }
 
 object PhotoSizes {
-    /** The back camera CameraX opens: the first one the phone lists. */
+    /** The back camera CameraX opens by default: the first one the phone lists. */
     fun backCamera(manager: CameraManager): String? = manager.cameraIdList.firstOrNull {
         manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
     }
