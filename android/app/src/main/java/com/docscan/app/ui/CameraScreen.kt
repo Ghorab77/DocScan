@@ -2,7 +2,6 @@ package com.docscan.app.ui
 
 import com.docscan.app.image.SamplePage
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.PathFillType
@@ -1371,22 +1370,22 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
 /** The modes in a row, the chosen one in the middle: a tap or a swipe along the row changes it. */
 @Composable
-private fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+internal fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
     val context = LocalContext.current
     val scroll = rememberScrollState()
-    val places = remember { mutableStateMapOf<ScanMode, Float>() }
-    var wide by remember { mutableIntStateOf(0) }
+    val widths = remember { mutableStateMapOf<ScanMode, Int>() }
+    val gap = with(LocalDensity.current) { 2.dp.roundToPx() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val room = constraints.maxWidth
-        val middle = places[mode]
-        LaunchedEffect(middle, wide, room) {
-            if (middle == null || wide == 0) return@LaunchedEffect
-            val to = ((if (rtl) wide - middle else middle) - room / 2f).roundToInt().coerceAtLeast(0)
+        // From the widths alone, so it holds while the row moves and in both directions. The empty half
+        // screen before the first mode puts that one in the middle when nothing is scrolled.
+        val before = ScanMode.entries.take(mode.ordinal)
+        val to = if (ScanMode.entries.all { it in widths }) before.sumOf { widths.getValue(it) + gap } + widths.getValue(mode) / 2 else null
+        LaunchedEffect(to, constraints.maxWidth) {
+            if (to == null) return@LaunchedEffect
             if (Motion.reduced(context)) scroll.scrollTo(to) else scroll.animateScrollTo(to)
         }
         Row(
-            Modifier.horizontalScroll(scroll).onSizeChanged { wide = it.width }.padding(horizontal = maxWidth / 2).selectableGroup(),
+            Modifier.horizontalScroll(scroll).padding(horizontal = maxWidth / 2).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (m in ScanMode.entries) {
@@ -1394,7 +1393,7 @@ private fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
                 // Drawn 36 dp tall, touched over 48 dp; read out as tabs, the current one selected.
                 Box(
                     Modifier.height(48.dp).clip(RoundedCornerShape(50)).testTag("mode_${m.name}")
-                        .onGloballyPositioned { places[m] = it.positionInParent().x + it.size.width / 2f }
+                        .onSizeChanged { widths[m] = it.width }
                         .selectable(selected = on, role = Role.Tab) { onMode(m) },
                     contentAlignment = Alignment.Center,
                 ) {
