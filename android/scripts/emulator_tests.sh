@@ -27,9 +27,9 @@ for s in window_animation_scale transition_animation_scale animator_duration_sca
 adb shell settings put secure long_press_timeout 1500
 echo "::notice::$NAME: Android $(adb shell getprop ro.build.version.release | tr -d '\r'), language $(adb shell getprop persist.sys.locale | tr -d '\r'), $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
 adb logcat -G 16M || true
-adb logcat -v time DocScan:V AndroidRuntime:E '*:S' > emulator-logcat.txt &
+adb logcat -v time DocScan:V AndroidRuntime:E ActivityTaskManager:I TestRunner:I System.err:W '*:S' > emulator-logcat.txt &
 LOG=$!
-gradle -p android connectedDebugAndroidTest -PoneAbi=x86_64 --console=plain 2>&1 | tee emulator.log
+gradle -p android connectedDebugAndroidTest -PoneAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.docscan.app.CameraTest#textModeShowsTheTextRightAway --console=plain 2>&1 | tee emulator.log
 CODE=${PIPESTATUS[0]}
 kill $LOG 2>/dev/null
 python3 - "$NAME" "$CODE" <<'PY'

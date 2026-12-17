@@ -2,6 +2,9 @@ package com.docscan.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,6 +42,14 @@ class CameraTest {
 
     private fun s(id: Int) = context.getString(id)
     private fun has(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    /** What is on the screen, for a failure message: its texts and test tags. */
+    private fun screen(): String {
+        val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" | ") { it.text }
+        val tags = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.TestTag), useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.TestTag] }.distinct().joinToString(",")
+        return "texts: ${texts.take(700)}; tags: ${tags.take(500)}"
+    }
     private fun click(text: String) {
         compose.waitUntil(20_000) { has(text) }
         runCatching { compose.onAllNodesWithText(text).onFirst().performScrollTo() } // mode chips scroll sideways
@@ -247,7 +258,7 @@ class CameraTest {
             click(s(R.string.mode_text))
             val end = System.currentTimeMillis() + 120_000
             while (!has(s(R.string.tab_table))) {
-                assertTrue("Text screen did not open", System.currentTimeMillis() < end)
+                if (System.currentTimeMillis() >= end) org.junit.Assert.fail("Text screen did not open; ${screen()}")
                 if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {
                     runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
                     keepReviewedShot { has(s(R.string.tab_table)) }
