@@ -198,14 +198,19 @@ internal fun CornerEditor(
             if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
         }
     }
+    // A tap on Apply or Next while the photo is still loading or turning is kept and carried out once it is ready.
+    var wanted by remember { mutableStateOf(false) }
     fun apply() {
-        val image = photo?.asAndroidBitmap() ?: return
-        if (busy) return
+        val image = photo?.asAndroidBitmap()
+        if (image == null || busy) { wanted = true; return }
+        wanted = false
         var p = pts
         repeat((4 - turned) % 4) { p = turnedClockwise(p) }
         val quad = if (whole()) null else Quad(p.copyOfRange(0, 8), if (curved) p.copyOfRange(8, 16) else null)
         onApply(Edges(quad, turned, Quad(pts.copyOfRange(0, 8)), image, place))
     }
+    // Also waits for the photo's place on the screen: the scan's animation starts from there.
+    LaunchedEffect(wanted, photo, busy, place) { if (wanted && photo != null && !busy && place != Rect.Zero) apply() }
 
     // Takes every touch: the camera or the result is still underneath.
     Column(Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } }.testTag("edges")) {
