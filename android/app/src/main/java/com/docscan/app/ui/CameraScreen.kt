@@ -739,7 +739,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val s = stage
         s?.note = R.string.cap_hold_still
         val middle = quad?.c?.let { (it[0] + it[2] + it[4] + it[6]) / 4f to (it[1] + it[3] + it[5] + it[7]) / 4f }
-        scope.launch {
+        scope.launch(Dispatchers.Main) {
             try {
                 // CameraX lets go of the camera for this one photo.
                 val provider = runCatching { ProcessCameraProvider.getInstance(context).get() }.getOrNull()
@@ -921,7 +921,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     fun toGallery() = storage {
         if (review != null && idle()) {
             editing = true
-            scope.launch {
+            // A message, like the camera, needs the main thread, and the scope's own is not always that.
+            scope.launch(Dispatchers.Main) {
                 try {
                     lookJob?.join()
                     val r = review ?: return@launch

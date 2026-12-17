@@ -188,6 +188,15 @@ class WholeScreensTest {
             rule.mainClock.advanceTimeBy(1_500)
             assertEquals("a drawn page is never called blurry", false, shown(app.getString(R.string.cam_blurry_title)))
             picture(s, "$lang-c2-result")
+            if (lang != "small") {
+                // Straight to the gallery: a message says how it went, and the page stays to be saved.
+                org.robolectric.shadows.ShadowToast.reset()
+                tapTag("review_gallery")
+                rule.waitUntil(60_000) { org.robolectric.shadows.ShadowToast.shownToastCount() > 0 }
+                rule.waitForIdle()
+                val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> l.msg }
+                assertEquals("gallery: $log", app.resources.getString(R.string.saved_to_photos, 1).substringBefore(":").take(6), org.robolectric.shadows.ShadowToast.getTextOfLatestToast().take(6))
+            }
             tapTag("review_save")
             waitTag("page_0")
             waitPage()
