@@ -97,6 +97,11 @@ class WholeScreensTest {
             throw AssertionError("$tag did not show (${it.javaClass.simpleName}: ${it.message?.take(120)}); log: $log; busy: $busy; on screen: ${texts.take(200)}")
         }
     }
+    /** The one page of a document is read from its file a moment after the screen shows. */
+    private fun waitPage() {
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.page_n, 1)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+    }
     private fun waitTag(tag: String) { come(tag); rule.waitForIdle() }
     private fun tapTag(tag: String) { waitTag(tag); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
     private fun back(s: ActivityScenario<MainActivity>) { s.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
@@ -128,6 +133,7 @@ class WholeScreensTest {
         picture(s, "$lang-2-search")
         tap("فاتورة المياه")
         waitTag("doc_share")
+        waitPage()
         picture(s, "$lang-3-document")
 
         tapTag("doc_title")
@@ -175,13 +181,16 @@ class WholeScreensTest {
             come("edges_next")
             // The photo is read into the editor a moment later.
             rule.waitUntil(60_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("the sample's edges are found, also with Auto-crop off", false, shown(app.getString(R.string.no_page_found)))
             picture(s, "$lang-c1-edges")
             tapTag("edges_next")
             come("review_save")
             rule.mainClock.advanceTimeBy(1_500)
+            assertEquals("a drawn page is never called blurry", false, shown(app.getString(R.string.cam_blurry_title)))
             picture(s, "$lang-c2-result")
             tapTag("review_save")
             waitTag("page_0")
+            waitPage()
             picture(s, "$lang-c3-saved")
         }
         assertEquals(true, repo.settings.welcomeSeen)

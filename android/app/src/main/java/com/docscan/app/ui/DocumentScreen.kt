@@ -376,16 +376,16 @@ fun DocumentScreen(
     }
 }
 
-/** The page itself, sharp: the small picture first, then the full one. */
+/** The page itself, sharp: the small picture first at the same size, then the full one. */
 @Composable
 private fun LargePage(store: PageStore, page: String, version: Int, label: String) {
     val picture by produceState<ImageBitmap?>(null, page, version) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { ImageProcessor.decodeFile(store.rendered(page), 1600) ?: ImageProcessor.decodeFile(store.thumb(page), 1600) }.getOrNull()?.asImageBitmap()
-        }
+        suspend fun read(file: java.io.File) = withContext(Dispatchers.IO) { runCatching { ImageProcessor.decodeFile(file, 1600) }.getOrNull()?.asImageBitmap() }
+        if (value == null) value = read(store.thumb(page))
+        read(store.rendered(page))?.let { value = it }
     }
     picture?.let {
-        Image(it, label, Modifier.shadow(6.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Card), contentScale = ContentScale.Fit)
+        Image(it, label, Modifier.aspectRatio(it.width.toFloat() / it.height).shadow(6.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Card), contentScale = ContentScale.Fit)
     }
 }
 

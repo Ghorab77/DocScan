@@ -87,7 +87,9 @@ internal enum class Badge(val text: String, val ground: Color, val ink: Color) {
 @Composable
 internal fun BadgeMark(badge: Badge) {
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(RadiusElement)).background(badge.ground), contentAlignment = Alignment.Center) {
-        Text(badge.text, style = txt(12, FontWeight.Bold, badge.ink).copy(fontFamily = Inter), maxLines = 1, softWrap = false)
+        // A drawn mark, not reading text: it keeps its size, so large text does not cut it off. The name is next to it.
+        val size = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toSp() }
+        Text(badge.text, style = txt(12, FontWeight.Bold, badge.ink).copy(fontFamily = Inter, fontSize = size), maxLines = 1, softWrap = false)
     }
 }
 

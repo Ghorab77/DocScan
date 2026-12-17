@@ -528,12 +528,19 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     /** Finds the page for the person to check, or the whole photo. */
     fun findPage(file: File, liveQuad: Quad?): Found? {
         val photo = ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) ?: return null
-        return Found(file, photo, if (repo.settings.autoCrop) PageModel.detect(context, photo, liveQuad) else null)
+        val quad = when {
+            repo.settings.autoCrop -> PageModel.detect(context, photo, liveQuad)
+            // The sample shows what the scanner does, also with Auto-crop off.
+            screen.sample -> liveQuad
+            else -> null
+        }
+        return Found(file, photo, quad)
     }
 
     /** Cuts the page out along the edges the person set. */
     fun cutAlong(found: Found, set: Edges): Cut {
-        val blurry = runCatching { Sharpness.isBlurry(found.photo, set.quad) }.getOrDefault(false)
+        // The sample is drawn, so "hold the phone still" would make no sense.
+        val blurry = !screen.sample && runCatching { Sharpness.isBlurry(found.photo, set.quad) }.getOrDefault(false)
         val page = ImageProcessor.capSize(Geometry.warp(found.photo, set.quad, VIEW_SIDE), VIEW_SIDE)
         return Cut(
             found.file, found.photo.width.toFloat() / found.photo.height, set.quad,
@@ -711,9 +718,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(card == null) {
         if (!screen.sample || scan.sampled || card == null || stage != null) return@LaunchedEffect
         capturing = true
-        android.util.Log.i("DocScan", "sample: drawing")
         val picture = attempt { SamplePage.photo(context) }
-        android.util.Log.i("DocScan", "sample: drawn ${picture != null}")
         if (picture == null) { capturing = false; vm.back(); return@LaunchedEffect }
         frameAspect = picture.width.toFloat() / picture.height
         val file = shotFile()

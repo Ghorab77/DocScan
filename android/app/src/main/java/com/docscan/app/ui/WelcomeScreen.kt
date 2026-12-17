@@ -90,7 +90,8 @@ fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit
         Box(Modifier.weight(1f).fillMaxWidth()) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val art = maxHeight * 0.6f
+                    // Large text needs the room more than the picture does.
+                    val art = maxHeight * if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 0.5f else 0.6f
                     // Scrolls as a whole when large text or a phone held sideways leaves too little room.
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Box(Modifier.fillMaxWidth().height(art).clipToBounds()) { Art(i, active = pager.currentPage == i) }
@@ -108,9 +109,15 @@ fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit
             }
             Box(
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 8.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
-                    .clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 16.dp).testTag("welcome_skip"),
+                    .clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 4.dp).testTag("welcome_skip"),
                 contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.skip), style = txt(14, FontWeight.SemiBold, Color.White)) }
+            ) {
+                // Dark behind the word: on the last slide it lies over white paper.
+                Text(
+                    stringResource(R.string.skip), style = txt(14, FontWeight.SemiBold, Color.White),
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Night.copy(alpha = 0.72f)).padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
         }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
             if (last) Box(
