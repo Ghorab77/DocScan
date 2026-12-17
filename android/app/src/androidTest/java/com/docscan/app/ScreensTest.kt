@@ -48,8 +48,12 @@ class ScreensTest {
 
     private fun s(id: Int) = context.getString(id)
     private fun text(t: String): SemanticsNodeInteraction = rule.onAllNodesWithText(t).onFirst()
+    /** The app's "Working" cover takes every tap on purpose: a person waits for it, and so does the test. */
+    private fun settled(ms: Long = 120_000) =
+        rule.waitUntil(ms) { rule.onAllNodesWithTag("progress").fetchSemanticsNodes().isEmpty() }
     private fun click(t: String) {
         waitText(t)
+        settled()
         runCatching { text(t).performScrollTo() } // rows below the screen edge, as a person would scroll
         text(t).performClick(); rule.waitForIdle()
     }
@@ -57,7 +61,7 @@ class ScreensTest {
         rule.waitUntil(ms) { rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
     private fun waitTag(tag: String, ms: Long = 20_000) =
         rule.waitUntil(ms) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-    private fun clickTag(tag: String) { waitTag(tag); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
+    private fun clickTag(tag: String) { waitTag(tag); settled(); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
     /** One row of the open document's menu. */
     private fun menu(id: Int) {
         rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
