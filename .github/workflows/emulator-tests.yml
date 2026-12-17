@@ -71,7 +71,7 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -change-locale ${{ matrix.locale }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated -change-locale ${{ matrix.locale }}
           script: bash android/scripts/emulator_tests.sh ${{ matrix.name }}
 
       - name: What the camera offered and kept
