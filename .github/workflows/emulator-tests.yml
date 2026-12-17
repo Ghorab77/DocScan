@@ -71,8 +71,12 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated -change-locale ${{ matrix.locale }}
-          script: bash android/scripts/emulator_tests.sh ${{ matrix.name }}
+          # No -change-locale: it restarts Android after it says it has started, and the runner's own adb
+          # commands (input keyevent 82, animation settings) then hit a restarting phone (adb exit code 224).
+          # The script sets the language and turns animations off itself, after a full start.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          disable-animations: false
+          script: bash android/scripts/emulator_tests.sh ${{ matrix.name }} ${{ matrix.locale }}
 
       - name: What the camera offered and kept
         if: always()

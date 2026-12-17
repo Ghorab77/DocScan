@@ -113,10 +113,11 @@ class ResultActions(
 /**
  * The result screen's controls, over the finished page (design/prototype/capture-flow.html): title,
  * looks, tools, and Save in the same place every time. [onPanelHeight]: how much of the screen the
- * lower part takes, so the page fills the rest. In a [shortWindow] that part stands beside the page.
+ * lower part takes, so the page fills the rest; [onTopHeight]: the same for the title above it, which
+ * grows to three lines in large text. In a [shortWindow] that part stands beside the page.
  */
 @Composable
-fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) -> Unit) {
+fun ResultControls(info: ResultInfo, act: ResultActions, onTopHeight: (Int) -> Unit = {}, onPanelHeight: (Int) -> Unit) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val shown = remember { Animatable(if (preview || Motion.reduced(context)) 1f else 0f) }
@@ -127,7 +128,7 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) ->
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(Modifier.fillMaxSize().testTag("review"), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().windowInsetsPadding(sideInsets.only(WindowInsetsSides.Horizontal))
+                Modifier.onSizeChanged { onTopHeight(it.height) }.fillMaxWidth().statusBarsPadding().windowInsetsPadding(sideInsets.only(WindowInsetsSides.Horizontal))
                     .graphicsLayer { alpha = shown.value }.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

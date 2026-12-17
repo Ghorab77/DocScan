@@ -150,6 +150,8 @@ internal fun CornerEditor(
     var touch by remember { mutableStateOf(Offset.Zero) }
     var place by remember { mutableStateOf(Rect.Zero) }
     var busy by remember { mutableStateOf(false) }
+    /** Quarter turns tapped while the photo was loading or turning: carried out once it is free. */
+    var queued by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(key) {
         val read = withContext(Dispatchers.IO) {
@@ -175,8 +177,8 @@ internal fun CornerEditor(
     fun setCorners(q: Quad) { pts = q.c + q.straightMids(); curved = false }
     fun whole() = !curved && pts.copyOfRange(0, 8).contentEquals(Quad.FULL.c)
     fun turn(quarters: Int) {
-        val image = photo?.asAndroidBitmap() ?: return
-        if (busy) return
+        val image = photo?.asAndroidBitmap()
+        if (image == null || busy) { queued = (queued + quarters) % 4; return }
         busy = true
         scope.launch {
             val next = withContext(Dispatchers.Default) { runCatching { ImageProcessor.rotate(image, quarters * 90f) }.getOrNull() }
@@ -198,11 +200,13 @@ internal fun CornerEditor(
             if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
         }
     }
+    // Before the Apply effect below, so a queued turn sets busy before Apply looks at it.
+    LaunchedEffect(queued, photo, busy) { if (queued != 0 && photo != null && !busy) { val q = queued; queued = 0; turn(q) } }
     // A tap on Apply or Next while the photo is still loading or turning is kept and carried out once it is ready.
     var wanted by remember { mutableStateOf(false) }
     fun apply() {
         val image = photo?.asAndroidBitmap()
-        if (image == null || busy) { wanted = true; return }
+        if (image == null || busy || queued != 0) { wanted = true; return }
         wanted = false
         var p = pts
         repeat((4 - turned) % 4) { p = turnedClockwise(p) }
@@ -210,7 +214,7 @@ internal fun CornerEditor(
         onApply(Edges(quad, turned, Quad(pts.copyOfRange(0, 8)), image, place))
     }
     // Also waits for the photo's place on the screen: the scan's animation starts from there.
-    LaunchedEffect(wanted, photo, busy, place) { if (wanted && photo != null && !busy && place != Rect.Zero) apply() }
+    LaunchedEffect(wanted, photo, busy, place, queued) { if (wanted && photo != null && !busy && queued == 0 && place != Rect.Zero) apply() }
 
     // Takes every touch: the camera or the result is still underneath.
     Column(Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } }.testTag("edges")) {

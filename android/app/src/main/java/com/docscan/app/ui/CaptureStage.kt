@@ -55,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.docscan.app.R
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.Deferred
@@ -458,10 +457,9 @@ internal fun StagePicture(stage: CaptureStage, area: Rect, stack: Rect?, modifie
     Canvas(modifier) { with(stage) { draw(pageArea(area, short, insets), stack) } }
 }
 
-/** [area] with room for a title in large text, and beside the controls instead of above them in a [short] window. */
+/** [area], beside the controls instead of under them in a [short] window. The caller leaves room for the title. */
 private fun DrawScope.pageArea(area: Rect, short: Boolean, insets: WindowInsets): Rect {
-    // The title's two lines in the 1.6 em of Arabic, over the 72 dp [area] leaves for them.
-    val top = area.top + max(0f, (16.sp.toPx() + 12.sp.toPx()) * 1.6f + 24.dp.toPx() - 72.dp.toPx())
+    val top = area.top
     if (!short) return Rect(area.left, top, area.right, max(top + 1f, area.bottom))
     val gap = area.left
     val panel = SidePanel.toPx()

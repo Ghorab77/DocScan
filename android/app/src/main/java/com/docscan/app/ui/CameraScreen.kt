@@ -162,6 +162,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -472,6 +473,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var chosenLook by scan::chosenLook
     var stackPlace by remember { mutableStateOf<Rect?>(null) }
     var panelHeight by remember { mutableIntStateOf(0) }
+    var topHeight by remember { mutableIntStateOf(0) }
     var added by remember { mutableIntStateOf(0) }
     var addedShown by remember { mutableStateOf(false) }
     val view = LocalView.current
@@ -813,11 +815,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         scope.launch(Dispatchers.Main) { phoneShot(shotMode) }
     }
 
+    /** A shutter tap made while the camera was still starting: carried out once the camera is there. */
+    var shotWanted by remember { mutableStateOf(false) }
     /** [byItself]: auto-capture, which waited for a sharp picture already. */
     fun capture(byItself: Boolean = false) {
         if (capturing || finishing || stage != null || mode == ScanMode.QR) return
         if (phoneCamera()) { openPhoneCamera(); return }
-        if (camera == null) return
+        if (camera == null) { if (!byItself) shotWanted = true; return }
         capturing = true
         watch.shot(quad, mode)
         val file = shotFile()
@@ -878,6 +882,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             } finally { s?.note = null }
         }
     }
+
+    // A tap kept while the camera was starting; capture() checks again (mode, stage, leaving).
+    LaunchedEffect(camera, shotWanted) { if (shotWanted && camera != null) { shotWanted = false; capture() } }
+    // Another mode picked meanwhile: the kept tap was not for it.
+    LaunchedEffect(mode) { shotWanted = false }
 
     // The made-up page in place of a photo: no camera needed.
     LaunchedEffect(card == null) {
@@ -1027,6 +1036,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
 
     var askDiscard by remember { mutableStateOf(false) }
+    /** Rotate taps made while the page was still being worked on: carried out one by one after it. */
+    var turnsWanted by remember { mutableIntStateOf(0) }
+    LaunchedEffect(turnsWanted, editing, finishing) {
+        if (turnsWanted > 0 && idle() && review != null) { turnsWanted--; rotatePage() }
+    }
     fun leave() {
         scan.unset = null
         shotJob?.cancel()
@@ -1410,7 +1424,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
     ) {
         val density = LocalDensity.current
-        val top = WindowInsets.statusBars.getTop(density) + with(density) { 72.dp.toPx() }
+        val least = WindowInsets.statusBars.getTop(density) + with(density) { 72.dp.toPx() }
+        // Until the title is measured: its two lines in the 1.6 em of Arabic, over the 72 dp left for them.
+        val guess = least + with(density) { max(0f, (16.sp.toPx() + 12.sp.toPx()) * 1.6f + 24.dp.toPx() - 72.dp.toPx()) }
+        // Then the title's real height and 8 dp under it: in large text the line under the name wraps, and must not touch the page.
+        val top by animateFloatAsState(if (topHeight > 0) max(least, topHeight + with(density) { 8.dp.toPx() }) else guess, tween(Motion.MEDIUM, easing = Motion.Move), label = "top")
         val bottomSafe = WindowInsets.navigationBars.getBottom(density) + with(density) { 220.dp.toPx() }
         val panel by animateFloatAsState(if (panelHeight > 0) panelHeight.toFloat() else bottomSafe, tween(Motion.MEDIUM, easing = Motion.Move), label = "panel")
         val side = with(density) { 20.dp.toPx() }
@@ -1447,12 +1465,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     else pluralStringResource(R.plurals.cap_save_pages, total, NumberFormat.getIntegerInstance(locale).format(total)),
                 ),
                 ResultActions(
-                    close = { if (idle()) askDrop = true }, retake = { if (idle()) drop() }, crop = { if (idle()) cropping = true }, rotate = { if (idle()) rotatePage() },
+                    close = { if (idle()) askDrop = true }, retake = { if (idle()) drop() }, crop = { if (idle()) cropping = true },
+                    rotate = { if (idle()) rotatePage() else if (!finishing) turnsWanted = (turnsWanted + 1) % 4 },
                     text = { if (idle()) finish(After.TEXT) }, sign = { if (idle()) finish(After.SIGN) }, add = { if (idle()) addPage() },
                     save = { if (idle()) finish(After.DOCUMENT) }, look = { if (idle()) setLook(it) }, rename = { if (idle()) naming = true },
                     gallery = { if (idle()) toGallery() },
                     compare = { shot.compare = if (shot.compare == null) r.raw else null },
                 ),
+                onTopHeight = { topHeight = it },
             ) { panelHeight = it }
         }
     }

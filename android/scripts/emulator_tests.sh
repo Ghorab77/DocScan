@@ -2,7 +2,27 @@
 # The phone tests (src/androidTest) on the emulator GitHub has just started. Called by emulator-tests.yml.
 set -uo pipefail
 NAME=$1
-adb wait-for-device
+LOCALE=${2:-en-US}
+# Wait until Android has really finished starting; adb answering is not enough.
+wait_boot() {
+  adb wait-for-device
+  for _ in $(seq 150); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
+    sleep 2
+  done
+  echo "::error::$NAME: Android did not finish starting"; exit 1
+}
+wait_boot
+# The language is set here, once Android is fully up (needs root; google_apis images allow it), then one restart.
+CUR=$(adb shell 'getprop persist.sys.locale; getprop ro.product.locale' | tr -d '\r' | grep -m1 .)
+if [ "$CUR" != "$LOCALE" ]; then
+  adb root >/dev/null; sleep 3; adb wait-for-device
+  adb shell setprop persist.sys.locale "$LOCALE"
+  adb reboot
+  sleep 10
+  wait_boot
+  [ "$(adb shell getprop persist.sys.locale | tr -d '\r')" = "$LOCALE" ] || { echo "::error::$NAME: could not set language $LOCALE"; exit 1; }
+fi
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
 adb shell settings put secure long_press_timeout 1500
 echo "::notice::$NAME: Android $(adb shell getprop ro.build.version.release | tr -d '\r'), language $(adb shell getprop persist.sys.locale | tr -d '\r'), $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"

@@ -361,8 +361,14 @@ class ScreensTest {
         click(s(R.string.new_folder))
         waitTag("folder_name")
         rule.onAllNodesWithTag("folder_name").onFirst().performTextInput("Work")
-        click(s(R.string.save))
-        waitText(s(R.string.folder_empty))           // the new folder is open and empty
+        // The keyboard is still rising and lifts the sheet (imePadding) while the test goes on:
+        // a tap by position can miss the moving button or land on the scrim. Use the button's own click.
+        waitText(s(R.string.save))
+        settled()
+        rule.onAllNodesWithText(s(R.string.save)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        runCatching { waitText(s(R.string.folder_empty)) } // the new folder is open and empty
+            .onFailure { throw AssertionError("New folder not opened after Save; visible text: ${screenText()}", it) }
         clickTag("folder_back")                       // back to the main list
         rule.onAllNodesWithTag("doc_card").onFirst().performClick()
         waitTag("page_0")
