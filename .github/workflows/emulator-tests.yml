@@ -69,13 +69,13 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash android/scripts/emulator_tests.sh ${{ matrix.name }}
 
       - name: What the camera offered and kept
         if: always()
         run: |
-          grep -aE "CaptureFail|onError|[Ee]xception|TakePicture|takePicture|shot failed|3A|Camera2CapturePipeline|issueCapture|failed|triggerAf|unlockFlash|FocusMetering" emulator-logcat.txt | cut -c20-260 | tail -120 | split -l 14 - part- ; for f in part-*; do tr '\n' '~' < $f; echo; done | head -9 | while IFS= read -r line; do echo "::notice::${{ matrix.name }} ${line:0:3500}"; done || true
+          grep -aE "DocScan|CameraX|Camera2|ImageCapture|TakePicture|CaptureSession|CaptureNode|ProcessingNode|GCH|CameraDevice|Camera3|EmulatedCamera|TestRunner" emulator-logcat.txt | grep -avE "CameraValidator|CameraIdList|No available camera" | grep -aE -B95 "failed: " | head -110 | cut -c7-230 | split -l 13 - part- ; for f in part-*; do tr '\n' '~' < $f; echo; done | head -9 | while IFS= read -r line; do echo "::notice::${line:0:3500}"; done || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
