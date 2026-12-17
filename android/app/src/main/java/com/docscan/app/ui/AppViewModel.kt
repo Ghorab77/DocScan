@@ -437,7 +437,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The pages on the result screen, finished at full quality, straight to the gallery. They can still be saved as a document. */
     suspend fun shotToGallery(pages: List<NewPage>, name: String, number: Int): Result<Int> =
-        withContext(Dispatchers.IO) { runCatching { repo.finishedForNow(pages) { exporter.saveToGallery(name, it, com.docscan.app.export.Quality.BEST, number) } } }
+        withContext(Dispatchers.IO) { runCatching { repo.finishedForNow(pages) { exporter.saveToGallery(name, it, com.docscan.app.export.Quality.BEST, number) } }
+            .onFailure { Log.w("DocScan", "page not saved to the gallery", it) } }
 
     suspend fun saveToGallery(doc: DocumentWithPages, quality: com.docscan.app.export.Quality = com.docscan.app.export.Quality.BEST): Result<Int> =
         withContext(Dispatchers.IO) { runCatching { exporter.saveToGallery(doc, quality) } }

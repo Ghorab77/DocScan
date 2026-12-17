@@ -191,12 +191,15 @@ class WholeScreensTest {
             if (lang != "small") {
                 // Straight to the gallery: a message says how it went, and the page stays to be saved.
                 org.robolectric.shadows.ShadowToast.reset()
+                org.robolectric.Robolectric.setupContentProvider(FakeGallery::class.java, "media")
                 tapTag("review_gallery")
                 // The test holds the main thread, so work waiting for that thread is let through here.
                 rule.waitUntil(60_000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); org.robolectric.shadows.ShadowToast.shownToastCount() > 0 }
                 rule.waitForIdle()
-                val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> l.msg }
-                assertEquals("gallery: $log", app.resources.getString(R.string.saved_to_photos, 1).substringBefore(":").take(6), org.robolectric.shadows.ShadowToast.getTextOfLatestToast().take(6))
+                val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+                assertEquals("said: $said", app.resources.getString(R.string.saved_to_photos, 1).take(6), said.take(6))
+                val saved = android.graphics.BitmapFactory.decodeFile(FakeGallery.saved!!.path)
+                assertEquals("a whole page came out: ${saved?.width} x ${saved?.height}", true, saved != null && saved.height > 1000)
             }
             tapTag("review_save")
             waitTag("page_0")
@@ -235,4 +238,19 @@ class WholeScreensTest {
         assertEquals(false, photo.exists())
         assertNull(KeptScan.read(repo.captureDir()))
     }
+}
+
+/** Stands in for the phone's gallery: keeps the last picture written to it. */
+class FakeGallery : android.content.ContentProvider() {
+    companion object { var saved: File? = null }
+    override fun onCreate() = true
+    override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri = android.content.ContentUris.withAppendedId(uri, 1)
+    override fun openFile(uri: android.net.Uri, mode: String): android.os.ParcelFileDescriptor {
+        val file = File.createTempFile("gallery", ".jpg").also { saved = it }
+        return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_WRITE)
+    }
+    override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, args: Array<String>?) = 1
+    override fun delete(uri: android.net.Uri, selection: String?, args: Array<String>?) = 1
+    override fun getType(uri: android.net.Uri) = "image/jpeg"
+    override fun query(uri: android.net.Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): android.database.Cursor? = null
 }
