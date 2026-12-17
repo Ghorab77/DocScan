@@ -38,8 +38,6 @@ import com.docscan.app.ui.PrimaryButton
 import com.docscan.app.ui.ResultActions
 import com.docscan.app.ui.ResultControls
 import com.docscan.app.ui.ResultInfo
-import com.docscan.app.ui.SaveFormat
-import com.docscan.app.ui.SaveSheetContent
 import com.docscan.app.ui.SecondaryButton
 import com.docscan.app.ui.Segmented
 import com.docscan.app.ui.SheetButton
@@ -122,11 +120,11 @@ private fun Result(problem: ShotProblem, textMode: Boolean = false, height: Dp =
     Box(Modifier.background(Night).height(height)) {
         ResultControls(
             ResultInfo(
-                title = stringResource(R.string.cap_page_n, "2"), subtitle = stringResource(if (problem == ShotProblem.NO_EDGES) R.string.cap_whole else R.string.cap_fixed), problem = problem,
+                title = if (textMode) stringResource(R.string.cap_page_n, "2") else "Scan 15 Dec 2026", nameable = !textMode, subtitle = stringResource(if (problem == ShotProblem.NO_EDGES) R.string.cap_whole else R.string.cap_fixed), problem = problem,
                 look = ScanFilter.MAGIC, looks = ScanFilter.entries.map { it to look }, editable = true, textMode = textMode,
                 saveLabel = stringResource(R.string.save),
             ),
-            ResultActions({}, {}, {}, {}, {}, {}, {}, {}),
+            ResultActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         ) {}
     }
 }
@@ -154,10 +152,3 @@ fun ResultSidewaysPreview() = Result(ShotProblem.NONE, height = 360.dp)
 @Preview(name = "ar", device = "spec:width=360dp,height=640dp,dpi=320", fontScale = 2f, locale = "ar")
 @PreviewTest @Composable
 fun ResultLargeTextPreview() = Result(ShotProblem.NONE, height = 640.dp)
-
-@PreviewTest @DocScanPreviews @Composable
-fun SaveSheetPreview() = DocScanTheme {
-    Column(Modifier.background(Card)) {
-        SaveSheetContent(3, "Scan 15 Dec 2026", {}, SaveFormat.PDF, {}, working = false, saved = false, error = null, onSave = {}, onShare = {}, onMore = {}, onDone = {})
-    }
-}

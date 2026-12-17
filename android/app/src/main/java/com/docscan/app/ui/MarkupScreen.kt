@@ -91,7 +91,7 @@ import kotlin.math.min
 /** Redact (black boxes) or sign (place saved signatures) on the pages of a document. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSignature: String?, vm: AppViewModel) {
+fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSignature: String?, vm: AppViewModel, startWhite: Boolean = false) {
     val context = LocalContext.current
     val store = remember { PageStore(context) }
     val pages = doc.orderedPages
@@ -103,7 +103,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
     var selected by remember { mutableIntStateOf(-1) }
     var picking by remember { mutableStateOf(false) }
     var pendingSignature by remember { mutableStateOf(firstSignature) }
-    var whiteout by remember { mutableStateOf(false) }
+    var whiteout by remember { mutableStateOf(startWhite) }
     // Marks added by each action on each page, newest last, for Undo.
     val actions = remember { mutableStateMapOf<String, SnapshotStateList<Int>>() }
     val scope = rememberCoroutineScope()

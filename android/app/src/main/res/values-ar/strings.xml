@@ -4,15 +4,10 @@
 
     <!-- Library -->
     <string name="documents">المستندات</string>
-    <string name="on_device_only">على هذا الهاتف فقط</string>
-    <string name="search_hint">ابحث في العناوين والنص داخل المستندات</string>
     <string name="scan">مسح</string>
     <string name="import_photos">استيراد صور</string>
     <string name="settings">الإعدادات</string>
-    <string name="empty_title">لا توجد مستندات بعد</string>
-    <string name="empty_body">اضغط مسح لتصوير مستند، أو استورد صورًا.</string>
     <string name="no_results">لا توجد مستندات تطابق «%1$s»</string>
-    <string name="processing">جارٍ تجهيز الصفحات…</string>
     <string name="default_title">مسح %1$s</string>
     <string name="tag_all">الكل</string>
     <string name="tag_receipts">إيصالات</string>
@@ -27,17 +22,15 @@
     <string name="flash">الفلاش</string>
     <string name="auto">تلقائي</string>
     <string name="manual">يدوي</string>
-    <string name="mode_document">مستند</string>
     <string name="mode_book">كتاب</string>
     <string name="mode_id">بطاقة هوية</string>
     <string name="mode_qr">رمز QR</string>
     <string name="mode_long">صفحة طويلة</string>
-    <string name="help_document">تُكتشف الحواف تلقائيًا، وينتظر صورة واضحة وثابتة.</string>
+    <string name="help_document">صفحة واحدة. راجع حوافها ثم احفظها.</string>
     <string name="help_book">صفحتان متقابلتان تُسوّيان وتُقسمان إلى صفحتين.</string>
     <string name="help_id">الوجه والظهر في صفحة واحدة.</string>
     <string name="help_qr">يقرأ رموز QR والباركود على الهاتف.</string>
     <string name="help_long">تحرّك للأسفل ببطء، وتُدمج اللقطات معًا.</string>
-    <string name="hint_tap">تم العثور على الصفحة · اضغط للالتقاط</string>
     <string name="hint_searching">جارٍ البحث عن صفحة…</string>
     <string name="hint_id_front">الوجه الأمامي للبطاقة</string>
     <string name="hint_id_back">الوجه الخلفي، أو «تم» للتخطي</string>
@@ -77,11 +70,6 @@
     <string name="cam_turn_page_sub">يلتقط الصفحتين التاليتين تلقائيًا</string>
     <string name="cam_blurry_title">هذه الصورة غير واضحة</string>
     <string name="cam_blurry_body">قد لا يُقرأ النص جيدًا. ثبّت الهاتف وأعد الالتقاط.</string>
-    <string name="cam_keep_anyway">احتفظ بها</string>
-    <string name="cam_chip_cleaned">تمت إزالة الظلال</string>
-    <string name="cam_chip_flattened">تم تسويتها</string>
-    <string name="cam_chip_upright">تم تعديل الاتجاه</string>
-    <string name="cam_chip_curve">تمت تسوية الانحناء</string>
     <string name="cam_steadiness">الثبات %1$d من 5</string>
     <!-- end capture-camera -->
     <string name="read_text_again">قراءة النص مرة أخرى</string>
@@ -95,12 +83,10 @@
     </plurals>
     <string name="text_recognized">تم التعرف على النص</string>
     <string name="reading_text">جارٍ قراءة النص…</string>
-    <string name="add_pages">إضافة صفحات</string>
     <string name="reorder">ترتيب</string>
     <string name="text">النص</string>
     <string name="sign">توقيع</string>
     <string name="export">تصدير</string>
-    <string name="add_tag">+ وسم</string>
     <string name="tags">الوسوم</string>
     <string name="new_tag">وسم جديد</string>
     <string name="add">إضافة</string>
@@ -122,7 +108,6 @@
     <!-- Crop -->
     <string name="adjust_corners">تحديد الزوايا</string>
     <string name="apply">تطبيق</string>
-    <string name="full_page">الصفحة كاملة</string>
     <string name="flatten">تسطيح</string>
     <string name="crop_help">اسحب أي زاوية. صورتك الأصلية محفوظة، فيمكنك تغيير ذلك لاحقًا.</string>
     <string name="flatten_help">اسحب النقاط الوسطى إلى حواف الصفحة المنحنية.</string>
@@ -239,7 +224,6 @@
     <string name="language">اللغة</string>
     <string name="language_system">لغة الهاتف</string>
     <string name="version">الإصدار</string>
-    <string name="privacy_footer">بدون حساب أو إعلانات أو تتبع. المستندات والنصوص والنسخ الاحتياطية تبقى على هذا الهاتف إلا إذا شاركتها.</string>
 
     <!-- Lock -->
     <string name="locked">DocScan مقفل</string>
@@ -261,7 +245,6 @@
     <string name="skip">تخطي</string>
     <string name="watermark">علامة مائية</string>
     <string name="watermark_text">نص العلامة المائية</string>
-    <string name="import_title">استيراد</string>
     <string name="import_pdf">استيراد PDF</string>
     <string name="pdf_locked">ملف PDF هذا محمي بكلمة مرور. أزل كلمة المرور ثم حاول مرة أخرى.</string>
     <string name="import_failed">تعذّر الاستيراد: %1$s</string>
@@ -298,10 +281,7 @@
         <item quantity="many">حذف %d صفحة؟</item>
         <item quantity="other">حذف %d صفحة؟</item>
     </plurals>
-    <string name="retake">إعادة الالتقاط</string>
-    <string name="review_next">صفحة أخرى</string>
     <string name="review_title">الصفحة بعد التعديل</string>
-    <string name="review_sub">راجعها ثم احتفظ بها أو أعد الالتقاط.</string>
     <string name="review_no_edges_title">لم يتم العثور على حواف الصفحة</string>
     <string name="review_no_edges_sub">تم حفظ الصورة كاملة. يمكنك قصها لاحقًا.</string>
     <string name="save_to_phone">حفظ على الهاتف</string>

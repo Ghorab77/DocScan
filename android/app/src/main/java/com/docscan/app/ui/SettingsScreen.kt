@@ -1,5 +1,7 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,7 +85,7 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     val canLock = remember { AppLock.canUse(context) }
 
     // Backup: ask for a password, then where to save / which file to read.
-    var askPassword by remember { mutableStateOf<Boolean?>(null) } // true = export, false = restore
+    var askPassword by remember { mutableStateOf(if (vm.takeBackup()) true else null) } // true = export, false = restore
     var pendingPassword by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -96,8 +97,18 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
     }
 
     Column(Modifier.fillMaxSize().background(Ground)) {
-        Header(stringResource(R.string.settings), end = { LinkButton(stringResource(R.string.done), bold = true) { vm.back() } })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
+        TabTitle(stringResource(R.string.settings))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp)) {
+            Row(
+                Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(RadiusContainer)).background(Ink).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(Icons.Outlined.Lock, null, tint = Color.White)
+                Column {
+                    Text(stringResource(R.string.privacy_title), style = txt(16, FontWeight.SemiBold, Color.White))
+                    Text(stringResource(R.string.privacy_body), style = txt(14, color = Color(0xFFC3CCD2)))
+                }
+            }
             Section(stringResource(R.string.section_scanning)) {
                 Box {
                     val chosen = filter ?: if (autoLook) null else settings.defaultFilter
@@ -167,13 +178,6 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 ValueRow(stringResource(R.string.version), BuildConfig.VERSION_NAME, chevron = false)
             }
         }
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = Sub)
-            Text(stringResource(R.string.privacy_footer), style = txt(12, color = Sub))
-        }
     }
 
     when (askPassword) {
@@ -224,7 +228,7 @@ private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit,
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title.uppercase(), style = txt(12, FontWeight.SemiBold, Sub), modifier = Modifier.padding(horizontal = 4.dp))
+        Text(title, style = txt(14, FontWeight.SemiBold, Sub), modifier = Modifier.padding(horizontal = 4.dp))
         Group { content() }
     }
 }

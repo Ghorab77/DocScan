@@ -72,15 +72,15 @@ private val formats = listOf(
 )
 
 @Composable
-fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel) {
+fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var picked by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
-    var quality by rememberSaveable { mutableStateOf(Quality.BEST) }
+    var quality by rememberSaveable { mutableStateOf(if (start == ExportStart.SMALLER) Quality.SMALL else Quality.BEST) }
     var paper by rememberSaveable { mutableStateOf(PageSize.FIT) }
-    var locked by rememberSaveable { mutableStateOf(false) }
+    var locked by rememberSaveable { mutableStateOf(start == ExportStart.PASSWORD) }
     var password by remember { mutableStateOf("") }
-    var marked by rememberSaveable { mutableStateOf(false) }
+    var marked by rememberSaveable { mutableStateOf(start == ExportStart.WATERMARK) }
     var watermark by rememberSaveable { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     val row = formats.first { it.format == picked }

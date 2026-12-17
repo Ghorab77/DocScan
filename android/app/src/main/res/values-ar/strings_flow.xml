@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The flow of design/prototype/new-flow.html: welcome, home, files, tools, edges, result, share. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="w1_title">وجّه. اضغط. انتهى.</string>
+    <string name="w1_body">صوّر أي ورقة، وDocScan يحدد حوافها ويفردها وينظفها.</string>
+    <string name="w2_title">ابحث بكلمة من داخل الورقة</string>
+    <string name="w2_body">تُقرأ كل صفحة على هاتفك بالعربية والإنجليزية، فيصل البحث إلى ما بداخلها.</string>
+    <string name="w3_title">أوراقك تبقى هنا</string>
+    <string name="w3_body">بلا حساب ولا رفع ولا إعلانات. لا شيء يغادر الهاتف إلا إذا شاركته.</string>
+    <string name="w4_title">خطوة واحدة أولًا</string>
+    <string name="w4_body">يحتاج DocScan إلى الكاميرا لتصوير أوراقك. سيسألك أندرويد الآن.</string>
+    <string name="w_next">التالي</string>
+    <string name="w_start">تشغيل الكاميرا</string>
+    <string name="w_sample">جرّب بورقة نموذجية</string>
+    <string name="w_step">الشريحة %1$d من %2$d</string>
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_files">الملفات</string>
+    <string name="tab_tools">الأدوات</string>
+    <string name="home_search">ابحث في العناوين والنصوص</string>
+    <string name="home_scan">امسح ورقة</string>
+    <string name="home_photos">صور</string>
+    <string name="home_pdf">ملف PDF</string>
+    <string name="home_text">استخراج نص</string>
+    <string name="home_tools">كل الأدوات</string>
+    <string name="home_recent">الأحدث</string>
+    <string name="home_all">كل الملفات</string>
+    <string name="home_empty">ستظهر أوراقك هنا</string>
+    <string name="home_empty_body">صوّر ورقة، أو أضف صورًا وملفات PDF لديك.</string>
+    <string name="files_import">استيراد ملفات</string>
+    <string name="files_tag_count">%1$s (%2$s)</string>
+    <string name="files_sort">ترتيب</string>
+    <string name="sort_newest">الأحدث أولًا</string>
+    <string name="sort_name">حسب الاسم</string>
+    <string name="sort_pages">الأكثر صفحات أولًا</string>
+    <string name="files_grid">عرض شبكي</string>
+    <string name="files_list">عرض كقائمة</string>
+    <string name="files_select">تحديد</string>
+    <string name="files_folder">مجلد · %1$s</string>
+    <string name="files_merge_body">ستصبح مستندًا واحدًا بالترتيب الذي اخترته.</string>
+    <string name="files_delete_body">ستُحذف صفحاتها من هذا الهاتف. لا يمكن التراجع.</string>
+    <string name="group_scan">مسح</string>
+    <string name="group_import">استيراد</string>
+    <string name="group_convert">تحويل</string>
+    <string name="group_edit">تعديل</string>
+    <string name="group_more">المزيد</string>
+    <string name="to_word">إلى Word</string>
+    <string name="to_excel">إلى Excel</string>
+    <string name="to_pictures">إلى صور</string>
+    <string name="to_text">إلى نص</string>
+    <string name="tool_take_out">استخراج صفحات</string>
+    <string name="tool_password">كلمة مرور</string>
+    <string name="tool_smaller">تصغير PDF</string>
+    <string name="tool_backup">نسخة احتياطية</string>
+    <string name="tool_pick">اختر مستندًا</string>
+    <string name="tool_pick_none">امسح ورقة أو استوردها أولًا، ثم استخدم هذه الأداة عليها.</string>
+    <string name="tools_search">ابحث في الأدوات</string>
+    <string name="tools_none">لا توجد أداة بهذا الاسم</string>
+    <string name="privacy_title">أوراقك تبقى على هذا الهاتف</string>
+    <string name="privacy_body">بلا حساب ولا إعلانات ولا رفع</string>
+    <string name="mode_single">صفحة</string>
+    <string name="mode_batch">عدة صفحات</string>
+    <string name="help_batch">صوّر صفحة بعد صفحة، ثم اضغط تم.</string>
+    <string name="cam_found">تم العثور على الورقة</string>
+    <string name="cam_all_modes">كل الأوضاع</string>
+    <string name="cam_photos">الصور</string>
+    <string name="edges_title">حدد الحواف</string>
+    <string name="edges_left">يسار</string>
+    <string name="edges_right">يمين</string>
+    <string name="edges_whole">الصورة كلها</string>
+    <string name="edges_finding">جارٍ تحديد الحواف</string>
+    <string name="compare">قارن بالصورة</string>
+    <string name="compare_on">الصورة قبل التنظيف</string>
+    <string name="drop_page_q">هل تريد تجاهل هذه الصفحة؟</string>
+    <string name="drop_page_body">لم تُحفظ بعد.</string>
+    <string name="drop_page_keep">الاحتفاظ بها</string>
+    <string name="saved_in_app">حُفظ في DocScan</string>
+    <string name="doc_add">إضافة</string>
+    <string name="doc_edit">تعديل</string>
+    <string name="doc_tags">الوسوم</string>
+    <string name="share_save_pdf">حفظ PDF</string>
+    <string name="share_pictures">مشاركة كصور</string>
+    <string name="share_pictures_sub">صورة لكل صفحة</string>
+    <string name="share_word_row">مستند Word</string>
+    <string name="share_word_sub">نص يمكن تعديله</string>
+    <string name="share_excel_row">جدول Excel</string>
+    <string name="share_excel_sub">من الجداول في الصفحة</string>
+    <string name="share_no_mark">لا يضيف DocScan أي علامة إلى أوراقك</string>
+    <string name="share_options">خيارات أكثر</string>
+    <string name="share_options_sub">حجم الورق والجودة وكلمة المرور</string>
+    <plurals name="doc_count">
+        <item quantity="zero" tools:ignore="ImpliedQuantity">لا مستندات</item>
+        <item quantity="one" tools:ignore="ImpliedQuantity">مستند واحد</item>
+        <item quantity="two" tools:ignore="ImpliedQuantity">مستندان</item>
+        <item quantity="few">%1$s مستندات</item>
+        <item quantity="many">%1$s مستندًا</item>
+        <item quantity="other">%1$s مستند</item>
+    </plurals>
+    <plurals name="delete_docs_q">
+        <item quantity="zero" tools:ignore="ImpliedQuantity">حذف المستندات؟</item>
+        <item quantity="one" tools:ignore="ImpliedQuantity">حذف هذا المستند؟</item>
+        <item quantity="two" tools:ignore="ImpliedQuantity">حذف المستندين؟</item>
+        <item quantity="few">حذف %1$s مستندات؟</item>
+        <item quantity="many">حذف %1$s مستندًا؟</item>
+        <item quantity="other">حذف %1$s مستند؟</item>
+    </plurals>
+    <plurals name="merge_docs_q">
+        <item quantity="zero" tools:ignore="ImpliedQuantity">دمج المستندات؟</item>
+        <item quantity="one" tools:ignore="ImpliedQuantity">دمج هذا المستند؟</item>
+        <item quantity="two" tools:ignore="ImpliedQuantity">دمج المستندين؟</item>
+        <item quantity="few">دمج %1$s مستندات؟</item>
+        <item quantity="many">دمج %1$s مستندًا؟</item>
+        <item quantity="other">دمج %1$s مستند؟</item>
+    </plurals>
+</resources>

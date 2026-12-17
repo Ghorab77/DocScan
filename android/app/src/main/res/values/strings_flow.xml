@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The flow of design/prototype/new-flow.html: welcome, home, files, tools, edges, result, share. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="w1_title">Point. Tap. Done.</string>
+    <string name="w1_body">Photograph any page. DocScan finds the edges, makes it flat and cleans it.</string>
+    <string name="w2_title">Find it by a word inside</string>
+    <string name="w2_body">Every page is read on your phone, in English and Arabic, so search looks inside too.</string>
+    <string name="w3_title">Your pages stay here</string>
+    <string name="w3_body">No account, no uploads, no ads. Nothing leaves this phone unless you share it.</string>
+    <string name="w4_title">One thing first</string>
+    <string name="w4_body">DocScan needs the camera to photograph your pages. Android asks you next.</string>
+    <string name="w_next">Next</string>
+    <string name="w_start">Turn on the camera</string>
+    <string name="w_sample">Try with a sample page</string>
+    <string name="w_step">Slide %1$d of %2$d</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_files">Files</string>
+    <string name="tab_tools">Tools</string>
+    <string name="home_search">Search titles and text</string>
+    <string name="home_scan">Scan a page</string>
+    <string name="home_photos">Photos</string>
+    <string name="home_pdf">PDF file</string>
+    <string name="home_text">Get text</string>
+    <string name="home_tools">All tools</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_all">All files</string>
+    <string name="home_empty">Your scans will show here</string>
+    <string name="home_empty_body">Photograph a page, or bring in photos and PDFs you already have.</string>
+    <string name="files_import">Import files</string>
+    <string name="files_tag_count">%1$s (%2$s)</string>
+    <string name="files_sort">Sort</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_name">By name</string>
+    <string name="sort_pages">Most pages first</string>
+    <string name="files_grid">Grid view</string>
+    <string name="files_list">List view</string>
+    <string name="files_select">Select</string>
+    <string name="files_folder">Folder · %1$s</string>
+    <string name="files_merge_body">They become one document, in the order you picked them.</string>
+    <string name="files_delete_body">Their pages are removed from this phone. This can’t be undone.</string>
+    <string name="group_scan">Scan</string>
+    <string name="group_import">Import</string>
+    <string name="group_convert">Convert</string>
+    <string name="group_edit">Edit</string>
+    <string name="group_more">More</string>
+    <string name="to_word">To Word</string>
+    <string name="to_excel">To Excel</string>
+    <string name="to_pictures">To pictures</string>
+    <string name="to_text">To plain text</string>
+    <string name="tool_take_out">Take out pages</string>
+    <string name="tool_password">Password</string>
+    <string name="tool_smaller">Smaller PDF</string>
+    <string name="tool_backup">Backup</string>
+    <string name="tool_pick">Choose a document</string>
+    <string name="tool_pick_none">Scan or import a page first. Then you can use this tool on it.</string>
+    <string name="tools_search">Search tools</string>
+    <string name="tools_none">No tool with that name</string>
+    <string name="privacy_title">Your pages stay on this phone</string>
+    <string name="privacy_body">No account, no ads, no uploads</string>
+    <string name="mode_single">Single</string>
+    <string name="mode_batch">Batch</string>
+    <string name="help_batch">Take page after page, then tap Done.</string>
+    <string name="cam_found">Page found</string>
+    <string name="cam_all_modes">All modes</string>
+    <string name="cam_photos">Photos</string>
+    <string name="edges_title">Set the edges</string>
+    <string name="edges_left">Left</string>
+    <string name="edges_right">Right</string>
+    <string name="edges_whole">Whole photo</string>
+    <string name="edges_finding">Finding the edges</string>
+    <string name="compare">Compare with the photo</string>
+    <string name="compare_on">Photo before cleaning</string>
+    <string name="drop_page_q">Discard this page?</string>
+    <string name="drop_page_body">It isn’t saved yet.</string>
+    <string name="drop_page_keep">Keep it</string>
+    <string name="saved_in_app">Saved in DocScan</string>
+    <string name="doc_add">Add</string>
+    <string name="doc_edit">Edit</string>
+    <string name="doc_tags">Tags</string>
+    <string name="share_save_pdf">Save PDF</string>
+    <string name="share_pictures">Share as pictures</string>
+    <string name="share_pictures_sub">One picture per page</string>
+    <string name="share_word_row">Word document</string>
+    <string name="share_word_sub">Text you can edit</string>
+    <string name="share_excel_row">Excel table</string>
+    <string name="share_excel_sub">From tables on the page</string>
+    <string name="share_no_mark">DocScan adds no mark to your pages</string>
+    <string name="share_options">More options</string>
+    <string name="share_options_sub">Page size, quality, password</string>
+    <plurals name="doc_count">
+        <item quantity="one" tools:ignore="ImpliedQuantity">1 document</item>
+        <item quantity="other">%1$s documents</item>
+    </plurals>
+    <plurals name="delete_docs_q">
+        <item quantity="one" tools:ignore="ImpliedQuantity">Delete this document?</item>
+        <item quantity="other">Delete %1$s documents?</item>
+    </plurals>
+    <plurals name="merge_docs_q">
+        <item quantity="one" tools:ignore="ImpliedQuantity">Merge this document?</item>
+        <item quantity="other">Merge %1$s documents?</item>
+    </plurals>
+</resources>

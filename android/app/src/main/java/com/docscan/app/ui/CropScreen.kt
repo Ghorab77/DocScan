@@ -1,5 +1,36 @@
 package com.docscan.app.ui
 
+import kotlin.math.atan2
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.RotateLeft
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -17,10 +48,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,55 +102,128 @@ fun CropScreen(page: PageEntity, vm: AppViewModel) {
     val context = LocalContext.current
     val store = remember { PageStore(context) }
     CornerEditor(
-        page.id, Quad.fromJson(page.quad), load = { ImageProcessor.sourcePreview(store, page.id) },
-        onCancel = { vm.back() }, onApply = { vm.setQuad(page, it); vm.back() },
+        page.id, Quad.fromJson(page.quad), page.rotation, load = { ImageProcessor.sourcePreview(store, page.id) },
+        onCancel = { vm.back() }, onApply = { vm.setShape(page, it.quad, it.turns - page.rotation); vm.back() },
     )
 }
 
 /**
+ * What the person set. [quad]: on the photo as it was taken, null = the whole photo. [turns]: quarter turns
+ * clockwise. [view], [photo] and [place]: the same corners on the photo as it was shown, and where on the screen.
+ */
+internal class Edges(val quad: Quad?, val turns: Int, val view: Quad, val photo: Bitmap, val place: Rect)
+
+/** Corners and edge middles after a quarter turn clockwise of the photo under them, again from the top left. */
+internal fun turnedClockwise(p: FloatArray): FloatArray {
+    val out = FloatArray(16)
+    for (group in 0..1) for (i in 0 until 4) {
+        val from = group * 4 + (i + 3) % 4
+        out[(group * 4 + i) * 2] = 1f - p[from * 2 + 1]
+        out[(group * 4 + i) * 2 + 1] = p[from * 2]
+    }
+    return out
+}
+
+/**
  * Corner editor on the original photo, with optional curved edges ("Flatten"). [key] names the photo,
- * [load] reads it (off the main thread); [onApply] gets null when the whole photo is the page.
+ * [load] reads it (off the main thread) and [turns] is how it is turned already. [first]: the step right after
+ * the shutter, which goes on to the scan or back to the camera.
  */
 @Composable
-fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> Unit, onApply: (Quad?) -> Unit) {
+internal fun CornerEditor(
+    key: Any, corners: Quad?, turns: Int, load: () -> Bitmap?, first: Boolean = false, noneFound: Boolean = false,
+    onCancel: () -> Unit, onApply: (Edges) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
+    var turned by remember { mutableIntStateOf(turns.mod(4)) }
     val start = remember { corners ?: Quad.FULL }
-    // 16 numbers: 4 corners then 4 edge middles (top, right, bottom, left).
-    var pts by remember { mutableStateOf(start.c + (start.m ?: start.straightMids())) }
+    // 16 numbers: 4 corners then 4 edge middles (top, right, bottom, left), on the photo as shown.
+    var pts by remember {
+        var p = start.c + (start.m ?: start.straightMids())
+        repeat(turns.mod(4)) { p = turnedClockwise(p) }
+        mutableStateOf(p)
+    }
     var curved by remember { mutableStateOf(start.m != null) }
     var active by remember { mutableIntStateOf(-1) }
     var touch by remember { mutableStateOf(Offset.Zero) }
+    var place by remember { mutableStateOf(Rect.Zero) }
+    var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(key) {
-        val read = withContext(Dispatchers.IO) { runCatching { load() }.getOrNull() }?.asImageBitmap()
+        val read = withContext(Dispatchers.IO) {
+            runCatching { load()?.let { if (turned == 0) it else ImageProcessor.rotate(it, turned * 90f) } }.getOrNull()
+        }?.asImageBitmap()
         if (read == null) { Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show(); onCancel() } else photo = read
     }
     fun movePoint(i: Int, x: Float, y: Float) {
         val n = pts.copyOf()
-        n[i * 2] = x.coerceIn(0f, 1f)
-        n[i * 2 + 1] = y.coerceIn(0f, 1f)
+        if (i >= 4 && !curved) {
+            // The middle of a straight edge moves the whole edge.
+            val a = i - 4; val b = (a + 1) % 4
+            val dx = (x - pts[i * 2]).coerceIn(-minOf(pts[a * 2], pts[b * 2]), 1f - maxOf(pts[a * 2], pts[b * 2]))
+            val dy = (y - pts[i * 2 + 1]).coerceIn(-minOf(pts[a * 2 + 1], pts[b * 2 + 1]), 1f - maxOf(pts[a * 2 + 1], pts[b * 2 + 1]))
+            for (k in intArrayOf(a, b)) { n[k * 2] += dx; n[k * 2 + 1] += dy }
+        } else {
+            n[i * 2] = x.coerceIn(0f, 1f)
+            n[i * 2 + 1] = y.coerceIn(0f, 1f)
+        }
         if (!curved) Quad(n.copyOfRange(0, 8)).straightMids().copyInto(n, 8)
         pts = n
     }
     fun setCorners(q: Quad) { pts = q.c + q.straightMids(); curved = false }
+    fun whole() = !curved && pts.copyOfRange(0, 8).contentEquals(Quad.FULL.c)
+    fun turn(quarters: Int) {
+        val image = photo?.asAndroidBitmap() ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            val next = withContext(Dispatchers.Default) { runCatching { ImageProcessor.rotate(image, quarters * 90f) }.getOrNull() }
+            if (next != null) {
+                var p = pts
+                repeat(quarters) { p = turnedClockwise(p) }
+                // "Whole photo" stays exactly that.
+                pts = if (whole()) Quad.FULL.c + Quad.FULL.straightMids() else p
+                photo = next.asImageBitmap()
+                turned = (turned + quarters) % 4
+            }
+            busy = false
+        }
+    }
+    fun findEdges() {
+        val image = photo?.asAndroidBitmap() ?: return
+        scope.launch {
+            val q = withContext(Dispatchers.Default) { PageModel.detect(context, image) }
+            if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun apply() {
+        val image = photo?.asAndroidBitmap() ?: return
+        if (busy) return
+        var p = pts
+        repeat((4 - turned) % 4) { p = turnedClockwise(p) }
+        val quad = if (whole()) null else Quad(p.copyOfRange(0, 8), if (curved) p.copyOfRange(8, 16) else null)
+        onApply(Edges(quad, turned, Quad(pts.copyOfRange(0, 8)), image, place))
+    }
 
-    Column(Modifier.fillMaxSize().background(Night)) {
-        Header(
-            stringResource(R.string.adjust_corners), dark = true,
-            start = { LinkButton(stringResource(R.string.cancel), Color.White) { onCancel() } },
-            end = {
-                PillButton(stringResource(R.string.apply)) {
-                    val c = pts.copyOfRange(0, 8)
-                    val q = Quad(c, if (curved) pts.copyOfRange(8, 16) else null)
-                    onApply(if (!curved && c.contentEquals(Quad.FULL.c)) null else q)
-                }
-            },
+    // Takes every touch: the camera or the result is still underneath.
+    Column(Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } }.testTag("edges")) {
+        Text(
+            stringResource(if (first) R.string.edges_title else R.string.adjust_corners), style = txt(17, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp).semantics { heading() },
         )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
+            .onGloballyPositioned { box ->
+                val img = photo
+                if (img != null) {
+                    val area = box.boundsInRoot()
+                    val s = min(area.width / img.width, area.height / img.height)
+                    place = Rect(Offset(area.center.x - img.width * s / 2, area.center.y - img.height * s / 2), Size(img.width * s, img.height * s))
+                }
+            }, contentAlignment = Alignment.Center) {
             val img = photo
-            if (img == null) CircularProgressIndicator(color = Color.White) else {
+            if (img == null) Spinner(40.dp, 4.dp) else {
                 val density = LocalDensity.current
                 val bw = with(density) { maxWidth.toPx() }; val bh = with(density) { maxHeight.toPx() }
                 val s = min(bw / img.width, bh / img.height)
@@ -132,8 +234,8 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                     Modifier.fillMaxSize().pointerInput(img, curved, bw, bh) {
                         detectDragGestures(
                             onDragStart = { p ->
-                                val candidates = if (curved) 0 until 8 else 0 until 4
-                                active = candidates.minByOrNull { val q = screen(it); hypot(q.x - p.x, q.y - p.y) }
+                                // A corner wins over the middle of an edge when both are near.
+                                active = (0 until 8).minByOrNull { val q = screen(it); hypot(q.x - p.x, q.y - p.y) + if (it < 4) 0f else 8.dp.toPx() }
                                     ?.takeIf { val q = screen(it); hypot(q.x - p.x, q.y - p.y) < 48.dp.toPx() } ?: -1
                                 touch = p
                             },
@@ -164,20 +266,30 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                         }
                         close()
                     }
-                    drawPath(outline, Accent.copy(alpha = 0.12f))
+                    // What is left out is dimmed.
+                    val rest = Path().apply { addRect(Rect(Offset(ox, oy), Size(iw, ih))); addPath(outline); fillType = PathFillType.EvenOdd }
+                    drawPath(rest, Night.copy(alpha = 0.45f))
                     // White around the blue, as on the camera: seen on any paper or table.
                     drawPath(outline, Color.White, style = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
-                    drawPath(outline, Accent, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
+                    drawPath(outline, LiveEdge, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
                     for (i in 0 until 8) {
                         val p = screen(i)
                         val corner = i < 4
                         if (!corner && !curved) {
-                            drawCircle(Color.White.copy(alpha = 0.5f), 4.dp.toPx(), p)
+                            // A bar along the edge: it moves the edge, not a point.
+                            val from = screen(i - 4); val to = screen((i - 3) % 4)
+                            val along = Math.toDegrees(atan2((to.y - from.y).toDouble(), (to.x - from.x).toDouble())).toFloat()
+                            val bar = Size(30.dp.toPx(), 10.dp.toPx())
+                            val at = Offset(p.x - bar.width / 2, p.y - bar.height / 2)
+                            rotate(along, p) {
+                                drawRoundRect(Color.White, at, bar, CornerRadius(bar.height / 2))
+                                drawRoundRect(LiveEdge, at, bar, CornerRadius(bar.height / 2), style = Stroke(2.5.dp.toPx()))
+                            }
                             continue
                         }
-                        val r = if (corner) 12.dp.toPx() else 7.dp.toPx()
-                        drawCircle(Color.White.copy(alpha = 0.95f), r, p)
-                        drawCircle(Accent, r, p, style = Stroke(3.dp.toPx()))
+                        val r = if (corner) 12.dp.toPx() else 8.dp.toPx()
+                        drawCircle(Color.White, r, p)
+                        drawCircle(LiveEdge, r, p, style = Stroke(3.dp.toPx()))
                     }
                     // Magnifier while dragging.
                     if (active >= 0) {
@@ -185,16 +297,16 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
                         val r = 52.dp.toPx()
                         val center = Offset(if (p.x > size.width / 2) r + 8.dp.toPx() else size.width - r - 8.dp.toPx(), r + 8.dp.toPx())
                         val zoom = 2.5f
-                        val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, r)) }
+                        val circle = Path().apply { addOval(Rect(center, r)) }
                         clipPath(circle) {
-                            drawRect(Color(0xFF3B3125), center - Offset(r, r), Size(2 * r, 2 * r))
+                            drawRect(DarkTile, center - Offset(r, r), Size(2 * r, 2 * r))
                             drawImage(
                                 img,
                                 dstOffset = IntOffset((center.x - (p.x - ox) * zoom).toInt(), (center.y - (p.y - oy) * zoom).toInt()),
                                 dstSize = IntSize((iw * zoom).toInt(), (ih * zoom).toInt()),
                             )
-                            drawLine(Accent, Offset(center.x, center.y - r), Offset(center.x, center.y + r), 1.dp.toPx())
-                            drawLine(Accent, Offset(center.x - r, center.y), Offset(center.x + r, center.y), 1.dp.toPx())
+                            drawLine(LiveEdge, Offset(center.x, center.y - r), Offset(center.x, center.y + r), 1.dp.toPx())
+                            drawLine(LiveEdge, Offset(center.x - r, center.y), Offset(center.x + r, center.y), 1.dp.toPx())
                         }
                         drawCircle(Color.White, r, center, style = Stroke(3.dp.toPx()))
                     }
@@ -222,29 +334,48 @@ fun CornerEditor(key: Any, corners: Quad?, load: () -> Bitmap?, onCancel: () -> 
             }
         }
         Text(
-            stringResource(if (curved) R.string.flatten_help else R.string.crop_help), style = txt(13, color = Faint),
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            stringResource(if (curved) R.string.flatten_help else if (noneFound && whole()) R.string.no_page_found else R.string.crop_help),
+            style = txt(14, color = Faint), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp, top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DarkButton(Icons.Outlined.AutoFixHigh, stringResource(R.string.auto), Modifier.weight(1f)) {
-                val image = photo?.asAndroidBitmap()
-                scope.launch {
-                    val q = image?.let { withContext(Dispatchers.Default) { PageModel.detect(context, it) } }
-                    if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                EdgeTool(Icons.Outlined.RotateLeft, R.string.edges_left, "edges_left") { turn(3) }
+                EdgeTool(Icons.Outlined.RotateRight, R.string.edges_right, "edges_right") { turn(1) }
+                // One button: the whole photo, or back to the edges the app finds.
+                if (whole()) EdgeTool(Icons.Outlined.CropFree, R.string.auto, "edges_auto") { findEdges() }
+                else EdgeTool(Icons.Outlined.Fullscreen, R.string.edges_whole, "edges_whole") { setCorners(Quad.FULL) }
+                EdgeTool(Icons.Outlined.Gesture, R.string.flatten, "edges_curve", on = curved) {
+                    curved = !curved
+                    if (!curved) {
+                        val n = pts.copyOf()
+                        Quad(n.copyOfRange(0, 8)).straightMids().copyInto(n, 8)
+                        pts = n
+                    }
                 }
             }
-            DarkButton(Icons.Outlined.Fullscreen, stringResource(R.string.full_page), Modifier.weight(1f)) { setCorners(Quad.FULL) }
-            DarkButton(Icons.Outlined.Gesture, stringResource(R.string.flatten), Modifier.weight(1f)) {
-                curved = !curved
-                if (!curved) {
-                    val n = pts.copyOf()
-                    Quad(n.copyOfRange(0, 8)).straightMids().copyInto(n, 8)
-                    pts = n
-                }
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ResultButton(stringResource(if (first) R.string.cap_retake_short else R.string.cancel), false, Modifier.weight(1f).fillMaxHeight().testTag("edges_back"), null, onClick = onCancel)
+                ResultButton(
+                    stringResource(if (first) R.string.w_next else R.string.apply), true, Modifier.weight(1.35f).fillMaxHeight().testTag("edges_next"), null,
+                    end = if (first) Icons.AutoMirrored.Outlined.ArrowForward else null, onClick = { apply() },
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.EdgeTool(icon: ImageVector, label: Int, tag: String, on: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = if (on) LiveEdge else Color.White)
+        Text(stringResource(label), style = txt(12, FontWeight.Medium, if (on) LiveEdge else OnDark), textAlign = TextAlign.Center)
     }
 }

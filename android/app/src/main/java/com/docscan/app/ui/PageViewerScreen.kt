@@ -161,7 +161,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
     var adjusting by remember { mutableStateOf(false) }
     var brightness by remember { mutableIntStateOf(0) }
     var contrast by remember { mutableIntStateOf(0) }
-    var cleaning by remember { mutableStateOf(false) }
+    var cleaning by remember { mutableStateOf(vm.takeClean()) }
     LaunchedEffect(pages.size) { if (pages.isEmpty()) vm.back() }
     val page = pages.getOrNull(pager.currentPage) ?: return
     val id = doc.document.id

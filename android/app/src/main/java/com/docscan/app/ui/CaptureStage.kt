@@ -1,5 +1,9 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ColorMatrix
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.LinearGradient
@@ -125,6 +129,13 @@ internal class CaptureStage(private val still: Boolean) {
     /** The outline seen live, on the camera frame. */
     var live by mutableStateOf<Quad?>(null)
     var frameAspect = 0.75f
+    /** Where the camera picture is on the screen; null = all of it. */
+    var card: Rect? = null
+    /** The page before cleaning, shown over the result while the person compares. */
+    var compare by mutableStateOf<Bitmap?>(null)
+
+    /** The photo the edges were set on, lying where the editor showed it. */
+    private var placed by mutableStateOf<Edges?>(null)
 
     private var quad by mutableStateOf<Quad?>(null)
     private var photoAspect = 0.75f
@@ -152,15 +163,26 @@ internal class CaptureStage(private val still: Boolean) {
     private val fly = Animatable(0f)
     private val mix = Animatable(0f)
     private val fade = Animatable(1f)
+    private val grey = Animatable(0f)
     private val fades: CoroutineContext = if (still) Motion.RealTime else EmptyCoroutineContext
 
-    /** Plays the whole sequence. False when the photo could not be read. */
-    suspend fun play(cut: Deferred<CutPage?>, done: Deferred<FinishedPage?>): Boolean = coroutineScope {
+    /** The photo is taken: a flash, then the light passes for as long as [work] takes. */
+    suspend fun read(work: Deferred<*>, text: Int) = coroutineScope {
         launch(fades) { flash.snapTo(if (still) 0.2f else 0.85f); flash.animateTo(0f, tween(Motion.MEDIUM)) }
         delay(200)
-        status = R.string.cap_reading
+        status = text
         pass(Motion.SCAN)
-        while (!cut.isCompleted) pass(Motion.SLOW)
+        while (!work.isCompleted) pass(Motion.SLOW)
+    }
+
+    /** Plays the whole sequence, or the rest of it once the person has [set] the edges. False when the photo could not be read. */
+    suspend fun play(cut: Deferred<CutPage?>, done: Deferred<FinishedPage?>, set: Edges? = null): Boolean = coroutineScope {
+        if (set == null) read(cut, R.string.cap_reading)
+        else {
+            placed = set; frozen = null; live = null; outlined = false
+            status = R.string.cap_reading
+            while (!cut.isCompleted) pass(Motion.SCAN)
+        }
         val c = cut.await() ?: return@coroutineScope false
 
         // Without edges nothing is straightened, and with animations off it is over at once.
@@ -176,6 +198,8 @@ internal class CaptureStage(private val still: Boolean) {
         }
 
         status = R.string.cap_cleaning
+        // The page waits in grey; the light then leaves the clean one behind it.
+        if (still) grey.snapTo(1f) else grey.animateTo(1f, tween(Motion.FAST))
         while (!done.isCompleted) pass(Motion.SLOW)
         val d = done.await() ?: return@coroutineScope false
         if (d.turns % 4 != 0) {
@@ -194,6 +218,7 @@ internal class CaptureStage(private val still: Boolean) {
         }
         reveal.snapTo(1f)
         raw = null
+        placed = null
         status = null
         true
     }
@@ -255,13 +280,18 @@ internal class CaptureStage(private val still: Boolean) {
     /** [area]: where the flat page may be, between the title and the tools. [stack]: where it flies to. */
     fun DrawScope.draw(area: Rect, stack: Rect?) {
         drawRect(Night, alpha = night.value * fade.value)
-        if (world.value > 0f) frozen?.let { filling(it, world.value) }
+        val desk = card ?: Rect(Offset.Zero, size)
+        val shot = placed
+        if (world.value > 0f) {
+            frozen?.let { filling(it, desk, world.value) }
+            shot?.let { mapped(it.photo, box(it.place), world.value) }
+        }
 
         val target = flatCorners(area, aspect.value, angle.value)
-        val from = corners(quad ?: Quad.FULL, photoAspect, size)
+        val from = if (shot != null) within(shot.view, shot.place) else cornersOn(quad ?: Quad.FULL, photoAspect, desk)
         var pts = FloatArray(8) { from[it] + (target[it] - from[it]) * flat.value }
         if (fly.value > 0f && stack != null) {
-            val s = floatArrayOf(stack.left, stack.top, stack.right, stack.top, stack.right, stack.bottom, stack.left, stack.bottom)
+            val s = box(stack)
             pts = FloatArray(8) { pts[it] + (s[it] - pts[it]) * fly.value }
         }
         val before = raw
@@ -273,27 +303,35 @@ internal class CaptureStage(private val still: Boolean) {
             if (lift > 0f && (world.value > 0f || night.value < 1f)) shadow(FloatArray(8) { pts[it] + if (it % 2 == 0) lift * 0.4f else lift }, fade.value)
         }
         // With animations off the page fades in where it belongs while the photo fades away.
-        if (before != null && reveal.value < 1f) mapped(before, pts, fade.value * if (still) 1f - world.value else 1f)
+        if (before != null && reveal.value < 1f) mapped(before, pts, fade.value * if (still) 1f - world.value else 1f, dark = grey.value)
         if (after != null) mapped(after, pts, fade.value, reveal.value)
         next?.let { mapped(it, pts, mix.value * fade.value) }
+        compare?.let { mapped(it, pts, fade.value) }
 
         val seen = live
         if (lit) {
             val on = when {
                 before != null || after != null -> pts
-                seen != null -> corners(seen, frameAspect, size)
-                else -> floatArrayOf(0f, 0f, size.width, 0f, size.width, size.height, 0f, size.height)
+                shot != null -> within(shot.view, shot.place)
+                seen != null -> cornersOn(seen, frameAspect, desk)
+                else -> box(desk)
             }
             beam(on)
         }
-        if (outlined && seen != null && raw == null) lockedOutline(corners(seen, frameAspect, size))
-        if (flash.value > 0f) drawRect(Color.White, alpha = flash.value)
+        if (outlined && seen != null && raw == null) lockedOutline(cornersOn(seen, frameAspect, desk))
+        if (flash.value > 0f) drawRoundRect(Color.White, desk.topLeft, desk.size, corner(), alpha = flash.value)
     }
 
-    private fun DrawScope.filling(b: Bitmap, alpha: Float) = drawIntoCanvas { c ->
-        val k = max(size.width / b.width, size.height / b.height)
-        val m = Matrix().apply { setScale(k, k); postTranslate((size.width - b.width * k) / 2, (size.height - b.height * k) / 2) }
-        c.nativeCanvas.drawBitmap(b, m, paint(alpha))
+    private fun DrawScope.corner() = if (card == null) CornerRadius.Zero else CornerRadius(PREVIEW_RADIUS.dp.toPx())
+
+    private fun DrawScope.filling(b: Bitmap, desk: Rect, alpha: Float) = drawIntoCanvas { c ->
+        val k = max(desk.width / b.width, desk.height / b.height)
+        val m = Matrix().apply { setScale(k, k); postTranslate(desk.center.x - b.width * k / 2, desk.center.y - b.height * k / 2) }
+        val n = c.nativeCanvas
+        n.save()
+        n.clipPath(Path().apply { addRoundRect(RoundRect(desk, corner())) }.asAndroidPath())
+        n.drawBitmap(b, m, paint(alpha))
+        n.restore()
     }
 
     /** A soft shadow: a few thin coats, each a little wider than the last. */
@@ -304,7 +342,7 @@ internal class CaptureStage(private val still: Boolean) {
     }
 
     /** [b] drawn onto four corners; only its top [part] when the light has not passed the rest yet. */
-    private fun DrawScope.mapped(b: Bitmap, pts: FloatArray, alpha: Float, part: Float = 1f) = drawIntoCanvas { c ->
+    private fun DrawScope.mapped(b: Bitmap, pts: FloatArray, alpha: Float, part: Float = 1f, dark: Float = 0f) = drawIntoCanvas { c ->
         if (alpha <= 0f || part <= 0f || b.isRecycled) return@drawIntoCanvas
         val w = b.width.toFloat(); val h = b.height.toFloat()
         val m = Matrix()
@@ -313,35 +351,38 @@ internal class CaptureStage(private val still: Boolean) {
         n.save()
         n.concat(m)
         if (part < 1f) n.clipRect(0f, 0f, w, h * part)
-        n.drawBitmap(b, 0f, 0f, paint(alpha))
+        n.drawBitmap(b, 0f, 0f, paint(alpha).apply {
+            if (dark > 0f) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
+                setSaturation(1f - dark)
+                val k = 1f - 0.45f * dark
+                postConcat(ColorMatrix().apply { setScale(k, k, k, 1f) })
+            })
+        })
         n.restore()
     }
 
     private fun paint(alpha: Float) =
         Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { this.alpha = (alpha * 255).toInt().coerceIn(0, 255) }
 
-    /** The band of light, lying on the paper: drawn in the page's own space, so it follows the perspective. */
+    /** A thin line of light with a glow around it, lying on the paper: drawn in the page's own space, so it follows the perspective. */
     private fun DrawScope.beam(pts: FloatArray) = drawIntoCanvas { c ->
         val side = 1000f
         val m = Matrix()
         if (!m.setPolyToPoly(floatArrayOf(0f, 0f, side, 0f, side, side, 0f, side), 0, pts, 0, 4)) return@drawIntoCanvas
-        val edge = light.value * side * 1.07f
-        val top = edge - side * 0.26f
-        val p = Paint().apply {
-            shader = LinearGradient(
-                0f, top, 0f, edge,
-                intArrayOf(0x005AA5FF, 0x665AA5FF, 0xD9D9EBFF.toInt(), 0xFFFFFFFF.toInt()), floatArrayOf(0f, 0.7f, 0.96f, 1f), Shader.TileMode.CLAMP,
-            )
-        }
-        // The glow on the paper just ahead of the edge.
-        val ahead = edge + side * 0.045f
-        val glow = Paint().apply { shader = LinearGradient(0f, edge, 0f, ahead, 0xB09CCAFF.toInt(), 0x009CCAFF, Shader.TileMode.CLAMP) }
+        val tall = max(1f, max(abs(pts[7] - pts[1]), abs(pts[5] - pts[3])))
+        val edge = light.value * side
+        val line = 1.5.dp.toPx() * side / tall
+        val glow = min(120f, 44.dp.toPx() * side / tall)
+        fun band(from: Float, to: Float, a: Int, b: Int) = Paint().apply { shader = LinearGradient(0f, from, 0f, to, a, b, Shader.TileMode.CLAMP) }
+        val strong = 0x8C4C9BFF.toInt(); val none = 0x004C9BFF
         val n = c.nativeCanvas
         n.save()
         n.concat(m)
         n.clipRect(0f, 0f, side, side)
-        n.drawRect(0f, top, side, edge, p)
-        n.drawRect(0f, edge, side, ahead, glow)
+        n.drawRect(0f, edge - glow, side, edge, band(edge - glow, edge, none, strong))
+        n.drawRect(0f, edge, side, edge + glow * 0.5f, band(edge, edge + glow * 0.5f, strong, none))
+        n.drawRect(0f, edge - line, side, edge + line, Paint().apply { color = 0xFF4C9BFF.toInt() })
+        n.drawRect(0f, edge - line * 0.35f, side, edge + line * 0.35f, Paint().apply { color = 0xFFEAF3FF.toInt() })
         n.restore()
     }
 
@@ -354,6 +395,20 @@ internal class CaptureStage(private val still: Boolean) {
     }
 
     companion object {
+        /** Round corners of the camera picture. */
+        const val PREVIEW_RADIUS = 24
+
+        private fun box(r: Rect) = floatArrayOf(r.left, r.top, r.right, r.top, r.right, r.bottom, r.left, r.bottom)
+
+        /** A quad on a picture shown whole in [place]. */
+        fun within(q: Quad, place: Rect) = FloatArray(8) { if (it % 2 == 0) place.left + q.c[it] * place.width else place.top + q.c[it] * place.height }
+
+        /** [corners], for a picture that fills [card] instead of the screen. */
+        fun cornersOn(q: Quad, aspect: Float, card: Rect): FloatArray {
+            val p = corners(q, aspect, card.size)
+            return FloatArray(8) { p[it] + if (it % 2 == 0) card.left else card.top }
+        }
+
         fun outline(p: FloatArray) = Path().apply {
             moveTo(p[0], p[1]); lineTo(p[2], p[3]); lineTo(p[4], p[5]); lineTo(p[6], p[7]); close()
         }
@@ -383,14 +438,14 @@ internal class CaptureStage(private val still: Boolean) {
 }
 
 /** The outline over the camera picture: brighter than the accent, so it reads on any desk (DESIGN.md page-outline). */
-internal val OutlineBlue = Color(0xFF0171E3)
+internal val OutlineBlue = LiveEdge
 
 /** White corner handles with a blue ring. */
-internal fun DrawScope.handles(pts: FloatArray) {
+internal fun DrawScope.handles(pts: FloatArray, radius: Float = 6.dp.toPx()) {
     for (i in 0 until 4) {
         val p = Offset(pts[i * 2], pts[i * 2 + 1])
-        drawCircle(Color.White, 6.dp.toPx(), p)
-        drawCircle(OutlineBlue, 6.dp.toPx(), p, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.White, radius, p)
+        drawCircle(OutlineBlue, radius, p, style = Stroke(3.dp.toPx()))
     }
 }
 

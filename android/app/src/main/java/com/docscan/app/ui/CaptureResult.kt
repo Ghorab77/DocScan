@@ -1,5 +1,11 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -36,9 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -83,6 +87,8 @@ enum class ShotProblem { NONE, BLURRY, NO_EDGES }
 class ResultInfo(
     val title: String,
     val subtitle: String,
+    /** A new document is named here; a page for an open document only shows its number. */
+    val nameable: Boolean,
     val problem: ShotProblem,
     val look: ScanFilter,
     val looks: List<Pair<ScanFilter, ImageBitmap>>,
@@ -92,12 +98,15 @@ class ResultInfo(
     val textMode: Boolean,
     /** "Save", or "Save 3 pages". */
     val saveLabel: String,
+    /** The page before cleaning is shown. */
+    val comparing: Boolean = false,
 )
 
 /** What the buttons of the result screen do. */
 class ResultActions(
     val close: () -> Unit, val retake: () -> Unit, val crop: () -> Unit, val rotate: () -> Unit,
-    val text: () -> Unit, val add: () -> Unit, val save: () -> Unit, val look: (ScanFilter) -> Unit,
+    val text: () -> Unit, val sign: () -> Unit, val add: () -> Unit, val save: () -> Unit, val look: (ScanFilter) -> Unit,
+    val rename: () -> Unit, val compare: () -> Unit,
 )
 
 /**
@@ -124,12 +133,30 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) ->
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = act.close).testTag("review_close"),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = Color.White) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(info.title, style = txt(16, FontWeight.SemiBold, Color.White), maxLines = 1, modifier = Modifier.semantics { heading() })
-                    Text(info.subtitle, style = txt(12, color = Faint), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = Color.White) }
+                val rename = stringResource(R.string.rename)
+                Column(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).testTag("review_name")
+                        .then(if (info.nameable) Modifier.clickable(role = Role.Button, onClickLabel = rename, onClick = act.rename) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            info.title, style = txt(16, FontWeight.SemiBold, Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                        )
+                        if (info.nameable) Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = Faint)
+                    }
+                    Text(
+                        if (info.comparing) stringResource(R.string.compare_on) else info.subtitle, style = txt(12, color = Faint),
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.size(48.dp))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(if (info.comparing) Color.White else Color.Transparent)
+                        .toggleable(info.comparing, role = Role.Switch) { act.compare() }.testTag("review_compare"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Compare, stringResource(R.string.compare), tint = if (info.comparing) Ink else Color.White) }
             }
             Spacer(Modifier.weight(1f))
             Column(
@@ -165,15 +192,15 @@ private fun Tools(info: ResultInfo, act: ResultActions) {
     val blurry = info.problem == ShotProblem.BLURRY
     val noEdges = info.problem == ShotProblem.NO_EDGES
     Row(Modifier.fillMaxWidth()) {
-        if (!blurry && !noEdges) Tool(Icons.Outlined.PhotoCamera, stringResource(R.string.cap_retake_short), "review_retake", act.retake)
+        if (info.editable) Tool(Icons.Outlined.RotateRight, stringResource(R.string.rotate), "review_rotate", act.rotate)
         if (info.editable && !noEdges) Tool(Icons.Outlined.Crop, stringResource(R.string.crop), "review_crop", act.crop)
         // Text mode's main button goes on to the text, so the corners are set from here.
         if (info.editable && noEdges && info.textMode) Tool(Icons.Outlined.Crop, stringResource(R.string.cap_set_corners), "review_corners", act.crop)
-        if (info.editable) Tool(Icons.Outlined.RotateRight, stringResource(R.string.rotate), "review_rotate", act.rotate)
         if (!info.textMode) {
             Tool(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), "review_text", act.text)
+            if (!noEdges && !blurry) Tool(Icons.Outlined.Draw, stringResource(R.string.sign), "review_sign", act.sign)
             if (noEdges) Tool(Icons.Outlined.Add, stringResource(R.string.cap_add_page), "review_keep", act.add)
-            if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Download, stringResource(R.string.save), "review_save", act.save)
+            if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Check, stringResource(R.string.save), "review_save", act.save)
         }
     }
 }
@@ -186,22 +213,22 @@ private fun RowScope.Buttons(info: ResultInfo, act: ResultActions) {
     val main = if (arabicUi || LocalDensity.current.fontScale > 1.15f) half else Modifier.weight(1.35f).fillMaxHeight()
     // Text mode keeps one page and goes straight on to its text.
     @Composable fun keep(primary: Boolean) =
-        if (info.textMode) ResultButton(stringResource(R.string.cap_show_text), primary, (if (primary) main else half).testTag("review_keep"), Icons.AutoMirrored.Outlined.Notes, act.text)
-        else ResultButton(stringResource(R.string.cap_add_page), primary, half.testTag("review_keep"), Icons.Outlined.Add, act.add)
+        if (info.textMode) ResultButton(stringResource(R.string.cap_show_text), primary, (if (primary) main else half).testTag("review_keep"), Icons.AutoMirrored.Outlined.Notes, onClick = act.text)
+        else ResultButton(stringResource(R.string.cap_add_page), primary, half.testTag("review_keep"), Icons.Outlined.Add, onClick = act.add)
     when (info.problem) {
         ShotProblem.BLURRY -> {
             keep(false)
-            ResultButton(stringResource(R.string.cap_retake_short), true, main.testTag("review_retake"), Icons.Outlined.PhotoCamera, act.retake)
+            ResultButton(stringResource(R.string.cap_retake_short), true, main.testTag("review_retake"), Icons.Outlined.PhotoCamera, onClick = act.retake)
         }
         ShotProblem.NO_EDGES -> {
-            ResultButton(stringResource(R.string.cap_retake_short), false, half.testTag("review_retake"), Icons.Outlined.PhotoCamera, act.retake)
+            ResultButton(stringResource(R.string.cap_retake_short), false, half.testTag("review_retake"), Icons.Outlined.PhotoCamera, onClick = act.retake)
             if (info.textMode) keep(true)
-            else if (info.editable) ResultButton(stringResource(R.string.cap_set_corners), true, main.testTag("review_corners"), Icons.Outlined.Crop, act.crop)
-            else ResultButton(info.saveLabel, true, main.testTag("review_save"), Icons.Outlined.Download, act.save)
+            else if (info.editable) ResultButton(stringResource(R.string.cap_set_corners), true, main.testTag("review_corners"), Icons.Outlined.Crop, onClick = act.crop)
+            else ResultButton(info.saveLabel, true, main.testTag("review_save"), Icons.Outlined.Check, onClick = act.save)
         }
         ShotProblem.NONE -> {
             keep(info.textMode)
-            if (!info.textMode) ResultButton(info.saveLabel, true, main.testTag("review_save"), Icons.Outlined.Download, act.save)
+            if (!info.textMode) ResultButton(info.saveLabel, true, main.testTag("review_save"), Icons.Outlined.Check, onClick = act.save)
         }
     }
 }
@@ -217,16 +244,16 @@ private fun Looks(info: ResultInfo, onLook: (ScanFilter) -> Unit) {
     ) {
         for ((look, picture) in looks) {
             val on = look == info.look
-            val shape = RoundedCornerShape(RadiusElement)
+            val shape = RoundedCornerShape(RadiusElement + 2.dp)
             Column(
                 Modifier.widthIn(min = 70.dp).clip(shape).selectable(selected = on, role = Role.RadioButton) { onLook(look) }
                     .testTag("look_${look.name}"),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box(
-                    Modifier.size(52.dp, 60.dp)
-                        .then(if (on) Modifier.border(3.dp, OutlineBlue, RoundedCornerShape(RadiusElement + 3.dp)) else Modifier)
-                        .padding(3.dp).clip(shape).background(DarkTile).border(2.dp, if (on) Color.White else DarkLine, shape),
+                    Modifier.size(60.dp, 70.dp)
+                        .then(if (on) Modifier.border(3.dp, OutlineBlue, RoundedCornerShape(RadiusElement + 5.dp)) else Modifier)
+                        .padding(3.dp).clip(shape).background(DarkTile).border(1.dp, DarkLine, shape),
                 ) { if (picture != null) Image(picture, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop) }
                 Text(filterLabel(look), style = txt(12, if (on) FontWeight.SemiBold else FontWeight.Medium, if (on) Color.White else Faint), maxLines = 1)
             }
@@ -264,14 +291,16 @@ private fun RowScope.Tool(icon: ImageVector, label: String, tag: String, onClick
 }
 
 @Composable
-private fun ResultButton(label: String, primary: Boolean, modifier: Modifier, icon: ImageVector, onClick: () -> Unit) {
+internal fun ResultButton(label: String, primary: Boolean, modifier: Modifier, icon: ImageVector?, end: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (primary) Accent else DarkNeutral)
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (primary) Accent else DarkNeutral)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         // Large text needs the room more than the icon does; the label says it all.
-        if (LocalDensity.current.fontScale <= 1.3f) Icon(icon, null, Modifier.size(20.dp), tint = if (primary) Color.White else OnDark)
+        val roomy = LocalDensity.current.fontScale <= 1.3f
+        if (roomy && icon != null) Icon(icon, null, Modifier.size(20.dp), tint = if (primary) Color.White else OnDark)
         Text(label, style = txt(16, FontWeight.SemiBold, if (primary) Color.White else OnDark), textAlign = TextAlign.Center)
+        if (roomy && end != null) Icon(end, null, Modifier.size(20.dp), tint = if (primary) Color.White else OnDark)
     }
 }

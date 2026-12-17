@@ -31,6 +31,17 @@ import java.util.UUID
 
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    /** The welcome slides are shown once. */
+    var welcomeSeen: Boolean
+        get() = prefs.getBoolean("welcome_seen", false)
+        set(v) = prefs.edit().putBoolean("welcome_seen", v).apply()
+    /** How the Files tab lists documents: the name of a [com.docscan.app.ui.FileSort], and as a grid or not. */
+    var fileSort: String
+        get() = prefs.getString("file_sort", null).orEmpty()
+        set(v) = prefs.edit().putString("file_sort", v).apply()
+    var fileGrid: Boolean
+        get() = prefs.getBoolean("file_grid", false)
+        set(v) = prefs.edit().putBoolean("file_grid", v).apply()
     var defaultFilter: ScanFilter
         get() = runCatching { ScanFilter.valueOf(prefs.getString("default_filter", null)!!) }.getOrDefault(ScanFilter.MAGIC)
         set(v) = prefs.edit().putString("default_filter", v.name).apply()
@@ -461,6 +472,13 @@ class Repository private constructor(private val context: Context) {
 
     suspend fun setQuad(page: PageEntity, quad: Quad?) = withContext(Dispatchers.Default) {
         rerender(page.copy(quad = quad?.toJson()), readText = true)
+    }
+
+    /** New corners and [quarters] quarter turns clockwise, in one go. */
+    suspend fun setShape(page: PageEntity, quad: Quad?, quarters: Int) = withContext(Dispatchers.Default) {
+        var marks = Mark.listFromJson(page.markup)
+        repeat(quarters.mod(4)) { marks = marks.map { it.rotatedClockwise() } }
+        rerender(page.copy(quad = quad?.toJson(), rotation = (page.rotation + quarters).mod(4), markup = Mark.listToJson(marks)), readText = true)
     }
 
     /**

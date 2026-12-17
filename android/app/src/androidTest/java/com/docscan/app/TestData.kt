@@ -18,6 +18,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 
+/** The welcome slides are over ([seen]), or still to come. Runs before the app starts. */
+class Welcome(private val seen: Boolean = true) : org.junit.rules.ExternalResource() {
+    override fun before() { TestData.repo.settings.welcomeSeen = seen }
+}
+
 /** Pictures and documents made inside the tests, so no files are needed on the device. */
 object TestData {
     val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext

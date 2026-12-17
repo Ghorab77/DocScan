@@ -1,18 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The save sheet after scanning (ui/SaveSheet.kt). -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <plurals name="save_sheet_title">
-        <item quantity="one" tools:ignore="ImpliedQuantity">Save</item>
-        <item quantity="other">Save %1$d pages</item>
-    </plurals>
-    <string name="save_sheet_name">Name</string>
-    <string name="save_sheet_pdf">PDF</string>
-    <string name="save_sheet_photos">Photos</string>
-    <string name="save_sheet_more">More: Word, Excel, password, quality</string>
-    <string name="save_sheet_saving">Saving…</string>
     <string name="save_sheet_saved_pdf">Saved to Downloads</string>
-    <string name="save_sheet_saved_photos">Saved to your gallery</string>
-    <string name="save_sheet_also_in_app">It is in your DocScan documents too.</string>
     <string name="save_sheet_failed">Could not save. Your pages are still here. Check that the phone has free space and try again.</string>
     <string name="save_sheet_share_failed">Could not share. Your pages are still here. Try again.</string>
     <string name="save_sheet_no_access">DocScan needs storage access to save to this phone. Allow it and try again.</string>

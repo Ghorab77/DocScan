@@ -92,19 +92,20 @@ val TextDisabled = Color(0xFFA4B0BC)   // --color-text-disabled
 val Green = Color(0xFF0D8626)          // --color-success
 val ErrorText = Color(0xFFD31130)      // --color-text-error (destructive labels)
 // Dark set: camera, page viewer, crop, text, redact and sign
-val Night = Color(0xFF111112)          // --color-background-body (dark)
-val Dark = Color(0xFF111112)
-val DarkTile = Color(0xFF1F1F22)       // --color-background-surface (dark)
-val DarkNeutral = Color(0xFF2B2C30)    // quiet buttons on the dark ground
-val DarkLine = Color(0xFF494D53)       // --color-border-emphasized (dark)
-val OnDark = Color(0xFFDFE2E5)         // --color-text-primary (dark)
-val Faint = Color(0xFFB0B5BB)          // --color-text-secondary (dark); dark surfaces only
+val Night = Ink                        // the camera's world: ink, not black
+val Dark = Ink
+val DarkTile = Color(0xFF141E23)       // surface on ink
+val DarkNeutral = Color(0xFF243038)    // quiet buttons on ink
+val DarkLine = Color(0xFF45535C)       // borders on ink
+val OnDark = Color(0xFFE8EDF0)         // text on ink
+val Faint = Color(0xFFA9B4BC)          // second text on ink; dark surfaces only
+val LiveEdge = Color(0xFF4C9BFF)       // the page's outline and the scanning light
 val Danger = Color(0xFFF5394F)         // --color-error (dark)
 
 // Astryx corner radii
 val RadiusInner = 4.dp
 val RadiusElement = 8.dp
-val RadiusContainer = 12.dp
+val RadiusContainer = 16.dp
 
 // One family per script. The files are cut by scripts/fetch_models.py.
 val Inter = FontFamily(
@@ -311,14 +312,17 @@ fun PillButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(
+    text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, end: ImageVector? = null, onClick: () -> Unit,
+) {
     Row(
-        modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (enabled) Accent else Accent.copy(alpha = 0.45f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = Color.White); Box(Modifier.size(8.dp)) }
         Text(text, style = txt(17, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center)
+        if (end != null) { Box(Modifier.size(8.dp)); Icon(end, null, Modifier.size(22.dp), tint = Color.White) }
     }
 }
 
@@ -328,7 +332,7 @@ fun SecondaryButton(
 ) {
     val ink = if (enabled) Ink else TextDisabled
     Surface(
-        onClick = onClick, modifier = modifier.heightIn(min = 52.dp).semantics { role = Role.Button }, enabled = enabled, shape = RoundedCornerShape(RadiusContainer),
+        onClick = onClick, modifier = modifier.heightIn(min = 56.dp).semantics { role = Role.Button }, enabled = enabled, shape = RoundedCornerShape(RadiusContainer),
         color = if (filled) Field else Card, border = if (filled) null else BorderStroke(1.dp, Line),
     ) {
         Row(
@@ -399,7 +403,7 @@ fun Group(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 @Composable
 fun PickerSheet(
     title: String, onDismiss: () -> Unit,
-    buttons: @Composable RowScope.() -> Unit,
+    buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
@@ -409,7 +413,7 @@ fun PickerSheet(
         ) {
             Text(title, style = txt(20, FontWeight.SemiBold))
             content()
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+            if (buttons != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
         }
     }
 }
@@ -419,7 +423,7 @@ fun PickerSheet(
 fun RowScope.SheetButton(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val bg = when { !primary -> Divider; enabled -> Accent; else -> Accent.copy(alpha = 0.45f) }
     Box(
-        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(bg).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(RadiusContainer)).background(bg).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = txt(16, FontWeight.SemiBold, if (primary) Card else Ink), maxLines = 1) }
 }

@@ -34,6 +34,7 @@ class CameraTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules: RuleChain = RuleChain
         .outerRule(GrantPermissionRule.grant(*permissions()))
+        .around(Welcome())
         .around(compose)
 
     private fun s(id: Int) = context.getString(id)
@@ -44,6 +45,13 @@ class CameraTest {
         compose.onAllNodesWithText(text).onFirst().performClick()
         compose.waitForIdle()
     }
+    private fun clickTag(tag: String) {
+        compose.waitUntil(20_000) { tagged(tag) }
+        compose.onAllNodesWithTag(tag).onFirst().performClick()
+        compose.waitForIdle()
+    }
+    /** The camera button in the middle of the bar; the camera then needs a moment. */
+    private fun openCamera() { clickTag("scan"); Thread.sleep(3000); compose.waitUntil(30_000) { tagged("shutter") } }
 
     /** The captured count as the badge shows it: this language's digits (Arabic-Indic in Arabic). */
     private fun count(n: Int): String =
@@ -70,115 +78,107 @@ class CameraTest {
         }
     }
 
+    /** A page taken by hand: its edges are shown first; goes on with them as they are. Not for a book, card or long page. */
+    private fun setEdges(over: () -> Boolean = { false }) {
+        runCatching { compose.waitUntil(60_000) { over() || tagged("edges_next") || tagged("review") } }
+        val end = System.currentTimeMillis() + 60_000
+        // Not taken while the photo is still being read into the editor.
+        while (tagged("edges_next") && System.currentTimeMillis() < end) {
+            runCatching { compose.onAllNodesWithTag("edges_next").onFirst().performClick() }
+            runCatching { compose.waitUntil(2_000) { !tagged("edges_next") } }
+        }
+    }
+
     /** Manual shots open the straightened page first; keep it to go on scanning.
      *  ID card and long-page shots have no review: stop waiting as soon as [counted]. */
     private fun keepReviewedShot(counted: () -> Boolean = { false }) {
-        runCatching { compose.waitUntil(25_000) { counted() || compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty() } }
+        runCatching { compose.waitUntil(25_000) { counted() || tagged("edges_next") || tagged("review_keep") } }
+        setEdges(over = { counted() || tagged("review_keep") })
+        runCatching { compose.waitUntil(25_000) { counted() || tagged("review_keep") } }
         if (compose.onAllNodesWithTag("review_keep").fetchSemanticsNodes().isNotEmpty()) {
             compose.onAllNodesWithTag("review_keep").onFirst().performClick()
             compose.waitForIdle()
         }
     }
 
-    @Test fun reviewShowsTheShotAndRetakeDropsIt() {
-        click(s(R.string.scan))
-        Thread.sleep(3000)
-        compose.waitUntil(30_000) { compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("shutter").onFirst().performClick()
-        compose.waitUntil(60_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("review_retake").onFirst().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("review").fetchSemanticsNodes().isEmpty() }
+    @Test fun retakeFromTheEdgesDropsTheShot() {
+        openCamera()
+        clickTag("shutter")
+        compose.waitUntil(60_000) { tagged("edges_back") }
+        clickTag("edges_back")
+        compose.waitUntil(10_000) { !tagged("edges") }
         assertTrue("Retaken shot was counted", !has(count(1)))
         shoot(1)
-        // Done opens the Save sheet; nothing is made until something is picked there.
-        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
-        compose.waitUntil(30_000) { tagged("save_sheet") }
         assertEquals(0, documents())
     }
 
-    /** The result screen, in the order a person uses it: look, rotate, then Save with a name, without leaving. */
+    /** The result screen, in the order a person uses it: look, rotate, name, then Save, which opens the document. */
     @Test fun savesStraightFromTheResult() {
-        click(s(R.string.scan))
-        Thread.sleep(3000)
-        compose.waitUntil(30_000) { tagged("shutter") }
-        compose.onAllNodesWithTag("shutter").onFirst().performClick()
+        openCamera()
+        clickTag("shutter")
+        setEdges()
         compose.waitUntil(60_000) { tagged("review") }
-        compose.onAllNodesWithTag("review_rotate").onFirst().performClick()
+        clickTag("review_rotate")
         // Looks are there unless the shot has a problem; then the warning is.
         if (!tagged("review_blurry") && !tagged("review_no_edges")) {
             compose.waitUntil(30_000) { tagged("look_GRAY") }
             compose.onAllNodesWithTag("look_GRAY").onFirst().performClick()
         }
-        // Taps are ignored until the page has turned, and that shows nothing for its first moment: tap Save until it opens.
-        val end = System.currentTimeMillis() + 60_000
-        while (!tagged("save_name")) {
-            assertTrue("The Save sheet did not open", System.currentTimeMillis() < end)
-            runCatching { compose.onAllNodesWithTag("review_save").onFirst().performClick() }
-            runCatching { compose.waitUntil(2_000) { tagged("save_name") } }
-        }
-        saveAs("Lease 2026 عقد")
-        compose.waitUntil(20_000) { tagged("page_0") }
+        // Taps are ignored until the page has turned, and that shows nothing for its first moment: tap until it opens.
+        tapUntil("review_name") { tagged("doc_name") }
+        compose.onAllNodesWithTag("doc_name").onFirst().performTextReplacement("Lease 2026 عقد")
+        click(s(R.string.save))
+        tapUntil("review_save") { tagged("doc_share") }
         val doc = TestData.document(latestId())!!
         assertEquals("Lease 2026 عقد", doc.document.title)
         assertEquals(1, doc.pages.size)
+        compose.waitUntil(20_000) { tagged("page_0") }
+    }
+
+    private fun tapUntil(tag: String, seconds: Int = 300, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + seconds * 1000L
+        while (!done()) {
+            assertTrue("Nothing came of $tag", System.currentTimeMillis() < end)
+            if (tagged(tag)) runCatching { compose.onAllNodesWithTag(tag).onFirst().performClick() }
+            runCatching { compose.waitUntil(3_000) { done() } }
+        }
     }
 
     private fun tagged(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    /** In the Save sheet: types [name], saves to the phone, waits for "saved" and leaves with Done. */
-    private fun saveAs(name: String?) {
-        compose.waitUntil(30_000) { tagged("save_name") }
-        if (name != null) compose.onAllNodesWithTag("save_name").onFirst().performTextReplacement(name)
-        compose.onAllNodesWithTag("save_go").onFirst().performScrollTo().performClick()
-        // Emulators flatten, clean and read the pages slowly.
-        compose.waitUntil(300_000) { tagged("save_done_state") || tagged("save_error") }
-        assertTrue("Saving failed", !tagged("save_error"))
-        compose.onAllNodesWithTag("save_done").onFirst().performClick()
-    }
-
     @Test fun everyScanModeMakesPages() {
-        click(s(R.string.scan))
-        Thread.sleep(3000) // camera start
+        openCamera()
         shoot(1)                                  // Document: 1 page
         click(s(R.string.mode_book)); shoot(3)    // Book: 2 more pages
         click(s(R.string.mode_id)); shoot(4)      // ID card front
         click(s(R.string.mode_long)); shoot(5)    // Long page, first shot
         click(s(R.string.mode_qr))                // QR mode opens and reads (nothing to read here)
         compose.waitUntil(10_000) { has(s(R.string.hint_qr)) }
-        click(s(R.string.mode_document))
-        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
-        saveAs(null)
+        click(s(R.string.mode_single))
+        tapUntil("camera_done") { tagged("doc_share") }
 
         // 1 + 2 + ID card page + long page. Emulators flatten, clean and read five pages slowly.
-        compose.waitUntil(300_000) { compose.onAllNodesWithTag("page_4").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(300_000) { TestData.document(latestId())?.pages?.size == 5 }
         val doc = TestData.document(latestId())!!
         assertEquals(5, doc.pages.size)
         assertTrue(Tags.BOOKS in doc.document.tagList && Tags.IDS in doc.document.tagList)
         for (p in doc.pages) assertTrue("Page ${p.position} not rendered", repo.store.rendered(p.id).length() > 0)
     }
 
-    @Test fun doneAsksForANameOnce() {
-        click(s(R.string.scan))
-        Thread.sleep(3000)
-        shoot(1)
-        compose.onAllNodesWithTag("camera_done").onFirst().performClick()
-        saveAs("Lease 2026 عقد")
-        compose.waitUntil(30_000) { TestData.document(latestId())?.document?.title == "Lease 2026 عقد" }
-        compose.waitUntil(10_000) { has("Lease 2026 عقد") }
-        // Coming back from a page does not ask again.
-        compose.onAllNodesWithTag("page_0").onFirst().performClick()
-        compose.waitUntil(20_000) { has(s(R.string.rotate)) }
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil(20_000) { compose.onAllNodesWithTag("page_0").fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle()
-        assertTrue("Name was asked again", !has(s(R.string.name_document)) && !tagged("save_sheet"))
+    /** Batch goes on by itself: no edges, no result in between. Done opens the document. */
+    @Test fun batchTakesPageAfterPage() {
+        openCamera()
+        click(s(R.string.mode_batch))
+        shoot(1); shoot(2)
+        assertTrue("Batch stopped for the edges", !tagged("edges") && !tagged("review"))
+        tapUntil("camera_done") { tagged("doc_share") }
+        assertEquals(2, TestData.document(latestId())!!.pages.size)
     }
 
     @Test fun textModeShowsTheTextRightAway() {
         repo.settings.autoOcr = false // Text mode reads anyway
         try {
-            click(s(R.string.scan))
-            Thread.sleep(3000)
+            openCamera()
             click(s(R.string.mode_text))
             val end = System.currentTimeMillis() + 120_000
             while (!has(s(R.string.tab_table))) {
@@ -198,23 +198,22 @@ class CameraTest {
     }
 
     @Test fun cancelDropsTheShots() {
-        click(s(R.string.scan))
-        Thread.sleep(3000)
+        openCamera()
         shoot(1)
         // Asked first: keeping goes on scanning with the page still there.
-        click(s(R.string.cancel))
+        clickTag("camera_close")
         click(s(R.string.cap_keep))
         compose.waitUntil(10_000) { !has(s(R.string.cap_discard)) }
         assertTrue("The page was lost", has(count(1)))
-        click(s(R.string.cancel))
+        clickTag("camera_close")
         click(s(R.string.cap_discard))
-        compose.waitUntil(10_000) { has(s(R.string.scan)) }
+        compose.waitUntil(10_000) { tagged("home_scan") }
         assertEquals(0, compose.onAllNodesWithTag("doc_card").fetchSemanticsNodes().size)
     }
 
     @Test fun autoCaptureSettingCanBeTurnedOn() {
         repo.settings.autoCapture = true
-        click(s(R.string.scan))
+        openCamera()
         compose.waitUntil(20_000) { has(s(R.string.auto)) }
         click(s(R.string.auto))
         compose.waitUntil(10_000) { has(s(R.string.manual)) }

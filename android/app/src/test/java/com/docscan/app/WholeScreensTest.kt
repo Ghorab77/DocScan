@@ -1,5 +1,7 @@
 package com.docscan.app
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -55,7 +57,7 @@ class WholeScreensTest {
     @Before fun fill() {
         forget()
         // No models here: no text reading, page finding or turning.
-        repo.settings.apply { autoOcr = false; autoRotate = false; autoCrop = false; autoClean = false }
+        repo.settings.apply { welcomeSeen = true; autoOcr = false; autoRotate = false; autoCrop = false; autoClean = false }
         add("Electricity bill", listOf("Electricity bill", "Account 4471", "Total 1250"))
         add("فاتورة المياه", listOf("إيصال رقم ٤٤٧١", "المجموع ١٢٥٠"))
     }
@@ -79,6 +81,10 @@ class WholeScreensTest {
 
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun wait(text: String) { rule.waitUntil(20_000) { shown(text) }; rule.waitForIdle() }
+    private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private fun waitTag(tag: String) { rule.waitUntil(30_000) { there(tag) }; rule.waitForIdle() }
+    private fun tapTag(tag: String) { waitTag(tag); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
+    private fun back(s: ActivityScenario<MainActivity>) { s.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     private fun tap(text: String) { wait(text); rule.onAllNodesWithText(text).onFirst().performClick(); rule.waitForIdle() }
 
     /** Every window (the screen and a sheet over it) drawn into one picture. */
@@ -97,17 +103,19 @@ class WholeScreensTest {
     private fun walk(lang: String): Unit = ActivityScenario.launch(MainActivity::class.java).use { s ->
         fun text(id: Int): String { var t = ""; s.onActivity { t = it.getString(id) }; return t }
         wait("Electricity bill")
-        picture(s, "$lang-1-library")
+        picture(s, "$lang-1-home")
 
         // Typed without the hamza and with plain digits; the page has both.
-        rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("ايصال رقم 4471")
+        tapTag("home_search")
+        waitTag("search_field")
+        rule.onAllNodesWithTag("search_field").onFirst().performTextInput("ايصال رقم 4471")
         rule.waitUntil(20_000) { shown("فاتورة المياه") && !shown("Electricity bill") }
         picture(s, "$lang-2-search")
         tap("فاتورة المياه")
-        wait(text(R.string.save_share))
+        waitTag("doc_share")
         picture(s, "$lang-3-document")
 
-        rule.onAllNodesWithText("فاتورة المياه").onFirst().performClick() // the title opens Rename
+        tapTag("doc_title")
         wait(text(R.string.rename))
         val name = s.let { var t = ""; it.onActivity { a -> t = a.getString(R.string.use_name, "إيصال رقم ٤٤٧١") }; t }
         picture(s, "$lang-4-rename")
@@ -115,13 +123,62 @@ class WholeScreensTest {
         tap(text(R.string.save))
         wait("إيصال رقم ٤٤٧١")
 
-        tap(text(R.string.save_share))
+        tapTag("doc_share")
+        waitTag("share_sheet")
+        picture(s, "$lang-5-share")
+        rule.onAllNodesWithTag("share_options").onFirst().performScrollTo()
+        tapTag("share_options")
         wait(text(R.string.page_size))
         rule.onAllNodesWithText(text(R.string.page_size)).onFirst().performScrollTo()
         tap("A4")
-        picture(s, "$lang-5-export")
+        picture(s, "$lang-6-export")
+        back(s); back(s)
+
+        tapTag("tab_FILES")
+        waitTag("files_tags")
+        picture(s, "$lang-7-files")
+        tapTag("tab_TOOLS")
+        wait(text(R.string.to_word))
+        picture(s, "$lang-8-tools")
+        tapTag("tab_SETTINGS")
+        wait(text(R.string.privacy_title))
+        picture(s, "$lang-9-settings")
+        // Back from another tab is Home, not the way out.
+        back(s)
+        waitTag("home_scan")
         Unit
     }
+
+    /** First start: the four slides, then the made-up page through the whole scan without a camera. */
+    private fun firstTime(lang: String): Unit {
+        repo.settings.welcomeSeen = false
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            waitTag("welcome")
+            picture(s, "$lang-w1")
+            for (n in 2..4) { tapTag("welcome_next"); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); picture(s, "$lang-w$n") }
+            tapTag("welcome_sample")
+            rule.waitUntil(60_000) { there("edges_next") }
+            rule.waitUntil(60_000) { runCatching { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() || lang == "ar" }.getOrDefault(false) }
+            picture(s, "$lang-c1-edges")
+            tapTag("edges_next")
+            rule.waitUntil(60_000) { there("review_save") }
+            rule.mainClock.advanceTimeBy(1_500)
+            picture(s, "$lang-c2-result")
+            tapTag("review_save")
+            waitTag("page_0")
+            picture(s, "$lang-c3-saved")
+        }
+        assertEquals(true, repo.settings.welcomeSeen)
+        assertEquals(3, runBlocking { AppDatabase.get(app).dao().allDocuments().size })
+    }
+
+    @Test fun theFirstStartInEnglish() = firstTime("en")
+
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
+    @Test fun theFirstStartInArabic() = firstTime("ar")
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
+    @Test fun theFirstStartOnASmallPhoneWithLargeText() = firstTime("small")
 
     @Test fun everydayUseInEnglish() = walk("en")
 

@@ -1,5 +1,12 @@
 package com.docscan.app
 
+import com.docscan.app.ui.WelcomeScreen
+import com.docscan.app.ui.Tab
+import com.docscan.app.ui.ShareSheet
+import com.docscan.app.ui.ScanMode
+import com.docscan.app.ui.HomeActions
+import com.docscan.app.ui.HomeTabs
+import androidx.core.view.WindowCompat
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
@@ -47,14 +54,12 @@ import com.docscan.app.ui.DocScanTheme
 import com.docscan.app.ui.DocumentScreen
 import com.docscan.app.ui.ExportScreen
 import com.docscan.app.ui.Ground
-import com.docscan.app.ui.LibraryScreen
 import com.docscan.app.ui.MarkupScreen
 import com.docscan.app.ui.PageViewerScreen
 import com.docscan.app.ui.PickerSheet
 import com.docscan.app.ui.PrimaryButton
 import com.docscan.app.ui.ProgressOverlay
 import com.docscan.app.ui.Screen
-import com.docscan.app.ui.SettingsScreen
 import com.docscan.app.ui.SheetButton
 import com.docscan.app.ui.Sub
 import com.docscan.app.ui.TextScreen
@@ -147,6 +152,29 @@ class MainActivity : FragmentActivity() {
             vm.message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); vm.message = null }
         }
 
+        LaunchedEffect(vm.outgoing) {
+            vm.outgoing?.let {
+                vm.outgoing = null
+                runCatching { startActivity(it) }.onFailure { Toast.makeText(this@MainActivity, R.string.save_sheet_share_failed, Toast.LENGTH_LONG).show() }
+            }
+        }
+        // White clock and icons over the ink screens, dark ones over paper.
+        val dark = vm.welcome || vm.screen.let { it is Screen.Camera || it is Screen.Page || it is Screen.Crop || it is Screen.Markup || it is Screen.Text }
+        LaunchedEffect(dark) {
+            WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+
+        if (vm.welcome) {
+            WelcomeScreen(
+                onSkip = { vm.endWelcome() },
+                onCamera = { vm.endWelcome(); vm.open(Screen.Camera(null)) },
+                onSample = { vm.endWelcome(); vm.open(Screen.Camera(null, sample = true)) },
+            )
+            return
+        }
+
+        // Back from another tab goes to Home first, like the first tab of any app.
+        BackHandler(enabled = vm.stack.size == 1 && vm.tab != Tab.HOME) { vm.go(Tab.HOME) }
         // The camera handles Back itself (to drop unsaved shots).
         BackHandler(enabled = vm.stack.size > 1 && vm.screen !is Screen.Camera) { vm.back() }
         // Back inside a folder goes to the main list.
@@ -154,7 +182,9 @@ class MainActivity : FragmentActivity() {
 
         // A scan cut off last time is settled first: a new one would replace it.
         var leftoverHidden by remember { mutableStateOf(false) }
-        fun scan(docId: Long?) { if (vm.leftover != null) leftoverHidden = false else vm.open(Screen.Camera(docId)) }
+        fun scan(docId: Long?, mode: ScanMode = ScanMode.DOCUMENT) {
+            if (vm.leftover != null) leftoverHidden = false else vm.open(Screen.Camera(docId, mode))
+        }
 
         LaunchedEffect(incoming) {
             when (val asked = incoming) {
@@ -182,16 +212,8 @@ class MainActivity : FragmentActivity() {
 
         Box(Modifier.fillMaxSize()) {
         when (val s = vm.screen) {
-            Screen.Library -> LibraryScreen(
-                documents = documents,
-                vm = vm,
-                onOpen = { vm.open(Screen.Document(it)) },
-                onScan = { scan(null) },
-                onImport = { importPhotos(null) },
-                onImportPdf = { importPdf(null) },
-                onSettings = { vm.open(Screen.Settings) },
-            )
-            is Screen.Camera -> CameraScreen(s.docId, vm)
+            Screen.Library -> HomeTabs(documents, settings, vm, HomeActions(scan = { scan(null, it) }, photos = { importPhotos(null) }, pdf = { importPdf(null) }))
+            is Screen.Camera -> CameraScreen(s, vm, onPhotos = { vm.back(); importPhotos(s.docId) })
             is Screen.Document -> WithDoc(documents, vm, s.id) { doc ->
                 DocumentScreen(
                     doc, ocrQueue, vm,
@@ -210,14 +232,17 @@ class MainActivity : FragmentActivity() {
             }
             is Screen.Markup -> WithDoc(documents, vm, s.docId) { doc ->
                 if (doc.pages.isEmpty()) LaunchedEffect(Unit) { vm.back() }
-                else MarkupScreen(doc, s.index.coerceIn(0, doc.pages.lastIndex), s.sign, s.signature, vm)
+                else MarkupScreen(doc, s.index.coerceIn(0, doc.pages.lastIndex), s.sign, s.signature, vm, startWhite = s.whiteout)
             }
             is Screen.Text -> WithDoc(documents, vm, s.docId) { doc -> TextScreen(doc, s.index, ocrQueue, vm) }
-            is Screen.Export -> WithDoc(documents, vm, s.docId) { doc -> ExportScreen(doc, vm) }
-            Screen.Settings -> SettingsScreen(settings, vm)
+            is Screen.Export -> WithDoc(documents, vm, s.docId) { doc -> ExportScreen(doc, vm, s.start) }
         }
         // The camera shows its own progress on the captured stack.
         ProgressOverlay(vm.busy && vm.screen !is Screen.Camera)
+        }
+        vm.sharing?.let { id ->
+            val doc = documents?.find { it.document.id == id }
+            if (doc != null) ShareSheet(doc, vm) else LaunchedEffect(documents) { if (documents != null) vm.sharing = null }
         }
     }
 }

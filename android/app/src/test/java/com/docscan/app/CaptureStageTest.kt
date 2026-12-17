@@ -1,5 +1,7 @@
 package com.docscan.app
 
+import com.docscan.app.ui.turnedClockwise
+import com.docscan.app.ui.Edges
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -123,6 +125,37 @@ class CaptureStageTest {
         assertEquals(500f, c[4], 0.1f); assertEquals(800f, c[5], 0.1f)
     }
 
+    @Test fun theEdgesThePersonSetAreWhereTheLightGoesOn() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = false)
+        val shown = bitmap(60, 80)
+        val set = Edges(Quad.FULL, 0, Quad.FULL, bitmap(60, 80), Rect(40f, 100f, 360f, 520f))
+        rule.setContent {
+            LaunchedEffect(Unit) {
+                ended = stage.play(CompletableDeferred<CutPage?>(Cut(bitmap(60, 80))), CompletableDeferred<FinishedPage?>(Done(0, bitmap(60, 80), shown)), set)
+            }
+            StagePicture(stage, Rect(20f, 80f, 380f, 600f), null, Modifier.fillMaxSize())
+        }
+        rule.mainClock.advanceTimeBy(4_000)
+        assertEquals(true, ended)
+        assertSame(shown, stage.page)
+        assertEquals(listOf(40f, 100f, 360f, 520f), CaptureStage.within(Quad.FULL, set.place).let { listOf(it[0], it[1], it[4], it[5]) })
+    }
+
+    @Test fun cornersTurnWithThePhoto() {
+        val q = Quad(floatArrayOf(0.1f, 0.2f, 0.9f, 0.25f, 0.8f, 0.7f, 0.15f, 0.75f))
+        val start = q.c + q.straightMids()
+        val once = turnedClockwise(start)
+        // The bottom left corner is the top left one now.
+        assertEquals(1f - 0.75f, once[0], 0.0001f); assertEquals(0.15f, once[1], 0.0001f)
+        // The middles still lie between their corners.
+        val mids = Quad(once.copyOfRange(0, 8)).straightMids()
+        for (i in 0 until 8) assertEquals(mids[i], once[8 + i], 0.0001f)
+        var p = start
+        repeat(4) { p = turnedClockwise(p) }
+        for (i in 0 until 16) assertEquals(start[i], p[i], 0.0001f)
+    }
+
     // ---- The result screen
 
     private val calls = mutableListOf<String>()
@@ -130,10 +163,11 @@ class CaptureStageTest {
     private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true) = rule.setContent {
         DocScanTheme {
             ResultControls(
-                ResultInfo("Page 1", "Straightened", problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save"),
+                ResultInfo("Lease", "Straightened", true, problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save"),
                 ResultActions(
                     { calls += "close" }, { calls += "retake" }, { calls += "crop" }, { calls += "rotate" },
-                    { calls += "text" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
+                    { calls += "text" }, { calls += "sign" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
+                    { calls += "rename" }, { calls += "compare" },
                 ),
             ) {}
         }
@@ -144,8 +178,8 @@ class CaptureStageTest {
 
     @Test fun saveIsThereWithTheOtherOptions() {
         result(ShotProblem.NONE)
-        for (t in listOf("review_retake", "review_crop", "review_rotate", "review_text", "review_keep", "review_save")) click(t)
-        assertEquals(listOf("retake", "crop", "rotate", "text", "add", "save"), calls)
+        for (t in listOf("review_name", "review_compare", "review_rotate", "review_crop", "review_text", "review_sign", "review_keep", "review_save")) click(t)
+        assertEquals(listOf("rename", "compare", "rotate", "crop", "text", "sign", "add", "save"), calls)
     }
 
     @Test fun aBlurryShotCanStillBeSaved() {
@@ -164,7 +198,7 @@ class CaptureStageTest {
 
     @Test fun textModeGoesStraightToTheText() {
         result(ShotProblem.NONE, textMode = true)
-        assertFalse(has("review_save"))
+        assertFalse(has("review_save") || has("review_sign"))
         click("review_keep")
         assertEquals(listOf("text"), calls)
     }

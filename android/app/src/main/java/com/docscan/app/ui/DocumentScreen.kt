@@ -1,5 +1,32 @@
 package com.docscan.app.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import com.docscan.app.image.ImageProcessor
+import com.docscan.app.export.ExportFormat
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,19 +133,27 @@ fun DocumentScreen(
     val print = rememberPrint(vm)
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    var reordering by remember { mutableStateOf(false) }
+    // What a tool or the camera opened this document for.
+    val (asked, askedPage) = remember { vm.takeDocStart() }
+    var reordering by remember { mutableStateOf(asked == DocStart.REORDER) }
     var tagging by remember { mutableStateOf(false) }
-    var signing by remember { mutableStateOf(false) }
-    var merging by remember { mutableStateOf(false) }
+    var signing by remember { mutableStateOf(asked == DocStart.SIGN) }
+    var signPage by remember { mutableIntStateOf(askedPage) }
+    var merging by remember { mutableStateOf(asked == DocStart.MERGE) }
     var filing by remember { mutableStateOf(false) }
-    var selecting by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(asked == DocStart.SELECT) }
     val chosen = remember { mutableStateListOf<String>() }
     var movingPages by remember { mutableStateOf(false) }
     var deletingPages by remember { mutableStateOf(false) }
     fun endSelection() { selecting = false; chosen.clear() }
     val chosenInOrder = { pages.map { it.id }.filter { it in chosen } }
+    val edit = { vm.open(Screen.Page(id, 0)) }
+    // The scan just arrived: said once, for a moment.
+    LaunchedEffect(vm.justSaved) { if (vm.justSaved) { delay(2600); vm.justSaved = false } }
+    BackHandler(selecting) { endSelection() }
     val reading = pages.count { it.id in ocrQueue }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Ground)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selecting) {
@@ -129,23 +164,24 @@ fun DocumentScreen(
                 )
                 LinkButton(stringResource(R.string.select_all)) { chosen.clear(); chosen.addAll(pages.map { it.id }) }
             } else {
-            BackLink(stringResource(R.string.documents)) { vm.back() }
-            Spacer(Modifier.weight(1f))
-            // Saving and sharing is what most people open a document for: always in sight.
-            Box(
-                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(Accent).testTag("doc_save")
-                    .clickable { vm.open(Screen.Export(id)) }.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
+            IconButton({ vm.back() }, Modifier.testTag("doc_back")) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = Ink) }
+            val rename = stringResource(R.string.rename)
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClickLabel = rename) { renaming = true }
+                    .padding(horizontal = 4.dp).testTag("doc_title"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp), tint = Color.White)
-                    Text(stringResource(R.string.save_share), style = txt(14, FontWeight.SemiBold, Color.White))
-                }
+                Text(doc.document.title, style = txt(19, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = Sub)
             }
+            IconButton({ tagging = true }) { Icon(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.doc_tags), tint = Ink) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.more), tint = Accent) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.more), tint = Ink) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; renaming = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.text)) }, onClick = { menu = false; vm.open(Screen.Text(id, null)) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.sign)) }, onClick = { menu = false; signPage = 0; signing = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.reorder)) }, enabled = pages.size > 1, onClick = { menu = false; reordering = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.select_pages)) }, onClick = { menu = false; selecting = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_photos)) }, onClick = { menu = false; onImport() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_pdf)) }, onClick = { menu = false; onImportPdf() })
@@ -162,11 +198,9 @@ fun DocumentScreen(
             }
             }
         }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(doc.document.title, style = txt(28, FontWeight.Bold), maxLines = 2,
-                modifier = Modifier.clip(RoundedCornerShape(RadiusInner)).clickable { renaming = true })
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                val meta = txt(13, color = Sub)
+                val meta = txt(14, color = Sub)
                 Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), style = meta)
                 Text("·", style = meta)
                 Text(friendlyDate(doc.document.updatedAt), style = meta)
@@ -182,11 +216,11 @@ fun DocumentScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = Green)
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.text_recognized), style = txt(13, FontWeight.Medium, Green))
+                        Text(stringResource(R.string.text_recognized), style = txt(14, FontWeight.Medium, Green))
                     }
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (doc.document.tagList.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in doc.document.tagList) {
                     Box(
                         Modifier.height(28.dp).clip(RoundedCornerShape(RadiusElement)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusElement))
@@ -194,16 +228,18 @@ fun DocumentScreen(
                         contentAlignment = Alignment.Center,
                     ) { Text(tagLabel(t), style = txt(12, FontWeight.SemiBold, Muted)) }
                 }
-                Box(
-                    Modifier.height(28.dp).clip(RoundedCornerShape(RadiusElement)).dashedBorder().clickable { tagging = true }.padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.add_tag), style = txt(12, FontWeight.SemiBold, Muted)) }
             }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
+        // One page is shown large, as on paper; several as a grid.
+        if (pages.size == 1 && !selecting) Box(
+            Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 20.dp).testTag("page_0")
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.doc_edit), onClick = edit),
+            contentAlignment = Alignment.Center,
+        ) { LargePage(store, pages[0].id, pages[0].version, stringResource(R.string.page_n, 1)) }
+        else LazyVerticalGrid(
+            columns = GridCells.Adaptive(140.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -227,11 +263,11 @@ fun DocumentScreen(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp), strokeWidth = 2.dp, color = Accent,
                         )
                     }
-                    Text(localNumber(i + 1), style = txt(12, FontWeight.SemiBold, Muted))
+                    Text(localNumber(i + 1), style = txt(14, FontWeight.SemiBold, Muted))
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.94f))) {
+        Column(Modifier.fillMaxWidth().background(Card)) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
             if (selecting) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 val some = chosen.isNotEmpty()
@@ -244,12 +280,29 @@ fun DocumentScreen(
                     if (some) { vm.collage(id, chosenInOrder()); endSelection() }
                 }
                 NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled) { if (some) deletingPages = true }
-            } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
-                NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.add_pages), Accent, onAddPages)
-                NavItem(Icons.Outlined.SwapVert, stringResource(R.string.reorder), Muted) { reordering = true }
-                NavItem(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), Muted) { vm.open(Screen.Text(id, null)) }
-                NavItem(Icons.Outlined.Draw, stringResource(R.string.sign), Muted) { signing = true }
-                NavItem(Icons.Outlined.IosShare, stringResource(R.string.save_share), Accent) { vm.open(Screen.Export(id)) }
+            } else Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onAddPages)
+                NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, edit)
+                NavItem(Icons.Outlined.Description, "Word", Ink) { vm.shareAs(id, ExportFormat.DOCX) }
+                NavItem(Icons.Outlined.TableChart, "Excel", Ink) { vm.shareAs(id, ExportFormat.XLSX) }
+                Spacer(Modifier.width(4.dp))
+                PrimaryButton(stringResource(R.string.share), Modifier.weight(1.9f).testTag("doc_share"), icon = if (LocalDensity.current.fontScale <= 1.15f) Icons.Outlined.IosShare else null) { vm.sharing = id }
+            }
+        }
+    }
+        AnimatedVisibility(
+            vm.justSaved, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            enter = fadeIn(tween(Motion.FAST)), exit = fadeOut(tween(Motion.FAST)),
+        ) {
+            Row(
+                Modifier.clip(RoundedCornerShape(RadiusContainer)).background(Ink).padding(horizontal = 18.dp, vertical = 14.dp)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("doc_saved"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = LiveEdge)
+                Text(stringResource(R.string.saved_in_app), style = txt(16, FontWeight.SemiBold, Color.White))
             }
         }
     }
@@ -314,7 +367,7 @@ fun DocumentScreen(
     if (tagging) TagDialog(doc.document.tagList, { vm.setTags(id, it) }) { tagging = false }
     if (signing) SignaturePicker(vm, onDismiss = { signing = false }) { sig ->
         signing = false
-        vm.open(Screen.Markup(id, 0, sign = true, signature = sig))
+        vm.open(Screen.Markup(id, signPage.coerceIn(0, pages.lastIndex.coerceAtLeast(0)), sign = true, signature = sig))
     }
     if (reordering) {
         ModalBottomSheet(onDismissRequest = { reordering = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
@@ -323,9 +376,18 @@ fun DocumentScreen(
     }
 }
 
-private fun Modifier.dashedBorder() = this.then(
-    Modifier.border(1.dp, Control, RoundedCornerShape(RadiusElement))
-)
+/** The page itself, sharp: the small picture first, then the full one. */
+@Composable
+private fun LargePage(store: PageStore, page: String, version: Int, label: String) {
+    val picture by produceState<ImageBitmap?>(null, page, version) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { ImageProcessor.decodeFile(store.rendered(page), 1600) ?: ImageProcessor.decodeFile(store.thumb(page), 1600) }.getOrNull()?.asImageBitmap()
+        }
+    }
+    picture?.let {
+        Image(it, label, Modifier.shadow(6.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Card), contentScale = ContentScale.Fit)
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -388,7 +450,7 @@ private fun ReorderSheet(doc: DocumentWithPages, store: PageStore, onDone: (List
 
 /** Pick other documents (several for merging, one for moving pages). */
 @Composable
-private fun DocumentPicker(
+internal fun DocumentPicker(
     title: String, others: List<DocumentWithPages>, multiple: Boolean, confirm: String,
     onDismiss: () -> Unit, onPick: (List<Long>) -> Unit,
 ) {
@@ -428,7 +490,7 @@ private fun DocumentPicker(
 
 /** Choose a folder for the document, or none, or make a new one. */
 @Composable
-private fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun FolderPicker(vm: AppViewModel, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var making by remember { mutableStateOf(false) }
     if (making) {
         FolderNameDialog(stringResource(R.string.new_folder), "", { making = false }) { onPick(it) }

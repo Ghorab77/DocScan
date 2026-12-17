@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,7 +43,8 @@ import org.junit.runner.RunWith
 /** Every screen, driven like a person would, in the device language (English or Arabic). */
 @RunWith(AndroidJUnit4::class)
 class ScreensTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(Welcome()).around(rule)
 
     private fun s(id: Int) = context.getString(id)
     private fun text(t: String): SemanticsNodeInteraction = rule.onAllNodesWithText(t).onFirst()
@@ -57,6 +57,20 @@ class ScreensTest {
         rule.waitUntil(ms) { rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
     private fun waitTag(tag: String, ms: Long = 20_000) =
         rule.waitUntil(ms) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    private fun clickTag(tag: String) { waitTag(tag); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
+    /** One row of the open document's menu. */
+    private fun menu(id: Int) {
+        rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()
+        click(s(id))
+    }
+    /** From the open document to the screen with every export choice. */
+    private fun openExport() {
+        clickTag("doc_share")
+        waitTag("share_options")
+        rule.onAllNodesWithTag("share_options").onFirst().performScrollTo()
+        clickTag("share_options")
+        waitText(s(R.string.page_size))
+    }
     /** Every text on screen (all windows), for failure messages. */
     private fun screenText(): String = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
         .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" | ") { it.text }
@@ -73,11 +87,20 @@ class ScreensTest {
 
     @Test fun libraryShowsSearchesAndFiltersByTag() {
         addDocument(listOf(Tags.RECEIPTS))
+        waitTag("doc_card") // recent documents on Home
+        clickTag("tab_FILES")
         waitTag("doc_card")
+        clickTag("files_tags")
         click(s(R.string.tag_receipts))
-        assertEquals(1, count("doc_card"))
+        rule.waitUntil(10_000) { count("doc_card") == 1 }
+        clickTag("files_tags")
+        click(s(R.string.tag_ids))
+        rule.waitUntil(10_000) { count("doc_card") == 0 }
+        clickTag("files_tags")
         click(s(R.string.tag_all))
-        val search = rule.onAllNodes(hasSetTextAction()).onFirst()
+        clickTag("files_search")
+        waitTag("search_field")
+        val search = rule.onAllNodesWithTag("search_field").onFirst()
         search.performTextInput("zzzz-no-such-document")
         rule.waitUntil(10_000) { count("doc_card") == 0 }
         search.performTextClearance()
@@ -94,7 +117,7 @@ class ScreensTest {
 
         // Crop: full page, apply
         click(s(R.string.crop))
-        click(s(R.string.full_page))
+        click(s(R.string.edges_whole))
         click(s(R.string.apply))
         waitText(s(R.string.rotate))
 
@@ -126,7 +149,7 @@ class ScreensTest {
 
     @Test fun signDrawsSavesAndPlacesASignature() {
         val id = openNewDocument()
-        click(s(R.string.sign))
+        menu(R.string.sign)
         // Draw on the pad; if a phone took the swipe as a dismiss, open the pad again and redraw.
         for (attempt in 1..3) {
             waitText(s(R.string.sign_here))
@@ -142,7 +165,7 @@ class ScreensTest {
                 }
             }.isSuccess
             if (inked) break
-            if (rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isEmpty()) click(s(R.string.sign))
+            if (rule.onAllNodesWithTag("signature_pad").fetchSemanticsNodes().isEmpty()) menu(R.string.sign)
         }
         runCatching { click(s(R.string.save)) }.onFailure { throw AssertionError("Save not on screen; visible text: ${screenText()}", it) }
         runCatching { click(s(R.string.done)) }.onFailure { throw AssertionError("Done not on screen after Save; visible text: ${screenText()}", it) }
@@ -151,7 +174,7 @@ class ScreensTest {
 
     @Test fun documentTextAndTableView() {
         openNewDocument()
-        click(s(R.string.text))
+        menu(R.string.text)
         waitText(s(R.string.tab_table))
         click(s(R.string.tab_table))
         click(s(R.string.close))
@@ -159,8 +182,12 @@ class ScreensTest {
     }
 
     @Test fun reorderSheetOpensAndCloses() {
-        openNewDocument()
-        click(s(R.string.reorder))
+        val id = openNewDocument()
+        kotlinx.coroutines.runBlocking {
+            TestData.repo.addPages(id, listOf(com.docscan.app.data.NewPage(TestData.repo.saveCapture(TestData.photo()), null)))
+        }
+        waitTag("page_1")
+        menu(R.string.reorder)
         click(s(R.string.done))
         waitTag("page_0")
     }
@@ -170,7 +197,7 @@ class ScreensTest {
         try {
             intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
             openNewDocument()
-            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
+            openExport()
             val formats = listOf(
                 R.string.format_pdf to R.string.share_pdf,
                 R.string.format_images to R.string.share_images,
@@ -190,6 +217,35 @@ class ScreensTest {
         }
     }
 
+    @Test fun shareSheetSendsPdfAndWord() {
+        Intents.init()
+        try {
+            intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+            openNewDocument()
+            for (row in listOf("share_pdf", "share_word")) {
+                clickTag("doc_share")
+                waitTag(row)
+                rule.onAllNodesWithTag(row).onFirst().performScrollTo()
+                val before = Intents.getIntents().size
+                clickTag(row)
+                rule.waitUntil(120_000) { Intents.getIntents().size > before }
+                rule.waitUntil(10_000) { count("share_sheet") == 0 }
+            }
+        } finally {
+            Intents.release()
+        }
+    }
+
+    @Test fun aToolAsksForTheDocumentItWorksOn() {
+        addDocument()
+        waitTag("doc_card")
+        clickTag("tab_TOOLS")
+        click(s(R.string.merge)) // needs a document: choose the only one
+        clickTag("pick_doc")
+        click(s(R.string.w_next))
+        waitText(s(R.string.merge_with))
+    }
+
     @Test fun saveToPhoneOpensTheSaveDialogAndWritesThePdf() {
         // Stands in for the place the person picks in the system Save dialog.
         val target = java.io.File(context.filesDir, "save-to-phone-${System.currentTimeMillis()}.pdf").apply { delete() }
@@ -199,7 +255,7 @@ class ScreensTest {
                 Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(target)))
             )
             openNewDocument()
-            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
+            openExport()
             waitTag("save_to_phone")
             rule.onAllNodesWithTag("save_to_phone").onFirst().performClick()
             rule.waitUntil(20_000) { Intents.getIntents().any { it.action == Intent.ACTION_CREATE_DOCUMENT } }
@@ -215,22 +271,20 @@ class ScreensTest {
     }
 
     @Test fun settingsScreenShowsEverySection() {
-        waitText(s(R.string.scan))
-        rule.onAllNodesWithContentDescription(s(R.string.settings)).onFirst().performClick()
+        clickTag("tab_SETTINGS")
         for (section in listOf(R.string.section_scanning, R.string.section_text, R.string.section_privacy, R.string.section_backup)) {
-            waitText(s(section).uppercase())
+            waitText(s(section))
         }
         click(s(R.string.default_look))
         rule.onAllNodesWithText(s(R.string.filter_gray)).onLast().performClick()
         waitFor("default look saved") { TestData.repo.settings.defaultFilter == com.docscan.app.data.ScanFilter.GRAY }
-        click(s(R.string.done))
-        waitText(s(R.string.scan))
+        clickTag("tab_HOME")
+        waitTag("home_scan")
     }
 
     @Test fun languageSwitchInSettingsTurnsTheAppArabicRightToLeft() {
         try {
-            waitText(s(R.string.scan))
-            rule.onAllNodesWithContentDescription(s(R.string.settings)).onFirst().performClick()
+            clickTag("tab_SETTINGS")
             click(s(R.string.language))
             click("العربية")
             waitText("الإعدادات", 30_000) // Settings title in Arabic
@@ -268,7 +322,7 @@ class ScreensTest {
         try {
             intending(anyIntent()).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
             openNewDocument()
-            rule.onAllNodesWithTag("doc_save").onFirst().performClick()
+            openExport()
             waitTag("watermark_switch")
             rule.onAllNodesWithTag("watermark_switch").onFirst().performScrollTo().performClick()
             waitTag("watermark_field")
@@ -289,21 +343,23 @@ class ScreensTest {
     }
 
     @Test fun importMenuOffersPhotosAndPdf() {
-        waitText(s(R.string.scan))
-        rule.onAllNodesWithContentDescription(s(R.string.import_title)).onFirst().performClick()
-        waitText(s(R.string.import_pdf))
+        waitText(s(R.string.home_photos))
+        waitText(s(R.string.home_pdf))
+        clickTag("tab_FILES")
+        waitText(s(R.string.files_import))
         waitText(s(R.string.import_photos))
     }
 
     @Test fun foldersCreateOpenAndHoldADocument() {
         val id = addDocument()
+        clickTag("tab_FILES")
         waitTag("doc_card")
         click(s(R.string.new_folder))
         waitTag("folder_name")
         rule.onAllNodesWithTag("folder_name").onFirst().performTextInput("Work")
         click(s(R.string.save))
         waitText(s(R.string.folder_empty))           // the new folder is open and empty
-        click(s(R.string.documents))                  // back to the main list
+        clickTag("folder_back")                       // back to the main list
         rule.onAllNodesWithTag("doc_card").onFirst().performClick()
         waitTag("page_0")
         rule.onAllNodesWithContentDescription(s(R.string.more)).onFirst().performClick()

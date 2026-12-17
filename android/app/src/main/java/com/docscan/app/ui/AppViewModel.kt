@@ -40,17 +40,28 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
+/** The four tabs of the [Screen.Library]. */
+enum class Tab { HOME, FILES, TOOLS, SETTINGS }
+
+/** What a document is opened for, when a tool or the camera asked for it. */
+enum class DocStart { SIGN, MERGE, SELECT, REORDER }
+
+/** What the full export screen is opened for. */
+enum class ExportStart { WATERMARK, PASSWORD, SMALLER }
+
+/** Where the camera goes once its pages are saved. */
+enum class After { DOCUMENT, TEXT, SIGN }
+
 sealed interface Screen {
     data object Library : Screen
-    /** Camera; pages go to [docId], or a new document when null. */
-    data class Camera(val docId: Long?) : Screen
+    /** Camera; pages go to [docId], or a new document when null. [sample]: starts with a made-up page instead of a photo. */
+    data class Camera(val docId: Long?, val mode: ScanMode = ScanMode.DOCUMENT, val sample: Boolean = false) : Screen
     data class Document(val id: Long) : Screen
     data class Page(val docId: Long, val index: Int) : Screen
     data class Crop(val docId: Long, val pageId: String) : Screen
-    data class Markup(val docId: Long, val index: Int, val sign: Boolean, val signature: String? = null) : Screen
+    data class Markup(val docId: Long, val index: Int, val sign: Boolean, val signature: String? = null, val whiteout: Boolean = false) : Screen
     data class Text(val docId: Long, val index: Int?) : Screen
-    data class Export(val docId: Long) : Screen
-    data object Settings : Screen
+    data class Export(val docId: Long, val start: ExportStart? = null) : Screen
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -66,6 +77,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun open(s: Screen) { stack += s }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
     fun replace(s: Screen) { stack[stack.lastIndex] = s }
+
+    /** The welcome slides, until they have been seen once. */
+    var welcome by mutableStateOf(!repo.settings.welcomeSeen)
+        private set
+    fun endWelcome() { repo.settings.welcomeSeen = true; welcome = false }
+
+    var tab by mutableStateOf(Tab.HOME)
+        private set
+    /** The Files tab shows its search field. */
+    var searching by mutableStateOf(false)
+    fun go(to: Tab, search: Boolean = false) {
+        if (to != Tab.FILES) folder = null
+        tab = to
+        searching = search
+    }
+
+    /** Asked for by a tool; the screen that opens next takes them, once. */
+    private var docStart: DocStart? = null
+    private var signPage = 0
+    private var cleanNow = false
+    private var backupNow = false
+    fun openFor(docId: Long, start: DocStart, page: Int = 0) { docStart = start; signPage = page; open(Screen.Document(docId)) }
+    fun openClean(docId: Long) { cleanNow = true; open(Screen.Page(docId, 0)) }
+    fun openBackup() { backupNow = true; go(Tab.SETTINGS) }
+    fun takeDocStart(): Pair<DocStart?, Int> = (docStart to signPage).also { docStart = null; signPage = 0 }
+    fun takeClean() = cleanNow.also { cleanNow = false }
+    fun takeBackup() = backupNow.also { backupNow = false }
+
+    /** A scan was just saved: the document says so for a moment. */
+    var justSaved by mutableStateOf(false)
+
+    /** The document whose share sheet is open. */
+    var sharing by mutableStateOf<Long?>(null)
+    /** A finished file to hand to another app; the activity sends it. */
+    var outgoing by mutableStateOf<Intent?>(null)
+
+    /** Makes the file and hands it over. */
+    fun shareAs(docId: Long, format: ExportFormat) = work {
+        val app = getApplication<Application>()
+        val doc = repo.document(docId) ?: return@work
+        export(doc, format, ExportOptions(quality = com.docscan.app.export.Quality.BEST))
+            .onSuccess { outgoing = it }.onFailure { message = app.getString(R.string.export_failed, it.message ?: "") }
+    }
+
+    /** Puts a PDF of the document in the phone's Downloads. */
+    fun savePdf(docId: Long) = work {
+        val app = getApplication<Application>()
+        val doc = repo.document(docId) ?: return@work
+        savePdfToDownloads(readyFor(doc, ExportFormat.PDF), ExportOptions(quality = com.docscan.app.export.Quality.BEST))
+            .onSuccess { message = app.getString(R.string.save_sheet_saved_pdf) }
+            .onFailure { message = app.getString(R.string.export_failed, it.message ?: "") }
+    }
 
     /** How many actions are running; the whole app shows progress while this is above zero. */
     private var running by mutableIntStateOf(0)
@@ -85,19 +148,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * cannot be saved the camera stays open with its pages, and [onFailed] is called.
      */
     fun addCaptured(
-        docId: Long?, tags: List<String>, openText: Boolean = false, onFailed: () -> Unit = {}, pages: suspend () -> List<NewPage>,
+        docId: Long?, tags: List<String>, after: After = After.DOCUMENT, title: String? = null, onFailed: () -> Unit = {}, pages: suspend () -> List<NewPage>,
     ) {
         val camera = screen
         work {
             val before = docId?.let { repo.document(it)?.pages?.size } ?: 0
-            val id = try { commitCaptured(docId, pages(), tags, null) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+            val id = try { commitCaptured(docId, pages(), tags, title) } catch (c: CancellationException) { throw c } catch (t: Throwable) {
                 Log.w("DocScan", "captured pages not saved", t); null
             }
             if (id == null) { onFailed(); return@work }
             awaitListed(id)
             if (screen !== camera) return@work
             back()
-            if (openText) {
+            justSaved = true
+            if (after == After.SIGN) {
+                // The page just taken, the last one.
+                val last = ((repo.document(id)?.pages?.size ?: 1) - 1).coerceAtLeast(0)
+                if (docId == null) openFor(id, DocStart.SIGN, last) else { docStart = DocStart.SIGN; signPage = last }
+            } else if (after == After.TEXT) {
                 // Text mode: read the new pages now (even when automatic reading is off) and show their text.
                 val doc = repo.document(id)
                 doc?.orderedPages?.drop(before)?.forEach { if (it.ocrJson == null) repo.enqueueOcr(it.id) }
@@ -113,7 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Save sheet: adds the captured pages to [docId], or to a new document named [title] (null or blank:
+     * Adds the captured pages to [docId], or to a new document named [title] (null or blank:
      * the dated default name), and returns its id. Goes on when the screen that asked for it is gone.
      * All or nothing: null when any page could not be made (a full phone), and then nothing is added and
      * the photos stay, so the save can be tried again.
@@ -137,9 +205,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { taken.forEach { it.delete() } }
         id
     }.await()
-
-    /** The save sheet's work, kept here so it goes on while the screen is rebuilt. A new scan starts without one. */
-    internal var saveSession: SaveSession? = null
 
     /** What the camera has taken so far, kept here while its screen is rebuilt. */
     internal var scan: CameraScan? = null
@@ -198,7 +263,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 usedModes += ScanMode.entries.filter { it.name in kept.modes }
                 lastThumb = thumb
             }
-            saveSession = null
             if (docId != null) { awaitListed(docId); open(Screen.Document(docId)) }
             open(camera)
         }
@@ -266,7 +330,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun folders(docs: List<DocumentWithPages>) = repo.folderNames(docs)
     fun createFolder(name: String) = repo.createFolder(name)
-    fun setFolder(docId: Long, folder: String) = work { repo.setFolder(docId, folder) }
+    fun setFolder(docId: Long, folder: String) = setFolder(listOf(docId), folder)
+    fun setFolder(docIds: List<Long>, folder: String) = work { docIds.forEach { repo.setFolder(it, folder) } }
+    fun deleteDocuments(docIds: List<Long>) = work { docIds.forEach { repo.deleteDocument(it) } }
     fun renameFolder(old: String, new: String) = work { repo.renameFolder(old, new); if (folder == old) folder = new.trim() }
     fun deleteFolder(name: String) = work { repo.deleteFolder(name); if (folder == name) folder = null }
 
@@ -284,7 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun rotate(page: PageEntity) = work { repo.rotate(page) }
     fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = work { repo.setAdjust(page, brightness, contrast) }
     fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = work { repo.setCleanup(page, options) }
-    fun setQuad(page: PageEntity, quad: Quad?) = work { repo.setQuad(page, quad) }
+    fun setShape(page: PageEntity, quad: Quad?, quarters: Int) = work { repo.setShape(page, quad, quarters) }
 
     /** Page ids being flattened right now (curved-page model, a second or so each). */
     var flattening by mutableStateOf(emptySet<String>())
@@ -338,7 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun readAgain(doc: DocumentWithPages) = repo.readDocumentAgain(doc)
     fun readPageAgain(page: PageEntity) = repo.enqueueOcr(page.id)
     fun deleteDocument(docId: Long) = work {
-        stack.removeAll { it !is Screen.Library && it !is Screen.Settings }
+        stack.removeAll { it !is Screen.Library }
         repo.deleteDocument(docId)
     }
 

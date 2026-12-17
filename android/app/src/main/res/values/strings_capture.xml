@@ -3,7 +3,7 @@
 <resources>
     <string name="cap_reading">Reading the page</string>
     <string name="cap_straightening">Straightening the page</string>
-    <string name="cap_cleaning">Cleaning shadows</string>
+    <string name="cap_cleaning">Removing shadows</string>
     <string name="cap_fixed">Straightened · shadows cleaned</string>
     <string name="cap_fixed_plain">Straightened</string>
     <string name="cap_whole">Whole photo kept</string>
