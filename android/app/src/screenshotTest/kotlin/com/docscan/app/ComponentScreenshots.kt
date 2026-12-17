@@ -124,7 +124,7 @@ private fun Result(problem: ShotProblem, textMode: Boolean = false, height: Dp =
                 look = ScanFilter.MAGIC, looks = ScanFilter.entries.map { it to look }, editable = true, textMode = textMode,
                 saveLabel = stringResource(R.string.save),
             ),
-            ResultActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            ResultActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         ) {}
     }
 }

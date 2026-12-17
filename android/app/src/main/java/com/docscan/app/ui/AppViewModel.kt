@@ -390,7 +390,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun curvedPreview(before: PageEntity, rotation: Int): Bitmap? = withContext(Dispatchers.Default) {
         runCatching {
             val kept = repo.latestCurved(before.id) ?: return@runCatching null
-            val photo = com.docscan.app.image.ImageProcessor.decodeFile(kept) ?: return@runCatching null
+            val photo = com.docscan.app.image.ImageProcessor.decodeFile(kept, 1600) ?: return@runCatching null
             val page = com.docscan.app.image.Geometry.warp(photo, Quad.fromJson(before.quad), 1000)
             com.docscan.app.image.ImageProcessor.rotate(page, rotation * 90f)
         }.getOrNull()
@@ -434,6 +434,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun printPdf(doc: DocumentWithPages): Result<java.io.File> =
         withContext(Dispatchers.IO) { runCatching { exporter.printPdf(doc) } }
+
+    /** The pages on the result screen, finished at full quality, straight to the gallery. They can still be saved as a document. */
+    suspend fun shotToGallery(pages: List<NewPage>, name: String, number: Int): Result<Int> =
+        withContext(Dispatchers.IO) { runCatching { repo.finishedForNow(pages) { exporter.saveToGallery(name, it, com.docscan.app.export.Quality.BEST, number) } } }
 
     suspend fun saveToGallery(doc: DocumentWithPages, quality: com.docscan.app.export.Quality = com.docscan.app.export.Quality.BEST): Result<Int> =
         withContext(Dispatchers.IO) { runCatching { exporter.saveToGallery(doc, quality) } }

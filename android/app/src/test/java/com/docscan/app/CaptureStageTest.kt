@@ -167,7 +167,7 @@ class CaptureStageTest {
                 ResultActions(
                     { calls += "close" }, { calls += "retake" }, { calls += "crop" }, { calls += "rotate" },
                     { calls += "text" }, { calls += "sign" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
-                    { calls += "rename" }, { calls += "compare" },
+                    { calls += "rename" }, { calls += "compare" }, { calls += "gallery" },
                 ),
             ) {}
         }
@@ -178,8 +178,8 @@ class CaptureStageTest {
 
     @Test fun saveIsThereWithTheOtherOptions() {
         result(ShotProblem.NONE)
-        for (t in listOf("review_name", "review_compare", "review_rotate", "review_crop", "review_text", "review_sign", "review_keep", "review_save")) click(t)
-        assertEquals(listOf("rename", "compare", "rotate", "crop", "text", "sign", "add", "save"), calls)
+        for (t in listOf("review_name", "review_compare", "review_rotate", "review_crop", "review_text", "review_sign", "review_gallery", "review_keep", "review_save")) click(t)
+        assertEquals(listOf("rename", "compare", "rotate", "crop", "text", "sign", "gallery", "add", "save"), calls)
     }
 
     @Test fun aBlurryShotCanStillBeSaved() {

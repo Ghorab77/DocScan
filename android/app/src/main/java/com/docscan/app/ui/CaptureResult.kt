@@ -2,6 +2,7 @@ package com.docscan.app.ui
 
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Check
@@ -106,7 +107,7 @@ class ResultInfo(
 class ResultActions(
     val close: () -> Unit, val retake: () -> Unit, val crop: () -> Unit, val rotate: () -> Unit,
     val text: () -> Unit, val sign: () -> Unit, val add: () -> Unit, val save: () -> Unit, val look: (ScanFilter) -> Unit,
-    val rename: () -> Unit, val compare: () -> Unit,
+    val rename: () -> Unit, val compare: () -> Unit, val gallery: () -> Unit,
 )
 
 /**
@@ -179,6 +180,8 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) ->
                         )
                     }
                     Tools(info, act)
+                    // Five names do not fit side by side in large text.
+                    if (largeText()) ResultButton(stringResource(R.string.save_to_photos), false, Modifier.fillMaxWidth().testTag("review_gallery"), Icons.Outlined.SaveAlt, onClick = act.gallery)
                 }
                 // Both as tall as the taller one, when a label needs two lines.
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Buttons(info, act) }
@@ -186,6 +189,9 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onPanelHeight: (Int) ->
         }
     }
 }
+
+@Composable
+private fun largeText() = LocalDensity.current.fontScale > 1.15f
 
 @Composable
 private fun Tools(info: ResultInfo, act: ResultActions) {
@@ -202,6 +208,7 @@ private fun Tools(info: ResultInfo, act: ResultActions) {
             if (noEdges) Tool(Icons.Outlined.Add, stringResource(R.string.cap_add_page), "review_keep", act.add)
             if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Check, stringResource(R.string.save), "review_save", act.save)
         }
+        if (!largeText()) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.save_to_photos), "review_gallery", act.gallery)
     }
 }
 

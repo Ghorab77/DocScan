@@ -209,12 +209,16 @@ class Exporter(private val context: Context) {
      * if the album folder cannot be made, saves straight into Pictures.
      * Returns the number of pages saved.
      */
-    fun saveToGallery(doc: DocumentWithPages, quality: Quality): Int {
+    fun saveToGallery(doc: DocumentWithPages, quality: Quality): Int = saveToGallery(doc.document.title, doc.orderedPages, quality)
+
+    /** The same for [pages] of something called [title]; the first is number [first]. */
+    fun saveToGallery(title: String, pages: List<PageEntity>, quality: Quality, first: Int = 1): Int {
         dir.listFiles()?.forEach { it.deleteRecursively() }
-        val name = safeName(doc.document.title)
+        val name = safeName(title)
         var saved = 0
         val written = ArrayList<Uri>()
-        doc.orderedPages.forEachIndexed { i, page ->
+        pages.forEachIndexed { at, page ->
+            val i = at + first - 1
             val jpeg = pageJpeg(page, quality, File(dir, "${name}_${i + 1}.jpg"))
             val fileName = "${name}_${i + 1}.jpg"
             if (Build.VERSION.SDK_INT >= 29) {

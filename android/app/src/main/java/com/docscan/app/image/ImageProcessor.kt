@@ -41,12 +41,16 @@ object ImageProcessor {
     internal fun fullSideFor(maxMemory: Long): Int {
         val mb = maxMemory / (1024 * 1024)
         return when {
+            mb >= 512 -> 5600
             mb >= 384 -> 4096
             mb >= 256 -> 3400
             mb >= 192 -> 3000
             else -> 2600
         }
     }
+
+    /** Most pixels of one photo held decoded: 4 bytes each, next to the copies the work on it makes. */
+    private val mostDecoded: Long = if (fullSide > 4096) 42_000_000L else 26_000_000L
 
     /** Width a long, narrow page (Long page mode joins shots at this width) is never shrunk below. */
     private const val STRIP_WIDTH = 1240
@@ -78,19 +82,24 @@ object ImageProcessor {
         }
         // Halved while decoding as long as nearly the full cap is left: a 50 MP photo is never decoded whole.
         var sample = 1
-        while (long / (2 * sample) >= cap * 0.9f) sample *= 2
+        while (long / (2 * sample) >= cap * 0.9f || long.toLong() * short / (sample.toLong() * sample) > mostDecoded) sample *= 2
         val bitmap = open()?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        val orientation = runCatching {
-            open()?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
-        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
+        return finished(bitmap, cap, exifTurn(open).toFloat())
+    }
+
+    /** Degrees clockwise that make the picture upright, from its EXIF. */
+    private fun exifTurn(open: () -> InputStream?): Int = when (
+        runCatching { open()?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) } }.getOrNull()
+    ) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+        else -> 0
+    }
+
+    private fun finished(bitmap: Bitmap, cap: Int, degrees: Float): Bitmap {
         // Free each full-size copy as soon as the next one exists: on a small phone the decoded photo,
         // its capped copy and the turned copy would otherwise all be alive at once.
         val capped = capSize(bitmap, cap)
@@ -98,6 +107,64 @@ object ImageProcessor {
         val turned = rotate(capped, degrees)
         if (turned !== capped) capped.recycle()
         return turned
+    }
+
+    /** Where the point ([u], [v]) of an upright picture was before it was turned [degrees] clockwise (all 0..1). */
+    fun beforeTurn(u: Float, v: Float, degrees: Int): Pair<Float, Float> = when ((degrees % 360 + 360) % 360) {
+        90 -> v to 1 - u
+        180 -> 1 - u to 1 - v
+        270 -> 1 - v to u
+        else -> u to v
+    }
+
+    /**
+     * The part of the photo with the page on it, upright, and [quad] on that part. A page seldom fills the
+     * photo, so reading only its part keeps far more of a 48 or 64 megapixel photo's detail in the same
+     * memory. The whole photo when it has no corners, is small anyway, or cannot be read in parts.
+     */
+    fun decodePage(file: File, quad: Quad?, maxSide: Int = fullSide): Pair<Bitmap, Quad?>? {
+        if (!file.isFile) return null
+        fun whole() = decodeFile(file, maxSide)?.let { it to quad }
+        if (quad == null) return whole()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val w = bounds.outWidth; val h = bounds.outHeight
+        if (w <= 0 || h <= 0 || max(w, h) <= maxSide || max(w, h) > 2 * min(w, h)) return whole()
+        val turn = exifTurn { FileInputStream(file) }
+
+        // The box around the corners and the curved edges (which can reach a little past their middles), with a margin.
+        val points = quad.c + (quad.m ?: FloatArray(0))
+        val us = points.filterIndexed { i, _ -> i % 2 == 0 }; val vs = points.filterIndexed { i, _ -> i % 2 == 1 }
+        val margin = if (quad.m == null) 0.01f else 0.04f
+        val u0 = (us.min() - margin).coerceIn(0f, 1f); val u1 = (us.max() + margin).coerceIn(0f, 1f)
+        val v0 = (vs.min() - margin).coerceIn(0f, 1f); val v1 = (vs.max() + margin).coerceIn(0f, 1f)
+        if ((u1 - u0) * (v1 - v0) > 0.9f || u1 - u0 < 0.05f || v1 - v0 < 0.05f) return whole()
+        val (ax, ay) = beforeTurn(u0, v0, turn); val (bx, by) = beforeTurn(u1, v1, turn)
+        val part = android.graphics.Rect(
+            (min(ax, bx) * w).toInt(), (min(ay, by) * h).toInt(),
+            (max(ax, bx) * w).roundToInt().coerceAtMost(w), (max(ay, by) * h).roundToInt().coerceAtMost(h),
+        )
+        val long = max(part.width(), part.height())
+        var sample = 1
+        while (long / (2 * sample) >= maxSide * 0.9f || part.width().toLong() * part.height() / (sample.toLong() * sample) > mostDecoded) sample *= 2
+        val bitmap = runCatching {
+            @Suppress("DEPRECATION")
+            val reader = android.graphics.BitmapRegionDecoder.newInstance(file.path, false) ?: return whole()
+            try { reader.decodeRegion(part, BitmapFactory.Options().apply { inSampleSize = sample }) } finally { reader.recycle() }
+        }.getOrNull() ?: return whole()
+        val upright = finished(bitmap, maxSide, turn.toFloat())
+
+        // The part as it came out, in whole pixels, back on the upright photo.
+        val pu0: Float; val pu1: Float; val pv0: Float; val pv1: Float
+        val l = part.left / w.toFloat(); val r = part.right / w.toFloat(); val t = part.top / h.toFloat(); val b = part.bottom / h.toFloat()
+        when (turn) {
+            90 -> { pu0 = 1 - b; pu1 = 1 - t; pv0 = l; pv1 = r }
+            180 -> { pu0 = 1 - r; pu1 = 1 - l; pv0 = 1 - b; pv1 = 1 - t }
+            270 -> { pu0 = t; pu1 = b; pv0 = 1 - r; pv1 = 1 - l }
+            else -> { pu0 = l; pu1 = r; pv0 = t; pv1 = b }
+        }
+        fun on(p: FloatArray) = FloatArray(p.size) { if (it % 2 == 0) (p[it] - pu0) / (pu1 - pu0) else (p[it] - pv0) / (pv1 - pv0) }
+        return upright to Quad(on(quad.c), quad.m?.let { on(it) })
     }
 
     /** False when the file could not be written whole: with no free space compress() does not throw. */
@@ -109,8 +176,16 @@ object ImageProcessor {
      * Clean-up follows the page's own choice (PageEntity.cleanup); a page without one is cleaned when [clean] is on.
      * False when the photo could not be read or a file could not be written.
      */
-    fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true): Boolean {
-        val source = decodeSource(store.source(page.id)) ?: return false
+    fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true): Boolean = try {
+        renderFiles(store, page, clean, fullSide)
+    } catch (e: OutOfMemoryError) {
+        // Better a page with a little less detail than none.
+        android.util.Log.w("DocScan", "page too large for the memory left, made smaller", e)
+        renderFiles(store, page, clean, 2600)
+    }
+
+    private fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean, maxSide: Int): Boolean {
+        val (source, quad) = decodePage(store.source(page.id), Quad.fromJson(page.quad), maxSide) ?: return false
         // Every step may hand back its input unchanged, so the pictures are collected without
         // duplicates and freed together once the files are written (one page = several full-size copies).
         val made = java.util.IdentityHashMap<Bitmap, Boolean>()
@@ -119,7 +194,7 @@ object ImageProcessor {
         fun Bitmap.after(previous: Bitmap): Bitmap { if (previous !== this) previous.recycle(); return this }
         try {
             source.kept()
-            val warped = Geometry.warp(source, Quad.fromJson(page.quad)).kept().after(source)
+            val warped = Geometry.warp(source, quad, maxSide).kept().after(source)
             val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
             val cropped = Cleanup.clean(warped, options).bitmap.kept().after(warped)
             val rotated = rotate(cropped, page.rotation * 90f).kept().after(cropped)
@@ -141,8 +216,8 @@ object ImageProcessor {
      * A page without its own clean-up choice is cleaned when [clean] is on, as in [renderFiles].
      */
     fun renderBase(store: PageStore, page: PageEntity, maxSide: Int = 1800, clean: Boolean = true): Bitmap? {
-        val source = decodeSource(store.source(page.id)) ?: return null
-        val warped = Geometry.warp(source, Quad.fromJson(page.quad), maxSide)
+        val (source, quad) = decodePage(store.source(page.id), Quad.fromJson(page.quad), maxSide) ?: return null
+        val warped = Geometry.warp(source, quad, maxSide)
         val options = Cleanup.Options.decode(page.cleanup) ?: if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
         val cropped = Cleanup.clean(warped, options).bitmap
         return adjust(apply(page.scanFilter, rotate(cropped, page.rotation * 90f), page.soft), page.brightness, page.contrast)
@@ -150,13 +225,13 @@ object ImageProcessor {
 
     /** What the clean-up checks find on the cut-out page (before any clean-up), for the clean-up sheet. */
     fun cleanupReport(store: PageStore, page: PageEntity): Cleanup.Report? {
-        val source = decodeSource(store.source(page.id)) ?: return null
-        return Cleanup.report(Geometry.warp(source, Quad.fromJson(page.quad), 1600))
+        val (source, quad) = decodePage(store.source(page.id), Quad.fromJson(page.quad), 1600) ?: return null
+        return Cleanup.report(Geometry.warp(source, quad, 1600))
     }
 
     /** The look for a new page: black and white for text pages, Magic colour for pages with pictures. */
     fun autoLook(store: PageStore, pageId: String, quad: Quad?): ScanFilter {
-        val source = decodeSource(store.source(pageId)) ?: return ScanFilter.MAGIC
+        val source = decodeSource(store.source(pageId), 1600) ?: return ScanFilter.MAGIC
         return if (Cleanup.isMostlyText(Geometry.warp(source, quad, 800))) ScanFilter.BW else ScanFilter.MAGIC
     }
 

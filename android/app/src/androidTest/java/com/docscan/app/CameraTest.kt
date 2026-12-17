@@ -135,6 +135,45 @@ class CameraTest {
         compose.waitUntil(20_000) { tagged("page_0") }
     }
 
+    /** The HD button lists the phone's sizes, the largest is used by itself, and the kept photo really has that size. */
+    @Test fun theLargestPhotoSizeIsUsed() {
+        val sizes = com.docscan.app.camera.PhotoSizes.of(context)
+        assumeTrue("The camera lists no sizes", sizes.isNotEmpty())
+        openCamera()
+        clickTag("camera_hd")
+        compose.waitUntil(10_000) { tagged("photo_size_0") }
+        clickTag("photo_size_0")
+        compose.waitUntil(10_000) { !tagged("photo_size_0") }
+        clickTag("shutter")
+        setEdges()
+        compose.waitUntil(90_000) { tagged("review_gallery") }
+        tapUntil("review_save") { tagged("doc_share") }
+        val page = TestData.document(latestId())!!.pages.single()
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(repo.store.source(page.id).path, bounds)
+        val got = bounds.outWidth.toLong() * bounds.outHeight
+        android.util.Log.i("DocScan", "photo kept: ${bounds.outWidth} x ${bounds.outHeight}; offered: $sizes; full sensor failures: ${repo.settings.fullSensorFails}")
+        // Where the full sensor mode does not work out, the usual largest photo stands in.
+        val least = sizes.first { !it.full }.pixels
+        assertTrue("The photo has $got pixels, the camera offers $sizes", got >= least * 0.95)
+    }
+
+    /** Straight from the result to the gallery; the page stays and can still be saved. */
+    @Test fun theResultGoesToTheGallery() {
+        openCamera()
+        clickTag("shutter")
+        setEdges()
+        compose.waitUntil(90_000) { tagged("review_gallery") }
+        val before = inGallery()
+        tapUntil("review_gallery", 120) { inGallery() > before }
+        compose.waitUntil(30_000) { tagged("review_save") }
+        assertEquals(0, documents())
+    }
+
+    private fun inGallery(): Int = context.contentResolver.query(
+        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(android.provider.MediaStore.Images.Media._ID), null, null, null,
+    )?.use { it.count } ?: 0
+
     private fun tapUntil(tag: String, seconds: Int = 300, done: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (!done()) {

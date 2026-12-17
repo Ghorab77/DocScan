@@ -99,4 +99,11 @@
         <item quantity="one" tools:ignore="ImpliedQuantity">Merge this document?</item>
         <item quantity="other">Merge %1$s documents?</item>
     </plurals>
+    <string name="photo_quality">Photo quality</string>
+    <string name="photo_mp">%1$s megapixels</string>
+    <string name="photo_best">%1$s, best</string>
+    <string name="photo_full_sub">Uses the whole sensor. Takes a little longer, so hold still.</string>
+    <string name="photo_quality_note">These are the sizes this phone’s camera gives to apps. Larger photos take more space.</string>
+    <string name="photo_size_now">Photo quality, %1$s megapixels</string>
+    <string name="cap_hold_still">Hold still</string>
 </resources>

@@ -146,6 +146,8 @@ internal class CaptureStage(private val still: Boolean) {
     private var next by mutableStateOf<Bitmap?>(null)
     var status by mutableStateOf<Int?>(null)
         private set
+    /** Shown in place of [status] while it is set: the photo is still being taken. */
+    var note by mutableStateOf<Int?>(null)
     /** The animation is over and the page is shown with its tools. */
     var settled by mutableStateOf(false)
         private set

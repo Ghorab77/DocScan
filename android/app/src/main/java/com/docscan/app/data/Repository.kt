@@ -52,6 +52,14 @@ class AppSettings(context: Context) {
      * (black and white for text, Magic colour for pictures) while [autoLook] is on, and Magic otherwise.
      */
     fun clearDefaultFilter() = prefs.edit().remove("default_filter").apply()
+    /** The camera's photo size as "width x height" (PhotoSize.key); null: the largest the phone has. */
+    var photoSize: String?
+        get() = prefs.getString("photo_size", null)
+        set(v) = prefs.edit().putString("photo_size", v).apply()
+    /** Full-sensor photos that failed one after the other; after two the size is not offered any more. */
+    var fullSensorFails: Int
+        get() = prefs.getInt("full_sensor_fails", 0)
+        set(v) = prefs.edit().putInt("full_sensor_fails", v).apply()
     var autoOcr: Boolean
         get() = prefs.getBoolean("auto_ocr", true)
         set(v) = prefs.edit().putBoolean("auto_ocr", v).apply()
@@ -158,6 +166,26 @@ class Repository private constructor(private val context: Context) {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date()),
     )
 
+    private fun cleanupFor(filter: ScanFilter?) =
+        (if (settings.autoClean && filter != ScanFilter.ORIGINAL) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
+
+    /** Finishes [pages] at full quality just for [use]; nothing is kept and their photos stay. */
+    suspend fun <T> finishedForNow(pages: List<NewPage>, use: (List<PageEntity>) -> T): T = withContext(Dispatchers.IO) {
+        val made = ArrayList<PageEntity>()
+        try {
+            pages.forEachIndexed { i, p ->
+                val entity = PageEntity(
+                    id = UUID.randomUUID().toString(), documentId = 0, position = i, filter = (p.look ?: settings.defaultFilter).name, quad = p.quad?.toJson(),
+                    cleanup = cleanupFor(null), rotation = p.rotation.mod(4), soft = p.soft,
+                )
+                made += entity
+                p.photo.copyTo(store.source(entity.id), overwrite = true)
+                check(ImageProcessor.renderFiles(store, entity, clean = settings.autoClean)) { "The page could not be written" }
+            }
+            use(made)
+        } finally { made.forEach { store.delete(it.id) } }
+    }
+
     /** Adds pages to [docId], or to a new document when it is null. Returns the document id. */
     suspend fun addPages(
         docId: Long?, pages: List<NewPage>, tags: List<String> = emptyList(),
@@ -176,7 +204,7 @@ class Repository private constructor(private val context: Context) {
         // Text pages in black and white, pages with pictures in colour: only while no look was chosen (plan step 15).
         val pickLook = filter == null && settings.autoLook && !settings.defaultFilterChosen
         // PDF pages and collages (drawn, not photographed) are never cleaned.
-        val cleanup = (if (settings.autoClean && filter != ScanFilter.ORIGINAL) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
+        val cleanup = cleanupFor(filter)
         val entities = pages.mapIndexedNotNull { i, p ->
             val pageId = UUID.randomUUID().toString()
             runCatching {
@@ -487,9 +515,10 @@ class Repository private constructor(private val context: Context) {
      * rotation still applies. False when the model cannot do it (the page is left as it was).
      */
     suspend fun flattenCurve(page: PageEntity): Boolean = withContext(Dispatchers.Default) {
-        val source = ImageProcessor.decodeSource(store.source(page.id)) ?: return@withContext false
+        val side = minOf(4096, ImageProcessor.fullSide)
+        val (source, quad) = ImageProcessor.decodePage(store.source(page.id), Quad.fromJson(page.quad), side) ?: return@withContext false
         val turn = page.rotation * 90f
-        val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, Quad.fromJson(page.quad)), turn)
+        val upright = ImageProcessor.rotate(com.docscan.app.image.Geometry.warp(source, quad, side), turn)
         val flat = com.docscan.app.image.Unwarp.flatten(context, upright) ?: return@withContext false
         // Keep the photo as it was, with its corners, so Undo (design 4.5) can bring it back.
         // Each Uncurl adds one; each Undo takes back the newest.

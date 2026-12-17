@@ -1,6 +1,12 @@
 package com.docscan.app.ui
 
 import com.docscan.app.image.SamplePage
+import com.docscan.app.camera.FullSensor
+import com.docscan.app.camera.PhotoSize
+import com.docscan.app.camera.PhotoSizes
+import androidx.compose.material.icons.outlined.Hd
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -286,7 +292,7 @@ private const val VIEW_PHOTO_SIDE = 2400
 /** Long page mode joins its shots at this width (Composer.stitch), so nothing wider is kept in memory. */
 private const val LONG_WIDTH = 1240
 /** Longer than any phone needs to take a photo. */
-private const val PHOTO_WAIT_MS = 20_000L
+private const val PHOTO_WAIT_MS = 35_000L
 /** Behind the controls on the camera picture: white text stays readable (7:1) even over white paper. */
 private val CameraPill = Color(0xA6000000)
 
@@ -472,13 +478,22 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val ratio = remember { ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build() }
-    val imageCapture = remember {
-        // About 12 million pixels: all the detail paper has, without the long wait of a 50 MP photo.
+    // The photo size, the HD button: the largest one the phone has unless the person picked another.
+    var photoSizes by remember { mutableStateOf(PhotoSizes.of(context).filter { !it.full || repo.settings.fullSensorFails < 2 }) }
+    var photoKey by remember { mutableStateOf(repo.settings.photoSize) }
+    val photoSize = photoSizes.firstOrNull { it.key == photoKey } ?: photoSizes.firstOrNull()
+    var sizesShown by remember { mutableStateOf(false) }
+    /** The camera would not start with the chosen size: about 12 megapixels, which every phone manages. */
+    var plain by remember { mutableStateOf(false) }
+    // Also used next to the full sensor, for the modes that join or shrink their photos.
+    val usual = (if (photoSize?.full == true) photoSizes.firstOrNull { !it.full } else photoSize)?.takeIf { !plain }
+    val imageCapture = remember(usual) {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95)
             .setResolutionSelector(
                 ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .setResolutionStrategy(ResolutionStrategy(Size(4160, 3120), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    .setAllowedResolutionMode(if (usual == null) ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION else ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
+                    .setResolutionStrategy(ResolutionStrategy(usual?.let { Size(it.width, it.height) } ?: Size(4160, 3120), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                     .build()
             ).build()
     }
@@ -494,6 +509,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             .build()
     }
     var camera by remember { mutableStateOf<Camera?>(null) }
+    /** One more each time the camera has to be started again. */
+    var starts by remember { mutableIntStateOf(0) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     // Made the first time QR mode reads a frame: no other mode needs it.
     val barcodes = remember { lazy { BarcodeScanning.getClient() } }
@@ -507,7 +524,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val side = when (shotMode) {
             ScanMode.DOCUMENT, ScanMode.BATCH, ScanMode.TEXT -> VIEW_PHOTO_SIDE
             // The cut-out page itself is what gets saved. Cards and long pages keep several at once in memory.
-            ScanMode.BOOK -> ImageProcessor.fullSide
+            ScanMode.BOOK -> min(4096, ImageProcessor.fullSide)
             else -> min(2600, ImageProcessor.fullSide)
         }
         val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(file), side) ?: return null
@@ -700,17 +717,54 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         if (capturing || finishing || stage != null || mode == ScanMode.QR || camera == null) return
         capturing = true
         watch.shot(quad, mode)
-        tick()
         val file = shotFile()
         val photo = CompletableDeferred<File?>()
-        imageCapture.takePicture(
+        fun usualPhoto() = imageCapture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file).build(), mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) { if (!photo.complete(file)) file.delete() }
                 override fun onError(exception: ImageCaptureException) { photo.complete(null) }
             },
         )
+        val size = photoSize
+        // A book, card or long page is joined or shrunk anyway: the quicker photo has all it needs.
+        val full = android.os.Build.VERSION.SDK_INT >= 31 && size?.full == true && (mode == ScanMode.DOCUMENT || mode == ScanMode.BATCH || mode == ScanMode.TEXT)
+        if (!full) {
+            tick()
+            usualPhoto()
+            shoot(mode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo)
+            return
+        }
         shoot(mode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo)
+        val s = stage
+        s?.note = R.string.cap_hold_still
+        val middle = quad?.c?.let { (it[0] + it[2] + it[4] + it[6]) / 4f to (it[1] + it[3] + it[5] + it[7]) / 4f }
+        scope.launch {
+            try {
+                // CameraX lets go of the camera for this one photo.
+                val provider = runCatching { ProcessCameraProvider.getInstance(context).get() }.getOrNull()
+                provider?.unbindAll()
+                camera = null
+                val turned = imageCapture.targetRotation * 90 // Surface.ROTATION_90 is 1, and so on
+                val ok = android.os.Build.VERSION.SDK_INT >= 31 && FullSensor.take(context, size!!, turned, torch, middle, file)
+                starts++
+                if (ok) {
+                    repo.settings.fullSensorFails = 0
+                    tick()
+                    if (!photo.complete(file)) file.delete()
+                } else {
+                    // Not the phone's fault when the app was left in between.
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !photo.isCompleted) {
+                        repo.settings.fullSensorFails++
+                        if (repo.settings.fullSensorFails >= 2) photoSizes = photoSizes.filter { !it.full }
+                    }
+                    if (photo.isCompleted) { file.delete(); return@launch }
+                    // The usual photo instead, once the camera is back.
+                    if (withTimeoutOrNull(6_000) { snapshotFlow { camera }.first { it != null } } == null) photo.complete(null)
+                    else { tick(); usualPhoto() }
+                }
+            } finally { s?.note = null }
+        }
     }
 
     // The made-up page in place of a photo: no camera needed.
@@ -861,6 +915,24 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 
+    // Android 8 and 9 ask for storage first.
+    val storage = rememberStorageAccess(onDenied = { Toast.makeText(context, context.getString(R.string.save_photos_failed, ""), Toast.LENGTH_LONG).show() })
+    /** The page as it is now, at full quality, into the gallery. It stays here and can still be saved. */
+    fun toGallery() = storage {
+        if (review != null && idle()) {
+            editing = true
+            scope.launch {
+                try {
+                    lookJob?.join()
+                    val r = review ?: return@launch
+                    vm.shotToGallery(r.pages, scan.name ?: autoName, total - r.pages.size + 1)
+                        .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                } finally { editing = false }
+            }
+        }
+    }
+
     var askDiscard by remember { mutableStateOf(false) }
     fun leave() {
         shotJob?.cancel()
@@ -900,7 +972,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
     // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
     val busyShooting by rememberUpdatedState(capturing)
-    DisposableEffect(granted) {
+    DisposableEffect(granted, imageCapture, starts) {
         if (!granted) return@DisposableEffect onDispose { }
         var prevLuma: IntArray? = null // analyser thread only
         var finder: PageSearch.Live? = null // analyser thread only
@@ -1010,6 +1082,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             camera = runCatching {
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, analysis)
             }.getOrNull()
+            if (camera == null && usual != null) { plain = true; return@addListener } // once more with the plain size
             if (camera == null) Toast.makeText(context, R.string.camera_error, Toast.LENGTH_LONG).show()
         }, mainExecutor)
         onDispose {
@@ -1020,11 +1093,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); if (barcodes.isInitialized()) barcodes.value.close() } }
     // Turning the phone does not restart the screen (captured pages stay), so tell the camera which way is up.
-    LaunchedEffect(LocalConfiguration.current.orientation) {
+    LaunchedEffect(LocalConfiguration.current.orientation, imageCapture) {
         view.display?.rotation?.let { imageCapture.targetRotation = it; analysis.targetRotation = it }
     }
     // From one side straight to the other (landscape to reverse landscape) the orientation stays the same.
-    DisposableEffect(Unit) {
+    DisposableEffect(imageCapture) {
         val displays = context.getSystemService(DisplayManager::class.java)
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {}
@@ -1056,6 +1129,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 }
             }
             Spacer(Modifier.width(4.dp))
+            if (photoSize != null) {
+                val now = stringResource(R.string.photo_size_now, localMegapixels(photoSize))
+                TouchTarget(CircleShape, Modifier.testTag("camera_hd"), onClick = { sizesShown = true }) { Icon(Icons.Outlined.Hd, now, Modifier.size(28.dp), tint = Color.White) }
+                Spacer(Modifier.width(4.dp))
+            }
             TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_auto"), onClick = { auto = !auto; repo.settings.autoCapture = auto }) {
                 Box(
                     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (auto) Color.White else DarkNeutral).padding(horizontal = 16.dp),
@@ -1244,7 +1322,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val area = Rect(side, top, constraints.maxWidth - side, max(top + 1f, constraints.maxHeight - panel - side))
         val label = stringResource(R.string.review_title)
         StagePicture(shot, area, stackPlace, Modifier.fillMaxSize().semantics { if (shot.settled) contentDescription = label })
-        shot.status?.let { text ->
+        (shot.note ?: shot.status)?.let { text ->
             StageStatus(text, still, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (shortWindow()) 24.dp else 150.dp))
         }
         val r = review
@@ -1277,6 +1355,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     close = { if (idle()) askDrop = true }, retake = { if (idle()) drop() }, crop = { if (idle()) cropping = true }, rotate = { if (idle()) rotatePage() },
                     text = { if (idle()) finish(After.TEXT) }, sign = { if (idle()) finish(After.SIGN) }, add = { if (idle()) addPage() },
                     save = { if (idle()) finish(After.DOCUMENT) }, look = { if (idle()) setLook(it) }, rename = { if (idle()) naming = true },
+                    gallery = { if (idle()) toGallery() },
                     compare = { shot.compare = if (shot.compare == null) r.raw else null },
                 ),
             ) { panelHeight = it }
@@ -1342,6 +1421,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 
+    if (sizesShown) PhotoSizeSheet(photoSizes, photoSize, onDismiss = { sizesShown = false }) {
+        // The largest is kept as "the largest", so it stays right on another phone.
+        photoKey = if (it == photoSizes.first()) null else it.key
+        repo.settings.photoSize = photoKey
+        plain = false
+        sizesShown = false
+    }
+
     val code = qrValue
     if (code != null) {
         ModalBottomSheet(onDismissRequest = { qrValue = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
@@ -1367,6 +1454,36 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 }
+
+@Composable
+private fun localMegapixels(size: PhotoSize): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(locale, size) { NumberFormat.getIntegerInstance(locale).format(size.megapixels) }
+}
+
+/** The HD button's list: the photo sizes this phone's camera has, the largest first. */
+@Composable
+internal fun PhotoSizeSheet(sizes: List<PhotoSize>, chosen: PhotoSize?, onDismiss: () -> Unit, onPick: (PhotoSize) -> Unit) =
+    PickerSheet(stringResource(R.string.photo_quality), onDismiss = onDismiss) {
+        Column(Modifier.selectableGroup()) {
+            sizes.forEachIndexed { i, s ->
+                val on = s == chosen
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(RadiusElement))
+                        .selectable(on, role = Role.RadioButton) { onPick(s) }.padding(vertical = 8.dp).testTag("photo_size_$i"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        val name = stringResource(R.string.photo_mp, localMegapixels(s))
+                        Text(if (i == 0) stringResource(R.string.photo_best, name) else name, style = txt(16, FontWeight.SemiBold, if (on) Accent else Ink))
+                        if (s.full) Text(stringResource(R.string.photo_full_sub), style = txt(14, color = Sub))
+                    }
+                    if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
+                }
+            }
+        }
+        Text(stringResource(R.string.photo_quality_note), style = txt(14, color = Sub))
+    }
 
 /** The modes in a row, the chosen one in the middle: a tap or a swipe along the row changes it. */
 @Composable

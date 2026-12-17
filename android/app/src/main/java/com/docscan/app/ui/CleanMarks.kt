@@ -22,8 +22,8 @@ data class CleanMarks(val report: Cleanup.Report, val fingers: List<RectF>, val 
         private const val SIDE = 512
 
         fun find(store: PageStore, page: PageEntity): CleanMarks? {
-            val source = ImageProcessor.decodeFile(store.source(page.id)) ?: return null
-            val warped = Geometry.warp(source, Quad.fromJson(page.quad), 1600)
+            val (source, quad) = ImageProcessor.decodePage(store.source(page.id), Quad.fromJson(page.quad), 1600) ?: return null
+            val warped = Geometry.warp(source, quad, 1600)
             val report = Cleanup.report(warped)
             val small = ImageProcessor.capSize(warped, SIDE)
             val fingers = if (report.fingers) boxes(changed(small, Cleanup.removeFingers(small))) else emptyList()

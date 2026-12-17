@@ -111,4 +111,11 @@
         <item quantity="many">دمج %1$s مستندًا؟</item>
         <item quantity="other">دمج %1$s مستند؟</item>
     </plurals>
+    <string name="photo_quality">جودة الصورة</string>
+    <string name="photo_mp">%1$s ميجابكسل</string>
+    <string name="photo_best">%1$s، الأفضل</string>
+    <string name="photo_full_sub">تستخدم المستشعر كاملًا وتستغرق وقتًا أطول قليلًا، فثبّت الهاتف.</string>
+    <string name="photo_quality_note">هذه هي الأحجام التي تتيحها كاميرا هذا الهاتف للتطبيقات. الصور الأكبر تشغل مساحة أكبر.</string>
+    <string name="photo_size_now">جودة الصورة، %1$s ميجابكسل</string>
+    <string name="cap_hold_still">ثبّت الهاتف</string>
 </resources>
