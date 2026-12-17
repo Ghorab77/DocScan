@@ -192,7 +192,8 @@ class WholeScreensTest {
                 // Straight to the gallery: a message says how it went, and the page stays to be saved.
                 org.robolectric.shadows.ShadowToast.reset()
                 tapTag("review_gallery")
-                rule.waitUntil(60_000) { org.robolectric.shadows.ShadowToast.shownToastCount() > 0 }
+                // The test holds the main thread, so work waiting for that thread is let through here.
+                rule.waitUntil(60_000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); org.robolectric.shadows.ShadowToast.shownToastCount() > 0 }
                 rule.waitForIdle()
                 val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> l.msg }
                 assertEquals("gallery: $log", app.resources.getString(R.string.saved_to_photos, 1).substringBefore(":").take(6), org.robolectric.shadows.ShadowToast.getTextOfLatestToast().take(6))
