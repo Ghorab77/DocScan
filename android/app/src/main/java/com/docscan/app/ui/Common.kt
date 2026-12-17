@@ -197,7 +197,7 @@ fun FileImage(
     val bitmap by produceState(cache.get(key), key) {
         if (value == null) value = withContext(Dispatchers.IO) {
             // Android refuses to draw a picture of more than 100 MB.
-            BitmapFactory.decodeFile(file.path)?.let { if (it.byteCount > 70_000_000) ImageProcessor.capSize(it, 4096) else it }?.also { cache.put(key, it) }
+            BitmapFactory.decodeFile(file.path)?.let { if (it.byteCount > 70_000_000) com.docscan.app.image.ImageProcessor.capSize(it, 4096) else it }?.also { cache.put(key, it) }
         }
     }
     val b = bitmap
