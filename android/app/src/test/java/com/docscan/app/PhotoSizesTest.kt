@@ -10,7 +10,7 @@ import androidx.compose.ui.test.performClick
 import com.docscan.app.camera.PhotoSize
 import com.docscan.app.camera.PhotoSizes
 import com.docscan.app.ui.DocScanTheme
-import com.docscan.app.ui.PhotoSizeSheet
+import com.docscan.app.ui.PhotoSizeList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,7 +45,7 @@ class PhotoSizesTest {
     @Test fun aSizeCanBePicked() {
         val sizes = PhotoSizes.choose(usual, listOf(9248 to 6936))
         var chosen by mutableStateOf(sizes.first())
-        rule.setContent { DocScanTheme { PhotoSizeSheet(sizes, chosen, {}) { chosen = it } } }
+        rule.setContent { DocScanTheme { PhotoSizeList(sizes, chosen) { chosen = it } } }
         rule.onNodeWithTag("photo_size_0").assertIsSelected()
         rule.onNodeWithTag("photo_size_2").performClick()
         rule.waitForIdle()

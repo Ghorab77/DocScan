@@ -67,6 +67,14 @@ object ImageProcessor {
     fun decodeFile(file: File, maxSide: Int = fullSide): Bitmap? =
         if (!file.isFile) null else decode(maxSide, keepStrips = maxSide >= fullSide) { FileInputStream(file) }
 
+    /**
+     * A finished page to show or read text from. Android refuses to draw a picture of more than 100 MB, and
+     * reading gains nothing from more than 4096 pixels.
+     */
+    fun decodeFinished(file: File): Bitmap? = decodeFile(file)?.let { b ->
+        if (b.byteCount <= 70_000_000) b else capSize(b, 4096).also { if (it !== b) b.recycle() }
+    }
+
     /** A page's source photo, upright and capped (see [decodeFile]). */
     fun decodeSource(file: File, maxSide: Int = fullSide): Bitmap? = decodeFile(file, maxSide)
 

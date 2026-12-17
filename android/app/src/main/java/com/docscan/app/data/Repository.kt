@@ -378,7 +378,7 @@ class Repository private constructor(private val context: Context) {
         scope.launch(ocrDispatcher) {
             try {
                 val page = dao.page(pageId) ?: return@launch
-                var bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
+                var bitmap = ImageProcessor.decodeFinished(store.rendered(pageId)) ?: return@launch
                 val engine = OcrEngine.get(context)
                 // First read only: a sideways or upside-down page is turned upright (plan step 13).
                 if (page.ocrJson == null && settings.autoRotate && page.rotation == 0 && pageId !in placedPages) {
@@ -410,7 +410,7 @@ class Repository private constructor(private val context: Context) {
             try {
                 val page = dao.page(pageId) ?: return@launch
                 if (page.ocrJson != null || !settings.autoRotate || page.rotation != 0 || pageId in placedPages) return@launch
-                val bitmap = ImageProcessor.decodeFile(store.rendered(pageId)) ?: return@launch
+                val bitmap = ImageProcessor.decodeFinished(store.rendered(pageId)) ?: return@launch
                 val turns = OcrEngine.get(context).uprightTurns(bitmap)
                 if (turns != 0) turnUpright(page, turns)
             } catch (t: Throwable) {
@@ -437,7 +437,7 @@ class Repository private constructor(private val context: Context) {
         // An edit landed while this was rendering: its render must be the one on disk.
         dao.page(page.id)?.let { now -> if (now.version != updated.version) ImageProcessor.renderFiles(store, now, clean = settings.autoClean) }
         dao.touch(page.documentId)
-        return ImageProcessor.decodeFile(store.rendered(page.id))
+        return ImageProcessor.decodeFinished(store.rendered(page.id))
     }
 
     private val receiptWords = listOf("total", "subtotal", "receipt", "invoice", "vat", "cash", "الإجمالي", "المجموع", "ضريبة", "فاتورة", "إيصال", "نقدا")

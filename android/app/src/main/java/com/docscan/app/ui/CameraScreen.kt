@@ -1465,25 +1465,30 @@ private fun localMegapixels(size: PhotoSize): String {
 @Composable
 internal fun PhotoSizeSheet(sizes: List<PhotoSize>, chosen: PhotoSize?, onDismiss: () -> Unit, onPick: (PhotoSize) -> Unit) =
     PickerSheet(stringResource(R.string.photo_quality), onDismiss = onDismiss) {
-        Column(Modifier.selectableGroup()) {
-            sizes.forEachIndexed { i, s ->
-                val on = s == chosen
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(RadiusElement))
-                        .selectable(on, role = Role.RadioButton) { onPick(s) }.padding(vertical = 8.dp).testTag("photo_size_$i"),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        val name = stringResource(R.string.photo_mp, localMegapixels(s))
-                        Text(if (i == 0) stringResource(R.string.photo_best, name) else name, style = txt(16, FontWeight.SemiBold, if (on) Accent else Ink))
-                        if (s.full) Text(stringResource(R.string.photo_full_sub), style = txt(14, color = Sub))
-                    }
-                    if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
-                }
-            }
-        }
+        PhotoSizeList(sizes, chosen, onPick)
         Text(stringResource(R.string.photo_quality_note), style = txt(14, color = Sub))
     }
+
+@Composable
+internal fun PhotoSizeList(sizes: List<PhotoSize>, chosen: PhotoSize?, onPick: (PhotoSize) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        sizes.forEachIndexed { i, s ->
+            val on = s == chosen
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(RadiusElement))
+                    .selectable(on, role = Role.RadioButton) { onPick(s) }.padding(vertical = 8.dp).testTag("photo_size_$i"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    val name = stringResource(R.string.photo_mp, localMegapixels(s))
+                    Text(if (i == 0) stringResource(R.string.photo_best, name) else name, style = txt(16, FontWeight.SemiBold, if (on) Accent else Ink))
+                    if (s.full) Text(stringResource(R.string.photo_full_sub), style = txt(14, color = Sub))
+                }
+                if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
+            }
+        }
+    }
+}
 
 /** The modes in a row, the chosen one in the middle: a tap or a swipe along the row changes it. */
 @Composable
