@@ -496,7 +496,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
     var camera by remember { mutableStateOf<Camera?>(null) }
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val barcodes = remember { BarcodeScanning.getClient() }
+    // Made the first time QR mode reads a frame: no other mode needs it.
+    val barcodes = remember { lazy { BarcodeScanning.getClient() } }
     val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
 
     // ---- Capture and processing
@@ -901,7 +902,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             if (m == ScanMode.QR) {
                 val media = proxy.image
                 if (media == null || qrShowing) { proxy.close(); return@setAnalyzer }
-                barcodes.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
+                barcodes.value.process(InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees))
                     .addOnSuccessListener { codes ->
                         val v = codes.firstOrNull { !it.rawValue.isNullOrEmpty() }?.rawValue
                         if (v != null) qrValue = v
@@ -1009,7 +1010,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             runCatching { future.get().unbindAll() }
         }
     }
-    DisposableEffect(Unit) { onDispose { executor.shutdown(); barcodes.close() } }
+    DisposableEffect(Unit) { onDispose { executor.shutdown(); if (barcodes.isInitialized()) barcodes.value.close() } }
     // Turning the phone does not restart the screen (captured pages stay), so tell the camera which way is up.
     LaunchedEffect(LocalConfiguration.current.orientation) {
         view.display?.rotation?.let { imageCapture.targetRotation = it; analysis.targetRotation = it }

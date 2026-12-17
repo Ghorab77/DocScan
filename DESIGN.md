@@ -21,12 +21,13 @@ colors:
   error: "#E3193B"
   text-error: "#D31130"        # "Delete document", destructive labels
   # Dark set (camera, page viewer, crop, text, adjust, redact and sign)
-  dark-body: "#111112"
-  dark-surface: "#1F1F22"
-  dark-neutral: "#2B2C30"      # quiet buttons on dark-body
-  dark-text-primary: "#DFE2E5"
-  dark-text-secondary: "#B0B5BB"
-  dark-border: "#494D53"
+  dark-body: "#0A1317"         # the same ink as the text on light screens
+  dark-surface: "#141E23"
+  dark-neutral: "#243038"      # quiet buttons on dark-body
+  dark-text-primary: "#E8EDF0"
+  dark-text-secondary: "#A9B4BC"
+  dark-border: "#45535C"
+  live-edge: "#4C9BFF"         # page edges and handles over a photo
   dark-accent: "#0171E3"
   dark-error: "#F5394F"
 
@@ -45,7 +46,7 @@ typography:
 rounded:
   inner: 4px       # page thumbnails, small swatches
   element: 8px     # list rows, menu items, segments
-  container: 12px  # cards, groups, document tiles
+  container: 16px  # cards, groups, tools, buttons
   page: 28px       # top corners of bottom sheets
   full: 9999px     # pills, round icon buttons, chips
 
@@ -93,8 +94,8 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 ## Colors
 
 - Screens sit on `body`; cards, sheets and menus on `surface`. Never pure `#000` text.
-- One accent per screen region: the Scan button in the library, the primary button in a sheet,
-  "Add pages" in the document bar.
+- One accent per screen region: the camera button in the bottom bar, the primary button in a
+  sheet, Share in the document bar.
 - `border-control` for anything a person must find to tick or tap on a light surface (3:1).
   `text-disabled` only for text that is truly unavailable.
 - Destructive actions use `text-error`, and always ask first.
@@ -112,7 +113,8 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 - 4 px grid (Astryx spacing): screen padding 20, card gap 14, row gap 8–12.
 - Header: back link at the start, title centred, one action at the end.
 - Bottom bars: 4–5 items, icon over a 12 px label, 96 px tall including the gesture area.
-- Library: two-column document grid, floating Scan pill centred above a fade.
+- Home, Files, Tools and Settings share one bottom bar with the raised camera button in its middle.
+  Documents are rows on Home and rows or a grid in Files.
 
 ## Elevation & Depth
 
@@ -127,8 +129,12 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 
 ## Components
 
-**`scan-pill`**: library main action. Accent background, on-accent text 16/600, 60 px tall,
-`rounded.full`, `elevation.scan-button`.
+**`bottom-bar`**: Home, Files, camera, Tools, Settings. The camera is a raised accent circle with
+`elevation.scan-button`; it is the only accent fill in the bar. The open tab is accent icon and label.
+
+**`edges-screen`**: after every photo taken by hand. The photo, its edges in `live-edge`, round handles on
+the corners (one corner) and bars on the sides (the whole side); Left, Right, Auto, Whole, Curve; then
+Retake and Next. Next is the accent button.
 
 **`picker-sheet`**: every chooser and short form (name after scan, rename, merge with, move pages,
 move to folder). `surface`, top corners `rounded.page`, 36×4 grabber, title 19/600, content, then
@@ -167,17 +173,20 @@ desk colour; round white handles with an accent ring.
 page. It runs over the frozen photo, then over the straightened page, and repeats until the page is
 ready; the last pass uncovers the clean page. A short status line sits under the page.
 
-**`result-screen`**: page as large as it fits, then looks, tools (Retake, Crop, Rotate, Text), then
-Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
+**`result-screen`**: page as large as it fits, the name on top, then looks, tools (Rotate, Crop, Text, Sign; Retake
+when the photo has a problem), then Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
 edges (Set corners) or in text mode (Show text); Save then moves to the tools. The accent button is
 wider in English and equal in Arabic and in large text. The lower part takes at most half the
 screen: above that it scrolls and the two buttons stay. On a phone held sideways it stands beside
 the page, at the inline end, 340 px wide.
 
-**`save-sheet`**: a `picker-sheet` with name, PDF or Photos, Save to phone, Share, and a link to the full
-export screen. While saving, the sheet stays in place, dimmed, with the spinner centred over it.
+**`share-sheet`**: from Share in a document. Save to phone, then PDF, pictures, Word and Excel, then a link
+to every export choice. Saving a scan never opens it: Save goes straight to the document.
 
-Playable prototype: `design/prototype/capture-flow.html`.
+**`welcome`**: four slides on first start, each with a made-up page drawn by the app, never a stock
+picture. The last one offers the sample page or the camera. Skip is always there.
+
+Playable prototype: `design/prototype/new-flow.html` (14 screens, English and Arabic).
 
 ## Right to left
 
