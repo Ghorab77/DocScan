@@ -1558,8 +1558,11 @@ private fun localMegapixels(size: PhotoSize): String {
 @Composable
 internal fun PhotoSizeSheet(sizes: List<PhotoSize>, chosen: PhotoSize?, phone: Boolean, onDismiss: () -> Unit, onPhone: () -> Unit, onPick: (PhotoSize) -> Unit) =
     PickerSheet(stringResource(R.string.photo_quality), onDismiss = onDismiss) {
-        PhotoSizeList(sizes, chosen, phone, onPhone, onPick)
-        Text(stringResource(R.string.photo_quality_note), style = txt(14, color = Sub))
+        // With large text the list is taller than a small phone.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            PhotoSizeList(sizes, chosen, phone, onPhone, onPick)
+            Text(stringResource(R.string.photo_quality_note), style = txt(14, color = Sub))
+        }
     }
 
 /** [phone]: the phone's own camera app is chosen, the last line of the list. */
