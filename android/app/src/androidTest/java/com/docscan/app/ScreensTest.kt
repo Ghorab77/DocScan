@@ -119,7 +119,7 @@ class ScreensTest {
         click(s(R.string.crop))
         click(s(R.string.edges_whole))
         click(s(R.string.apply))
-        waitText(s(R.string.rotate))
+        waitText(s(R.string.rotate), 60_000) // the page is cut again at full size: slow phones need longer than 20 s
 
         // Redact (under More): draw a box, done
         click(s(R.string.more_tools))
