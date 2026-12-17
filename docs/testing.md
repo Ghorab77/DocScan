@@ -7,7 +7,7 @@ There is no Android SDK on the development PC: GitHub Actions (`.github/workflow
 | Kind | Where | Runs |
 |---|---|---|
 | Local unit tests (JUnit4 + Robolectric, no mocks; fakes are real Room in-memory databases) | `android/app/src/test` | every push, GitHub machine |
-| Compose behaviour tests on Robolectric | `ComponentsTest`, `ProgressOverlayTest`, `CaptureStageTest` (scanning animation, result screen), `FontTest` | every push |
+| Compose behaviour tests on Robolectric | `ComponentsTest`, `ProgressOverlayTest`, `CaptureStageTest` (scanning animation, result screen), `ModeRowTest` (chosen camera mode in the middle), `FontTest` | every push |
 | Page-finder model tests (ONNX Runtime on the JVM) | `PageModelTest`, `PageSearchTest`, `PageFinderTest` | every push |
 | Everyday functions | `EverydayTest` (scan cut off halfway, files shared from other apps, PDF page size, names, search), `SecurityTest` (app lock, backup, a restore that fails) | every push |
 | Whole app on Robolectric | `WholeScreensTest`: welcome slides and the sample page through edges, light, result and Save; the four tabs, search, document, rename, share, export, a scan offered back; pictures in DocScan-screens.zip on the release page | every push |
@@ -38,3 +38,5 @@ Device tests: Actions, Android APK, Run workflow, or put `[test]` in a commit me
 - Window-size sweep (400/610/900 dp) is not covered by screenshot tests.
 - No end-to-end journey test with UI Automator (share sheet, permission dialogs).
 - No real-camera test: Test Lab devices have no receipt in front of the lens.
+
+Firebase phones have animations switched off, so the moving light is skipped there on purpose; only the local tests cover it.
