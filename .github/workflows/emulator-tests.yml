@@ -1,0 +1,89 @@
+name: Emulator tests
+
+# The phone tests (android/app/src/androidTest) on Android emulators on GitHub's own machines: free and
+# without a daily limit, so Firebase's few runs are kept for real phones. Started by hand, or when the
+# commit message contains [emulator].
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/emulator-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]') }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android14-en, api: 34, target: google_apis, locale: en-US, profile: pixel_6 }
+          - { name: Android14-ar, api: 34, target: google_apis, locale: ar-EG, profile: pixel_6 }
+          - { name: Android8-en, api: 26, target: google_apis, locale: en-US, profile: pixel }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Download OCR models and fonts
+        run: |
+          pip install pyyaml==6.0.2 fonttools==4.68.0
+          python android/scripts/fetch_models.py
+
+      - name: Build for the emulator
+        # GitHub's machines have Intel-type processors; the published APK is for phones (ARM) only.
+        run: gradle -p android assembleDebug assembleDebugAndroidTest -PoneAbi=x86_64 --console=plain
+
+      - name: Let the emulator use the fast processor mode
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -change-locale ${{ matrix.locale }}
+          script: bash android/scripts/emulator_tests.sh ${{ matrix.name }}
+
+      - name: What the camera offered and kept
+        if: always()
+        run: |
+          grep -aE "photo sizes|photo kept|full sensor photo" emulator-logcat.txt | sed 's/.*DocScan[^:]*: //' | sort | uniq -c | sort -rn | head -5 | while IFS= read -r line; do echo "::notice::${{ matrix.name }} ${line:0:600}"; done || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: emulator-${{ matrix.name }}
+          path: |
+            android/app/build/reports/androidTests
+            emulator-logcat.txt
+          if-no-files-found: ignore
