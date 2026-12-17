@@ -91,7 +91,10 @@ class WholeScreensTest {
             val texts = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
                 .flatMap { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" / ") { t -> t.text }
             val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> "${l.msg} ${l.throwable ?: ""}" }
-            throw AssertionError("$tag did not show; on screen: $texts; log: $log")
+            // What the background threads are busy with: a stuck one shows here.
+            val busy = Thread.getAllStackTraces().filterKeys { k -> k.name.startsWith("DefaultDispatcher") }.values
+                .mapNotNull { st -> st.firstOrNull { f -> "docscan" in f.className }?.let { f -> "${st.first().methodName} < ${f.fileName}:${f.lineNumber}" } }
+            throw AssertionError("$tag did not show (${it.javaClass.simpleName}: ${it.message?.take(120)}); log: $log; busy: $busy; on screen: ${texts.take(200)}")
         }
     }
     private fun waitTag(tag: String) { come(tag); rule.waitForIdle() }

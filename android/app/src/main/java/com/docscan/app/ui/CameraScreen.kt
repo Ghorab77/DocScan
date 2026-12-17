@@ -648,6 +648,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     val found = finding.await() ?: run { failed(); return@launch }
                     val answer = CompletableDeferred<Edges?>()
                     scan.unset = NewPage(found.file, found.quad)
+                    if (screen.sample) scan.sampled = true
                     setting = found to answer
                     set = answer.await()
                     scan.unset = null
@@ -709,9 +710,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     // The made-up page in place of a photo: no camera needed.
     LaunchedEffect(card == null) {
         if (!screen.sample || scan.sampled || card == null || stage != null) return@LaunchedEffect
-        scan.sampled = true
         capturing = true
+        android.util.Log.i("DocScan", "sample: drawing")
         val picture = attempt { SamplePage.photo(context) }
+        android.util.Log.i("DocScan", "sample: drawn ${picture != null}")
         if (picture == null) { capturing = false; vm.back(); return@LaunchedEffect }
         frameAspect = picture.width.toFloat() / picture.height
         val file = shotFile()
@@ -1110,7 +1112,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 }
             } else {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(CaptureStage.PREVIEW_RADIUS.dp)).background(DarkTile))
-                if (!granted && stage == null) Column(
+                if (!granted && stage == null && !(screen.sample && capturing)) Column(
                     Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
