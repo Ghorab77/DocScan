@@ -1,5 +1,8 @@
 package com.docscan.app
 
+import org.robolectric.shadows.ShadowLog
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import android.app.Application
@@ -82,7 +85,16 @@ class WholeScreensTest {
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun wait(text: String) { rule.waitUntil(20_000) { shown(text) }; rule.waitForIdle() }
     private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    private fun waitTag(tag: String) { rule.waitUntil(30_000) { there(tag) }; rule.waitForIdle() }
+    /** Says what was on screen, and what the app logged, when [tag] never shows. */
+    private fun come(tag: String, ms: Long = 60_000) {
+        runCatching { rule.waitUntil(ms) { there(tag) } }.onFailure {
+            val texts = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .flatMap { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" / ") { t -> t.text }
+            val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> "${l.msg} ${l.throwable ?: ""}" }
+            throw AssertionError("$tag did not show; on screen: $texts; log: $log")
+        }
+    }
+    private fun waitTag(tag: String) { come(tag); rule.waitForIdle() }
     private fun tapTag(tag: String) { waitTag(tag); rule.onAllNodesWithTag(tag).onFirst().performClick(); rule.waitForIdle() }
     private fun back(s: ActivityScenario<MainActivity>) { s.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     private fun tap(text: String) { wait(text); rule.onAllNodesWithText(text).onFirst().performClick(); rule.waitForIdle() }
@@ -157,11 +169,12 @@ class WholeScreensTest {
             picture(s, "$lang-w1")
             for (n in 2..4) { tapTag("welcome_next"); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); picture(s, "$lang-w$n") }
             tapTag("welcome_sample")
-            rule.waitUntil(60_000) { there("edges_next") }
-            rule.waitUntil(60_000) { runCatching { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() || lang == "ar" }.getOrDefault(false) }
+            come("edges_next")
+            // The photo is read into the editor a moment later.
+            rule.waitUntil(60_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() }
             picture(s, "$lang-c1-edges")
             tapTag("edges_next")
-            rule.waitUntil(60_000) { there("review_save") }
+            come("review_save")
             rule.mainClock.advanceTimeBy(1_500)
             picture(s, "$lang-c2-result")
             tapTag("review_save")

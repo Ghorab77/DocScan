@@ -527,7 +527,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     /** Finds the page for the person to check, or the whole photo. */
     fun findPage(file: File, liveQuad: Quad?): Found? {
-        val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(file), VIEW_PHOTO_SIDE) ?: return null
+        val photo = ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) ?: return null
         return Found(file, photo, if (repo.settings.autoCrop) PageModel.detect(context, photo, liveQuad) else null)
     }
 
@@ -633,11 +633,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             var made: Finished? = null
             try {
                 // A camera that never answers (another app took it) must not keep the light running.
-                suspend fun taken(): File? = withTimeoutOrNull(PHOTO_WAIT_MS) { photo.await() }.also { if (it == null) photo.complete(null) }
+                suspend fun taken(): File? = if (screen.sample) photo.await() else withTimeoutOrNull(PHOTO_WAIT_MS) { photo.await() }.also { if (it == null) photo.complete(null) }
                 fun failed() {
                     tick(ok = false)
                     Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
                     stage = null
+                    // Nothing to go on with: the sample needs no camera.
+                    if (screen.sample && total == 0) vm.back()
                 }
                 var set: Edges? = null
                 val cut = if (byHand) {
@@ -710,7 +712,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         scan.sampled = true
         capturing = true
         val picture = attempt { SamplePage.photo(context) }
-        if (picture == null) { capturing = false; return@LaunchedEffect }
+        if (picture == null) { capturing = false; vm.back(); return@LaunchedEffect }
         frameAspect = picture.width.toFloat() / picture.height
         val file = shotFile()
         val photo = CompletableDeferred<File?>()
