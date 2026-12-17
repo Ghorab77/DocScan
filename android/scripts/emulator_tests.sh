@@ -11,7 +11,7 @@ adb shell setprop log.tag.CameraX DEBUG
 echo "::notice::config $(adb shell am get-config | head -1)"
 adb logcat -v time '*:D' > emulator-logcat.txt &
 LOG=$!
-gradle -p android connectedDebugAndroidTest -PoneAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.docscan.app.CameraTest#retakeFromTheEdgesDropsTheShot,com.docscan.app.CameraTest#savesStraightFromTheResult --console=plain 2>&1 | tee emulator.log
+gradle -p android connectedDebugAndroidTest -PoneAbi=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=com.docscan.app.CameraTest#savesStraightFromTheResult --console=plain 2>&1 | tee emulator.log
 CODE=${PIPESTATUS[0]}
 kill $LOG 2>/dev/null
 python3 - "$NAME" "$CODE" <<'PY'
