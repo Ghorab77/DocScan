@@ -12,7 +12,7 @@ The Android app (`android/`) is Kotlin + Jetpack Compose:
 
 | Feature | How |
 | :--- | :--- |
-| Camera with edge detection, auto-capture, cleanup | ML Kit Document Scanner (runs inside Google Play services) |
+| Camera with edge detection, auto-capture, cleanup | CameraX with DocScan's own on-phone page finder and clean-up |
 | Import photos | Android photo picker |
 | Magic / Grayscale / B&W filters, shadow removal | Own image code (`image/ImageProcessor.kt`) |
 | Arabic + English text recognition | PaddleOCR PP-OCRv5 mobile models on ONNX Runtime, on the phone |
@@ -20,7 +20,7 @@ The Android app (`android/`) is Kotlin + Jetpack Compose:
 | Fingerprint / screen-lock app lock | AndroidX Biometric |
 | English and Arabic (RTL) interface | Follows the phone language, or per-app language on Android 13+ |
 
-The APK has no internet permission; CI fails the build if one appears. The scanner camera needs Google Play services (Play services fetches its scanner module once); without it, use **Import photos**. The OCR models are downloaded at build time by `android/scripts/fetch_models.py` and checked against fixed SHA-256 hashes.
+The APK has no internet permission; CI fails the build if one appears. The camera does not need Google Play services. The OCR models are downloaded at build time by `android/scripts/fetch_models.py` and checked against fixed SHA-256 hashes.
 
 The APK is signed with a test key kept in the repository (`android/app/dev-keystore.p12`) so every build installs over the last one. Anyone can sign with that key, so use your own: see [docs/signing.md](docs/signing.md).
 
