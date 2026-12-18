@@ -129,4 +129,21 @@
     <string name="signature_n">التوقيع %1$d</string>
     <string name="delete_signature">حذف التوقيع %1$d</string>
     <string name="photo_phone_empty">لم يرسل تطبيق الكاميرا أي صورة. اختر حجم صورة من HD لاستخدام كاميرا DocScan.</string>
+    <string name="not_now">ليس الآن</string>
+    <string name="cancel_selection">إلغاء التحديد</string>
+    <string name="show_password">إظهار كلمة المرور</string>
+    <string name="hide_password">إخفاء كلمة المرور</string>
+    <string name="markup_discard_q">تجاهل التغييرات؟</string>
+    <string name="markup_discard_body">ستُفقد العلامات التي أضفتها على هذه الصفحات.</string>
+    <string name="markup_discard">تجاهل</string>
+    <string name="markup_keep">متابعة التعديل</string>
+    <string name="delete_signature_q">حذف هذا التوقيع؟</string>
+    <string name="cant_undo">لا يمكن التراجع عن هذا.</string>
+    <string name="delete_page">حذف الصفحة</string>
+    <string name="delete_pages">حذف الصفحات</string>
+    <string name="edge_top">الحافة العلوية</string>
+    <string name="edge_right">الحافة اليمنى</string>
+    <string name="edge_bottom">الحافة السفلية</string>
+    <string name="edge_left">الحافة اليسرى</string>
+    <string name="watermark_empty">لم تكتب نصًا، لذلك لن تُضاف علامة مائية.</string>
 </resources>

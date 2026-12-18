@@ -139,7 +139,10 @@ private fun RowScope.TabItem(icon: ImageVector, label: Int, tab: Tab, vm: AppVie
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
-        Text(stringResource(label), style = txt(12, if (on) FontWeight.SemiBold else FontWeight.Medium, color), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Four names share the bar: past 1.3x text they would be cut off, so they stop growing there.
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val style = txt(12, if (on) FontWeight.SemiBold else FontWeight.Medium, color)
+        Text(stringResource(label), style = style.copy(fontSize = style.fontSize * (minOf(scale, 1.3f) / scale)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -205,10 +208,12 @@ private fun Shortcuts(vm: AppViewModel, act: HomeActions) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val gap = 8.dp
+    // Large text: a name must never break in the middle of a word, so fewer stand side by side.
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val scan: @Composable (Modifier) -> Unit = { modifier ->
             Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 176.dp).clip(RoundedCornerShape(RadiusContainer)).background(Night)
+                modifier.heightIn(min = 176.dp).clip(RoundedCornerShape(RadiusContainer)).background(Night)
                     .clickable(role = Role.Button) { act.scan(ScanMode.DOCUMENT) }.testTag("home_scan"),
             ) {
                 // A small page with the blue edges the camera draws.
@@ -223,6 +228,23 @@ private fun Shortcuts(vm: AppViewModel, act: HomeActions) {
                     modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 10.dp, top = 110.dp),
                 )
             }
+        }
+        if (big) {
+            scan(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.weight(1f)) { Shortcut(Icons.Outlined.Badge, R.string.mode_id) { act.scan(ScanMode.ID) } }
+                Box(Modifier.weight(1f)) { Shortcut(Icons.Outlined.PhotoLibrary, R.string.home_photos, act.photos) }
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.weight(1f)) { Shortcut(Icons.Outlined.DocumentScanner, R.string.home_text) { act.scan(ScanMode.TEXT) } }
+                Box(Modifier.weight(1f)) { Shortcut(Icons.Outlined.PictureAsPdf, R.string.home_pdf, act.pdf) }
+            }
+            Row(Modifier.fillMaxWidth()) { LowShortcut(Icons.AutoMirrored.Outlined.MenuBook, R.string.mode_book) { act.scan(ScanMode.BOOK) } }
+            Row(Modifier.fillMaxWidth()) { LowShortcut(Icons.Outlined.Receipt, R.string.mode_long) { act.scan(ScanMode.LONG) } }
+            Row(Modifier.fillMaxWidth()) { LowShortcut(Icons.Outlined.Dashboard, R.string.home_tools) { vm.go(Tab.TOOLS) } }
+        } else {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            scan(Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                 Shortcut(Icons.Outlined.Badge, R.string.mode_id) { act.scan(ScanMode.ID) }
                 Shortcut(Icons.Outlined.PhotoLibrary, R.string.home_photos, act.photos)
@@ -236,6 +258,7 @@ private fun Shortcuts(vm: AppViewModel, act: HomeActions) {
             LowShortcut(Icons.AutoMirrored.Outlined.MenuBook, R.string.mode_book) { act.scan(ScanMode.BOOK) }
             LowShortcut(Icons.Outlined.Receipt, R.string.mode_long) { act.scan(ScanMode.LONG) }
             LowShortcut(Icons.Outlined.Dashboard, R.string.home_tools) { vm.go(Tab.TOOLS) }
+        }
         }
     }
 }

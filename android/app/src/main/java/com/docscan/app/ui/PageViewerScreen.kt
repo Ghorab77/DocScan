@@ -325,6 +325,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                     stringResource(R.string.delete_page_q), style = txt(19, FontWeight.SemiBold, Color.White),
                     modifier = Modifier.semantics { heading() },
                 )
+                Text(stringResource(R.string.cant_undo), style = txt(14, color = OnDark), modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     DarkSheetButton(stringResource(R.string.cancel), primary = false) { confirmDelete = false }
                     DarkSheetButton(stringResource(R.string.delete), primary = true, fill = ErrorText) { confirmDelete = false; vm.deletePage(page) }

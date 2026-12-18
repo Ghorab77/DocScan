@@ -1,5 +1,9 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
@@ -116,14 +120,14 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
                 Box {
                     val chosen = filter ?: if (autoLook) null else settings.defaultFilter
                     ValueRow(stringResource(R.string.default_look), if (chosen == null) stringResource(R.string.look_automatic) else filterLabel(chosen)) { filterMenu = true }
-                    DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.look_automatic)) }, onClick = {
-                            filter = null; settings.clearDefaultFilter(); filterMenu = false
-                            autoLook = true; settings.autoLook = true // "Automatic" means it
-                        })
-                        for (f in ScanFilter.entries) DropdownMenuItem(text = { Text(filterLabel(f)) }, onClick = {
-                            filter = f; settings.defaultFilter = f; filterMenu = false
-                        })
+                    if (filterMenu) PickerSheet(stringResource(R.string.default_look), { filterMenu = false }) {
+                        Column(Modifier.selectableGroup()) {
+                            ChoiceLine(stringResource(R.string.look_automatic), chosen == null) {
+                                filter = null; settings.clearDefaultFilter(); filterMenu = false
+                                autoLook = true; settings.autoLook = true // "Automatic" means it
+                            }
+                            for (f in ScanFilter.entries) ChoiceLine(filterLabel(f), chosen == f) { filter = f; settings.defaultFilter = f; filterMenu = false }
+                        }
                     }
                 }
                 Sep()
@@ -168,11 +172,13 @@ fun SettingsScreen(settings: AppSettings, vm: AppViewModel) {
             Section(stringResource(R.string.section_app)) {
                 Box {
                     ValueRow(stringResource(R.string.language), languageLabel(language)) { languageMenu = true }
-                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                        for (l in AppLanguage.choices) DropdownMenuItem(text = { Text(languageLabel(l)) }, onClick = {
-                            languageMenu = false
-                            (context as? Activity)?.let { AppLanguage.set(it, l) }
-                        })
+                    if (languageMenu) PickerSheet(stringResource(R.string.language), { languageMenu = false }) {
+                        Column(Modifier.selectableGroup()) {
+                            for (l in AppLanguage.choices) ChoiceLine(languageLabel(l), l == language) {
+                                languageMenu = false
+                                (context as? Activity)?.let { AppLanguage.set(it, l) }
+                            }
+                        }
                     }
                 }
                 Sep()
@@ -205,6 +211,18 @@ private fun languageLabel(language: String) = when (language) {
     else -> stringResource(R.string.language_system)
 }
 
+/** One answer in a picker sheet; the chosen one has a tick. */
+@Composable
+private fun ChoiceLine(label: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(RadiusElement)).selectable(on, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = txt(16, if (on) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.weight(1f))
+        if (on) Icon(Icons.Outlined.Check, null, tint = Accent)
+    }
+}
+
 @Composable
 private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var a by remember { mutableStateOf("") }
@@ -215,15 +233,17 @@ private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit,
         else -> null
     }
     val ok = if (confirm) a.length >= BACKUP_PASSWORD_MIN && a == b else a.isNotEmpty()
+    var shown by remember { mutableStateOf(false) }
+    val hidden = if (shown) VisualTransformation.None else PasswordVisualTransformation()
     PickerSheet(stringResource(R.string.backup_password_title), onDismiss, buttons = {
         SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
         SheetButton(stringResource(R.string.done), primary = true, enabled = ok) { onOk(a) }
     }) {
         Text(body, style = txt(14, color = Sub))
         OutlinedTextField(a, { a = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            visualTransformation = hidden, trailingIcon = { ShowPassword(shown) { shown = !shown } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            visualTransformation = hidden, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (error != null) Text(error, style = txt(13, color = ErrorText), modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
     }
 }
@@ -261,8 +281,9 @@ private fun ValueRow(label: String, value: String, chevron: Boolean = true, valu
         Modifier.fillMaxWidth().heightIn(min = 60.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = txt(16), modifier = Modifier.weight(1f))
-        Text(value, style = txt(16, color = valueColor))
+        Text(label, style = txt(16), modifier = Modifier.weight(1f).padding(end = 8.dp))
+        // At most half the row, so large text never squeezes the label into a column.
+        Text(value, style = txt(16, color = valueColor), textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f, fill = false))
         if (chevron && onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = Control)
     }
 }

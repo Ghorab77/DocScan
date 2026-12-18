@@ -1346,6 +1346,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     auto -> stringResource(R.string.cam_hold_steady)
                     else -> stringResource(R.string.cam_found)
                 }
+                // Said aloud only after the page has stayed in view a second, so a flicker does not repeat it.
+                val found = stringResource(R.string.cam_found)
+                var announce by remember { mutableStateOf("") }
+                LaunchedEffect(hint) { if (hint == found) { kotlinx.coroutines.delay(1_000); announce = found } else announce = "" }
+                Box(Modifier.size(1.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite; if (announce.isNotEmpty()) contentDescription = announce })
                 val hintSub = when {
                     turnHint -> stringResource(R.string.cam_turn_page_sub)
                     meter && waitSharp -> stringResource(R.string.cam_steady_sub)
@@ -1362,7 +1367,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (meter) 10.dp else 8.dp),
                     ) {
                         if (meter) SteadyMeter(if (turnHint && quad == null) 0 else steady)
-                        else Box(Modifier.size(8.dp).clip(CircleShape).background(if (quad != null || mode == ScanMode.LONG || mode == ScanMode.QR) Color(0xFF4ADE80) else Faint))
+                        else Box(Modifier.size(8.dp).clip(CircleShape).background(if (quad != null || mode == ScanMode.LONG || mode == ScanMode.QR) OnDarkSuccess else Faint))
                         Text(hint, style = txt(14, FontWeight.Medium, Color.White), textAlign = TextAlign.Center)
                     }
                     if (hintSub != null) Text(hintSub, style = txt(12, color = Color(0xFFC3CCD2)), textAlign = TextAlign.Center)
@@ -1691,7 +1696,7 @@ private fun SteadyMeter(level: Int) {
         for (i in 0 until 5) {
             Box(
                 Modifier.width(6.dp).height((8 + i * 3).dp).clip(RoundedCornerShape(2.dp))
-                    .background(if (i < level) Color(0xFF26A756) else Color(0x4DFFFFFF)),
+                    .background(if (i < level) OnDarkSuccess else Color(0x4DFFFFFF)),
             )
         }
     }

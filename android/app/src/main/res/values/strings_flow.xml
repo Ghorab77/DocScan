@@ -117,4 +117,21 @@
     <string name="signature_n">Signature %1$d</string>
     <string name="delete_signature">Delete signature %1$d</string>
     <string name="photo_phone_empty">The camera app sent no photo. Pick a photo size under HD to use DocScan’s camera.</string>
+    <string name="not_now">Not now</string>
+    <string name="cancel_selection">Cancel selection</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="markup_discard_q">Discard your changes?</string>
+    <string name="markup_discard_body">The marks you added on these pages will be lost.</string>
+    <string name="markup_discard">Discard</string>
+    <string name="markup_keep">Keep editing</string>
+    <string name="delete_signature_q">Delete this signature?</string>
+    <string name="cant_undo">This can’t be undone.</string>
+    <string name="delete_page">Delete page</string>
+    <string name="delete_pages">Delete pages</string>
+    <string name="edge_top">Top edge</string>
+    <string name="edge_right">Right edge</string>
+    <string name="edge_bottom">Bottom edge</string>
+    <string name="edge_left">Left edge</string>
+    <string name="watermark_empty">No text typed, so no watermark will be added.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.selection.toggleable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -224,7 +225,7 @@ fun DocumentScreen(
             if (doc.document.tagList.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in doc.document.tagList) {
                     Box(
-                        Modifier.height(28.dp).clip(RoundedCornerShape(RadiusElement)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusElement))
+                        Modifier.minimumInteractiveComponentSize().height(28.dp).clip(RoundedCornerShape(RadiusElement)).background(Card).border(1.dp, Line, RoundedCornerShape(RadiusElement))
                             .clickable { tagging = true }.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(tagLabel(t), style = txt(12, FontWeight.SemiBold, Muted)) }
@@ -274,11 +275,11 @@ fun DocumentScreen(
             if (selecting) Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
                 val some = chosen.isNotEmpty()
                 val tint = if (some) Muted else TextDisabled
-                NavItem(Icons.AutoMirrored.Outlined.NoteAdd, stringResource(R.string.new_document), tint) {
+                NavItem(Icons.AutoMirrored.Outlined.NoteAdd, stringResource(R.string.new_document), tint, enabled = some) {
                     if (some) { vm.extractPages(chosenInOrder(), context.getString(R.string.extract_title, doc.document.title)); endSelection() }
                 }
                 NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to), tint, enabled = some) { movingPages = true }
-                NavItem(Icons.Outlined.Dashboard, stringResource(R.string.collage), tint) {
+                NavItem(Icons.Outlined.Dashboard, stringResource(R.string.collage), tint, enabled = some) {
                     if (some) { vm.collage(id, chosenInOrder()); endSelection() }
                 }
                 NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled, enabled = some) { deletingPages = true }
@@ -358,9 +359,10 @@ fun DocumentScreen(
     if (deletingPages) SheetDialog(
         onDismissRequest = { deletingPages = false },
         title = { Text(pluralStringResource(R.plurals.delete_pages_q, chosen.size, chosen.size)) },
+        text = { Text(stringResource(R.string.cant_undo)) },
         confirmButton = {
             TextButton(onClick = { deletingPages = false; vm.deletePages(chosenInOrder()); endSelection() }) {
-                Text(stringResource(R.string.delete), color = ErrorText)
+                Text(stringResource(if (chosen.size == 1) R.string.delete_page else R.string.delete_pages), color = ErrorText)
             }
         },
         dismissButton = { TextButton(onClick = { deletingPages = false }) { Text(stringResource(R.string.cancel)) } },
@@ -406,9 +408,9 @@ private fun TagDialog(current: List<String>, onSave: (List<String>) -> Unit, onD
                     for (t in (options + selected).distinct()) {
                         val on = t in selected
                         Box(
-                            Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Ink else Color.White)
+                            Modifier.minimumInteractiveComponentSize().height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Ink else Color.White)
                                 .border(1.dp, if (on) Ink else Line, RoundedCornerShape(17.dp))
-                                .clickable { if (on) selected.remove(t) else selected.add(t) }.padding(horizontal = 14.dp),
+                                .toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { if (it) selected.add(t) else selected.remove(t) }.padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) { Text(tagLabel(t), style = txt(13, FontWeight.SemiBold, if (on) Color.White else Muted)) }
                     }

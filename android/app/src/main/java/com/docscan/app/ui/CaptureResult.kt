@@ -278,7 +278,7 @@ private fun Warning(title: Int, body: Int, tag: String) {
             .padding(horizontal = 14.dp, vertical = 12.dp).testTag(tag),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(22.dp), tint = Color(0xFFF5B53D))
+        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(22.dp), tint = OnDarkWarning)
         Column {
             Text(stringResource(title), style = txt(16, FontWeight.SemiBold, Color.White))
             Text(stringResource(body), style = txt(14, color = Faint), modifier = Modifier.padding(top = 2.dp))

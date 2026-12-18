@@ -331,7 +331,11 @@ internal fun CornerEditor(
                     stringResource(R.string.move_up) to Offset(0f, -0.02f), stringResource(R.string.move_down) to Offset(0f, 0.02f),
                     stringResource(R.string.move_left) to Offset(-0.02f, 0f), stringResource(R.string.move_right) to Offset(0.02f, 0f),
                 )
-                listOf(R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_right, R.string.corner_bottom_left).forEachIndexed { i, id ->
+                // Then the four edges (the middle points while flattening), reached the same way.
+                listOf(
+                    R.string.corner_top_left, R.string.corner_top_right, R.string.corner_bottom_right, R.string.corner_bottom_left,
+                    R.string.edge_top, R.string.edge_right, R.string.edge_bottom, R.string.edge_left,
+                ).forEachIndexed { i, id ->
                     val name = stringResource(id)
                     Box(
                         Modifier.align(AbsoluteAlignment.TopLeft)
@@ -356,8 +360,10 @@ internal fun CornerEditor(
         )
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                EdgeTool(Icons.Outlined.RotateLeft, R.string.edges_left, "edges_left") { turn(3) }
-                EdgeTool(Icons.Outlined.RotateRight, R.string.edges_right, "edges_right") { turn(1) }
+                // Left stays on the left in Arabic too: these are real directions.
+                val left: @Composable () -> Unit = { EdgeTool(Icons.Outlined.RotateLeft, R.string.edges_left, "edges_left") { turn(3) } }
+                val right: @Composable () -> Unit = { EdgeTool(Icons.Outlined.RotateRight, R.string.edges_right, "edges_right") { turn(1) } }
+                if (arabicUi) { right(); left() } else { left(); right() }
                 // One button: the whole photo, or back to the edges the app finds.
                 if (whole()) EdgeTool(Icons.Outlined.CropFree, R.string.auto, "edges_auto") { findEdges() }
                 else EdgeTool(Icons.Outlined.Fullscreen, R.string.edges_whole, "edges_whole") { setCorners(Quad.FULL) }

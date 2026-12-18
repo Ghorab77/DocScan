@@ -1,5 +1,7 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -131,7 +133,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                     style = txt(13, color = Sub), modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (f in formats) {
                     val on = f.format == picked
                     Row(
@@ -148,7 +150,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                             Text(stringResource(f.desc), style = txt(12, color = Sub))
                         }
                         Box(
-                            Modifier.size(20.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) Accent else Color(0xFFC9CDD5), CircleShape)
+                            Modifier.size(20.dp).clip(CircleShape).border(if (on) 6.dp else 2.dp, if (on) Accent else Control, CircleShape)
                         )
                     }
                 }
@@ -167,9 +169,10 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                 }
                 if (usesImages) {
                     Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The whole row is the switch, so it is read out with its name.
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).toggleable(marked, role = androidx.compose.ui.semantics.Role.Switch) { marked = it }.testTag("watermark_switch"), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.watermark), style = txt(15), modifier = Modifier.weight(1f))
-                        Switch(marked, { marked = it }, colors = switchColors(), modifier = Modifier.testTag("watermark_switch"))
+                        Switch(marked, null, colors = switchColors())
                     }
                     if (marked) OutlinedTextField(
                         watermark, { watermark = it }, label = { Text(stringResource(R.string.watermark_text)) }, singleLine = true,
@@ -188,15 +191,16 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                         ) { paper = it }
                     }
                     Box(Modifier.fillMaxWidth().size(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).toggleable(locked, role = androidx.compose.ui.semantics.Role.Switch) { locked = it }, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.password_protect), style = txt(15), modifier = Modifier.weight(1f))
-                        Switch(locked, { locked = it }, colors = switchColors())
+                        Switch(locked, null, colors = switchColors())
                     }
                     if (locked) OutlinedTextField(
                         password, { password = it }, label = { Text(stringResource(R.string.password)) }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (passwordShown) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = { ShowPassword(passwordShown) { passwordShown = !passwordShown } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        isError = passwordTooShort,
+                        isError = passwordTooShort && password.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("pdf_password"),
                     )
                 }
@@ -240,6 +244,10 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                 passwordTooShort -> Text(
                     stringResource(R.string.pdf_password_short, PDF_PASSWORD_MIN), style = txt(12, color = ErrorText),
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag("pdf_password_hint"),
+                )
+                usesImages && marked && watermark.isBlank() -> Text(
+                    stringResource(R.string.watermark_empty), style = txt(12, color = Sub),
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
                 savers[picked] != null -> Text(
                     stringResource(R.string.save_to_phone_note), style = txt(12, color = Sub),

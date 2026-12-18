@@ -162,13 +162,19 @@ internal fun FilesTab(documents: List<DocumentWithPages>?, files: Files, vm: App
                 IconButton({ vm.searching = true }, Modifier.testTag("files_search")) { Icon(Icons.Outlined.Search, stringResource(R.string.home_search), tint = Ink) }
             }
         }
-        if (!vm.searching && !files.selecting && folder == null) Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf)
-            FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos)
-            FileAction(Icons.Outlined.CreateNewFolder, R.string.new_folder) { newFolder = true }
+        // Large text: the three stand on top of each other, so no word breaks in two.
+        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        if (!vm.searching && !files.selecting && folder == null) {
+            val around = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)
+            if (big) Column(around, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf) }
+                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos) }
+                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.CreateNewFolder, R.string.new_folder) { newFolder = true } }
+            } else Row(around.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf)
+                FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos)
+                FileAction(Icons.Outlined.CreateNewFolder, R.string.new_folder) { newFolder = true }
+            }
         } else Box(Modifier.height(12.dp))
         Column(Modifier.weight(1f).fillMaxWidth().clip(SheetShape).background(Card)) {
             Controls(files, all, shown.size, vm)
@@ -255,7 +261,7 @@ private fun Controls(files: Files, all: List<DocumentWithPages>, count: Int, vm:
             )
         }
         IconButton({ if (files.selecting) files.endSelection() else files.selecting = true }, enabled = count > 0) {
-            Icon(Icons.Outlined.CheckBox, stringResource(R.string.files_select), tint = if (count > 0) Ink else TextDisabled)
+            Icon(Icons.Outlined.CheckBox, stringResource(if (files.selecting) R.string.cancel_selection else R.string.files_select), tint = if (count > 0) Ink else TextDisabled)
         }
     }
 }
@@ -273,13 +279,17 @@ internal fun SearchField(value: String, onChange: (String) -> Unit, hint: String
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Outlined.Search, null, tint = Sub)
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) Text(hint, style = txt(16, color = Sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicTextField(
-                    value, onChange, singleLine = true, textStyle = txt(16), cursorBrush = SolidColor(Accent),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("search_field"),
-                )
-            }
+            // The hint lives inside the field, so a screen reader hears the field and its name as one.
+            BasicTextField(
+                value, onChange, singleLine = true, textStyle = txt(16), cursorBrush = SolidColor(Accent),
+                modifier = Modifier.weight(1f).focusRequester(focus).testTag("search_field"),
+                decorationBox = { field ->
+                    Box {
+                        if (value.isEmpty()) Text(hint, style = txt(16, color = Sub), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        field()
+                    }
+                },
+            )
         }
     }
 }
@@ -384,7 +394,8 @@ private fun DocTile(doc: DocumentWithPages, files: Files, onClick: () -> Unit) {
     val store = remember { PageStore(context) }
     val first = doc.orderedPages.firstOrNull()
     Column(Modifier.testTag("doc_card").clip(RoundedCornerShape(RadiusElement)).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.76f).clip(RoundedCornerShape(RadiusElement)).border(1.dp, Line, RoundedCornerShape(RadiusElement))) {
+        val picked = files.selecting && doc.document.id in files.chosen
+        Box(Modifier.fillMaxWidth().aspectRatio(0.76f).clip(RoundedCornerShape(RadiusElement)).border(if (picked) 3.dp else 1.dp, if (picked) Accent else Line, RoundedCornerShape(RadiusElement))) {
             if (first != null) FileImage(store.thumb(first.id), first.version, Modifier.fillMaxSize())
             if (files.selecting) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Tick(doc.document.id in files.chosen) }
         }
@@ -397,28 +408,28 @@ private fun DocTile(doc: DocumentWithPages, files: Files, onClick: () -> Unit) {
 @Composable
 fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    SheetDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("doc_name"))
+    PickerSheet(
+        title, onDismiss,
+        buttons = {
+            SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
+            SheetButton(stringResource(R.string.save), primary = true, enabled = name.isNotBlank()) { onSave(name.trim()) }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    ) {
+        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("doc_name"))
+    }
 }
 
 /** Asks for a folder name. */
 @Composable
 fun FolderNameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    SheetDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.folder_name)) }, singleLine = true, modifier = Modifier.testTag("folder_name"))
+    PickerSheet(
+        title, onDismiss,
+        buttons = {
+            SheetButton(stringResource(R.string.cancel), onClick = onDismiss)
+            SheetButton(stringResource(R.string.save), primary = true, enabled = name.isNotBlank()) { onSave(name.trim()) }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim()) }) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+    ) {
+        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.folder_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("folder_name"))
+    }
 }

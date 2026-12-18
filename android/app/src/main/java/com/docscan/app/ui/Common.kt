@@ -1,5 +1,7 @@
 package com.docscan.app.ui
 
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.ui.semantics.heading
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -100,6 +102,8 @@ val DarkNeutral = Color(0xFF243038)    // quiet buttons on ink
 val DarkLine = Color(0xFF45535C)       // borders on ink
 val OnDark = Color(0xFFE8EDF0)         // text on ink
 val Faint = Color(0xFFA9B4BC)          // second text on ink; dark surfaces only
+val OnDarkSuccess = Color(0xFF4ADE80) // "found" and "steady" on the camera's ink
+val OnDarkWarning = Color(0xFFF5B53D) // a warning on ink
 val LiveEdge = Color(0xFF4C9BFF)       // the page's outline and the scanning light
 val Danger = Color(0xFFF5394F)         // --color-error (dark)
 
@@ -380,6 +384,17 @@ fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, enabled: Bo
 @Composable
 internal fun localNumber(n: Int): String =
     java.text.NumberFormat.getIntegerInstance(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(n)
+
+/** The eye at the end of a password field. */
+@Composable
+internal fun ShowPassword(shown: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick) {
+        Icon(
+            if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            stringResource(if (shown) R.string.hide_password else R.string.show_password), tint = Sub,
+        )
+    }
+}
 
 /** The app's switch colours: blue when on, plain grey when off. */
 @Composable

@@ -1,5 +1,8 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.offset
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -131,10 +134,23 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
         }
     }
 
+    var leaving by remember { mutableStateOf(false) }
+    // Marks not yet saved are not thrown away by one tap.
+    fun edited() = pages.any { p -> marks[p.id]?.let { Mark.listToJson(it) != Mark.listToJson(Mark.listFromJson(p.markup)) } == true }
+    val changed = edited()
+    BackHandler(changed) { leaving = true }
+    if (leaving) SheetDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text(stringResource(R.string.markup_discard_q)) },
+        text = { Text(stringResource(R.string.markup_discard_body)) },
+        confirmButton = { TextButton(onClick = { leaving = false; vm.back() }) { Text(stringResource(R.string.markup_discard), color = ErrorText) } },
+        dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.markup_keep)) } },
+    )
+
     Column(Modifier.fillMaxSize().background(Night)) {
         Header(
             stringResource(if (sign) R.string.sign else R.string.redact), dark = true,
-            start = { LinkButton(stringResource(R.string.cancel), Color.White) { vm.back() } },
+            start = { LinkButton(stringResource(R.string.cancel), Color.White) { if (edited()) leaving = true else vm.back() } },
             end = {
                 PillButton(stringResource(R.string.done)) {
                     // A signature chosen a moment ago may not be placed yet (page still loading): place it now.
@@ -306,7 +322,8 @@ fun DarkButton(
     enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit,
 ) {
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (selected) Accent else DarkTile).clickable(enabled = enabled, onClick = onClick),
+        modifier.height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(if (selected) Accent else DarkTile)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { if (selected) this.selected = true },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (enabled) Color.White else Color(0x66FFFFFF)
@@ -325,6 +342,16 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
     var ids by remember { mutableStateOf(vm.signatures()) }
     var drawing by remember { mutableStateOf(ids.isEmpty()) }
     var saving by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<String?>(null) }
+    removing?.let { id ->
+        SheetDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.delete_signature_q)) },
+            text = { Text(stringResource(R.string.cant_undo)) },
+            confirmButton = { TextButton(onClick = { removing = null; vm.deleteSignature(id); ids = vm.signatures() }) { Text(stringResource(R.string.delete), color = ErrorText) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     if (drawing) {
         // Once Save is tapped the signature is on its way: ignore Cancel/Back and further taps.
         SignaturePad(saving = saving, onCancel = { if (!saving) { if (ids.isEmpty()) onDismiss() else drawing = false } }) { bmp ->
@@ -346,7 +373,7 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
                         // A full-size target around the small cross: it deletes for good.
                         Box(
                             Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).size(48.dp)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { vm.deleteSignature(id); ids = vm.signatures() },
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { removing = id },
                             contentAlignment = Alignment.TopEnd,
                         ) { Icon(Icons.Outlined.Close, stringResource(R.string.delete_signature, n + 1), Modifier.padding(8.dp).size(18.dp), tint = Sub) }
                     }

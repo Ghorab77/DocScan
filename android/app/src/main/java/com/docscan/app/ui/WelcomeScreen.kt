@@ -116,7 +116,7 @@ fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit
             ) {
                 // Dark behind the word: on the last slide it lies over white paper.
                 Text(
-                    stringResource(R.string.skip), style = txt(14, FontWeight.SemiBold, Color.White),
+                    stringResource(if (last) R.string.not_now else R.string.skip), style = txt(14, FontWeight.SemiBold, Color.White),
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Night.copy(alpha = 0.72f)).padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
