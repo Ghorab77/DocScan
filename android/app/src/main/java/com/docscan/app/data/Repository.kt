@@ -141,6 +141,7 @@ class Repository private constructor(private val context: Context) {
     val turning: StateFlow<Set<String>> = _turning
 
     init {
+        rescuePhonePhoto() // before the cleanup below, which keeps only what is listed
         // Photos left behind when the app was closed, except those of a scan that can still be continued.
         val old = System.currentTimeMillis() - 2_000
         scope.launch(Dispatchers.IO) { KeptScan.sweep(captureDir(), old) }
