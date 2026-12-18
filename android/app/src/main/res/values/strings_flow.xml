@@ -66,7 +66,7 @@
     <string name="edges_title">Set the edges</string>
     <string name="edges_left">Left</string>
     <string name="edges_right">Right</string>
-    <string name="edges_whole">Whole photo</string>
+    <string name="edges_whole">All</string>
     <string name="edges_finding">Finding the edges</string>
     <string name="compare">Compare with the photo</string>
     <string name="compare_on">Photo before cleaning</string>
@@ -141,4 +141,6 @@
     <string name="blackout_text">Black out text…</string>
     <string name="blackout_text_title">Choose the lines to black out</string>
     <string name="blackout_text_none">No readable text on this page yet.</string>
+    <string name="to_word">To Word</string>
+    <string name="to_excel">To Excel</string>
 </resources>

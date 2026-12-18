@@ -100,8 +100,8 @@
     <string name="crop">قص</string>
     <string name="rotate">تدوير</string>
     <string name="redact">إخفاء</string>
-    <string name="filter_original">الأصل</string>
-    <string name="filter_magic">ساطع</string>
+    <string name="filter_original">الأصلي</string>
+    <string name="filter_magic">سحري</string>
     <string name="filter_gray">رمادي</string>
     <string name="filter_bw">أبيض وأسود</string>
 

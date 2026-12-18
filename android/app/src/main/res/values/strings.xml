@@ -93,8 +93,8 @@
     <string name="rotate">Turn</string>
     <string name="redact">Redact</string>
     <string name="filter_original">Original</string>
-    <string name="filter_magic">Bright</string>
-    <string name="filter_gray">Grey</string>
+    <string name="filter_magic">Magic Color</string>
+    <string name="filter_gray">Grayscale</string>
     <string name="filter_bw">B&amp;W</string>
 
     <!-- Crop -->

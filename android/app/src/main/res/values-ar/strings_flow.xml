@@ -66,7 +66,7 @@
     <string name="edges_title">حدد الحواف</string>
     <string name="edges_left">يسار</string>
     <string name="edges_right">يمين</string>
-    <string name="edges_whole">الصورة كلها</string>
+    <string name="edges_whole">الكل</string>
     <string name="edges_finding">جارٍ تحديد الحواف</string>
     <string name="compare">قارن بالصورة</string>
     <string name="compare_on">الصورة قبل التنظيف</string>
@@ -153,4 +153,6 @@
     <string name="blackout_text">تظليل نص…</string>
     <string name="blackout_text_title">اختر الأسطر المراد تظليلها</string>
     <string name="blackout_text_none">لا يوجد نص مقروء في هذه الصفحة بعد.</string>
+    <string name="to_word">إلى Word</string>
+    <string name="to_excel">إلى Excel</string>
 </resources>

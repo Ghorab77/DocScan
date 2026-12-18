@@ -293,7 +293,8 @@ fun DocumentScreen(
             ) {
                 NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onClick = onAddPages)
                 NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, onClick = edit)
-                NavItem(Icons.Outlined.Description, stringResource(R.string.text), Ink) { vm.open(Screen.Text(id, null)) }
+                NavItem(Icons.Outlined.Description, stringResource(R.string.to_word), Ink) { vm.shareAs(id, ExportFormat.DOCX) }
+                NavItem(Icons.Outlined.TableChart, stringResource(R.string.to_excel), Ink) { vm.shareAs(id, ExportFormat.XLSX) }
                 Spacer(Modifier.width(4.dp))
                 PrimaryButton(stringResource(R.string.share), Modifier.weight(1.9f).testTag("doc_share"), icon = if (LocalDensity.current.fontScale <= 1.15f) Icons.Outlined.IosShare else null) { vm.sharing = id }
             }
