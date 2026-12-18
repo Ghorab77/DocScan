@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -126,6 +128,8 @@ class Repository private constructor(private val context: Context) {
     private val ocrDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     /** Pages whose direction the person settled on the result screen (NewPage.placed): never turned automatically. */
+    /** One edit of a page at a time, so two never write the same files. */
+    private val pageLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val placedPages: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val _ocrQueue = MutableStateFlow<Set<String>>(emptySet())
@@ -137,7 +141,6 @@ class Repository private constructor(private val context: Context) {
     val turning: StateFlow<Set<String>> = _turning
 
     init {
-        runCatching { rescuePhonePhoto() }.onFailure { Log.w("DocScan", "phone camera photo lost", it) }
         // Photos left behind when the app was closed, except those of a scan that can still be continued.
         val old = System.currentTimeMillis() - 2_000
         scope.launch(Dispatchers.IO) { KeptScan.sweep(captureDir(), old) }
@@ -173,7 +176,8 @@ class Repository private constructor(private val context: Context) {
     }
 
     /** Android ended the app while the phone's camera was open: its photo joins the scan that is offered back. */
-    private fun rescuePhonePhoto() {
+    fun rescuePhonePhoto() = runCatching { rescue() }.onFailure { Log.w("DocScan", "phone camera photo lost", it) }
+    private fun rescue() {
         val file = File(captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
         if (!takePhonePhoto(file)) return
         val kept = KeptScan.read(captureDir())
@@ -375,7 +379,7 @@ class Repository private constructor(private val context: Context) {
     /** Puts the chosen pages side by side on one new A4 page at the end of [docId]. */
     suspend fun collage(docId: Long, pageIds: List<String>): Long? = withContext(Dispatchers.IO) {
         val pages = pageIds.mapNotNull { dao.page(it) }.sortedBy { it.position }
-        val bitmaps = pages.mapNotNull { ImageProcessor.decodeFile(store.rendered(it.id))?.let { b -> ImageProcessor.capSize(b, 1600) } }
+        val bitmaps = pages.mapNotNull { ImageProcessor.decodeFile(store.rendered(it.id), 1600) }
         if (bitmaps.isEmpty()) return@withContext null
         val sheet = com.docscan.app.image.Composer.collage(bitmaps)
         addPages(docId, listOf(NewPage(saveCapture(sheet), null)), filter = ScanFilter.ORIGINAL)
@@ -407,34 +411,38 @@ class Repository private constructor(private val context: Context) {
     /** Removes the folder; its documents go back to the main list (nothing is deleted). */
     suspend fun deleteFolder(name: String) = withContext(Dispatchers.IO) {
         settings.folders = settings.folders - name
-        dao.allDocuments().filter { it.document.folder == name }.forEach { dao.updateDocument(it.document.copy(folder = "")) }
+        dao.moveFolder(name, "")
     }
 
     fun enqueueOcr(pageId: String) {
         if (pageId in _ocrQueue.value) return
         _ocrQueue.update { it + pageId }
         scope.launch(ocrDispatcher) {
+            var again = false
             try {
                 val page = dao.page(pageId) ?: return@launch
+                var readVersion = page.version
                 var bitmap = ImageProcessor.decodeFinished(store.rendered(pageId)) ?: return@launch
                 val engine = OcrEngine.get(context)
                 // First read only: a sideways or upside-down page is turned upright (plan step 13).
                 if (page.ocrJson == null && settings.autoRotate && page.rotation == 0 && pageId !in placedPages) {
                     val turns = engine.uprightTurns(bitmap)
-                    if (turns != 0) turnUpright(page, turns)?.let { bitmap = it }
+                    if (turns != 0) turnUpright(page, turns)?.let { bitmap = it; readVersion = page.version + 1 }
                 }
                 _turning.update { it - pageId }
                 val lines = engine.recognize(bitmap)
                 val docId = dao.page(pageId)?.documentId ?: return@launch
                 val text = lines.joinToString("\n") { it.text }
                 // Write the text alone: writing the whole page row would undo an edit made meanwhile.
-                dao.setPageText(pageId, text, lines.toJson())
+                // Only for the picture that was read: an edit made meanwhile (a black box) reads the page again.
+                if (dao.setPageTextAt(pageId, text, lines.toJson(), readVersion) == 0) { again = true; return@launch }
                 autoTag(docId, text)
             } catch (t: Throwable) {
                 Log.e("DocScan", "OCR failed", t)
             } finally {
                 _ocrQueue.update { it - pageId }
                 _turning.update { it - pageId }
+                if (again) enqueueOcr(pageId)
             }
         }
     }
@@ -482,10 +490,10 @@ class Repository private constructor(private val context: Context) {
     private val contractWords = listOf("agreement", "contract", "the parties", "party", "عقد", "اتفاقية", "الطرف", "الطرفان")
 
     private suspend fun autoTag(docId: Long, text: String) {
-        val t = text.lowercase()
+        val t = SearchText.fold(text)
         val add = buildList {
-            if (receiptWords.count { it in t } >= 2) add(Tags.RECEIPTS)
-            if (contractWords.count { it in t } >= 2) add(Tags.CONTRACTS)
+            if (receiptWords.count { SearchText.fold(it) in t } >= 2) add(Tags.RECEIPTS)
+            if (contractWords.count { SearchText.fold(it) in t } >= 2) add(Tags.CONTRACTS)
         }
         if (add.isNotEmpty()) addTags(docId, add)
     }
@@ -507,44 +515,51 @@ class Repository private constructor(private val context: Context) {
      * Renders [page] and saves it. The row in hand may be older than text read in the background
      * since, so that text is kept unless [keepText] is false (redactions drop it on purpose).
      */
-    private suspend fun rerender(page: PageEntity, readText: Boolean, keepText: Boolean = true) {
-        // A page from before clean-up existed gets the current setting, so its edit views match.
-        val cleanup = page.cleanup ?: (if (settings.autoClean) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
-        val updated = page.copy(version = page.version + 1, cleanup = cleanup)
-        ImageProcessor.renderFiles(store, updated, clean = settings.autoClean)
-        val now = if (keepText) dao.page(page.id) else null
-        dao.updatePage(if (now == null) updated else updated.copy(ocrText = now.ocrText, ocrJson = now.ocrJson))
-        dao.touch(page.documentId)
-        if (readText && (page.ocrJson != null || settings.autoOcr)) enqueueOcr(page.id)
+    private suspend fun rerender(id: String, readText: Boolean, keepText: Boolean = true, change: (PageEntity) -> PageEntity) {
+        pageLocks.getOrPut(id) { Mutex() }.withLock {
+            // The row as it is now, not the one the screen held: two quick taps must both count.
+            val page = change(dao.page(id) ?: return) // deleted meanwhile
+            // A page from before clean-up existed gets the current setting, so its edit views match.
+            val cleanup = page.cleanup ?: (if (settings.autoClean) com.docscan.app.image.Cleanup.Options.ALL else com.docscan.app.image.Cleanup.Options.NONE).encode()
+            val updated = page.copy(version = page.version + 1, cleanup = cleanup)
+            ImageProcessor.renderFiles(store, updated, clean = settings.autoClean)
+            val now = if (keepText) dao.page(page.id) else null
+            dao.updatePage(if (now == null) updated else updated.copy(ocrText = now.ocrText, ocrJson = now.ocrJson))
+            dao.touch(page.documentId)
+            if (readText && (page.ocrJson != null || settings.autoOcr)) enqueueOcr(page.id)
+        }
     }
 
     suspend fun setFilter(page: PageEntity, filter: ScanFilter) = withContext(Dispatchers.Default) {
-        rerender(page.copy(filter = filter.name), readText = false)
+        rerender(page.id, readText = false) { it.copy(filter = filter.name) }
     }
 
     /** The clean-up fixes allowed on one page (design 4.6). */
     suspend fun setCleanup(page: PageEntity, options: com.docscan.app.image.Cleanup.Options) = withContext(Dispatchers.Default) {
-        rerender(page.copy(cleanup = options.encode()), readText = true)
+        rerender(page.id, readText = true) { it.copy(cleanup = options.encode()) }
     }
 
     suspend fun setAdjust(page: PageEntity, brightness: Int, contrast: Int) = withContext(Dispatchers.Default) {
-        rerender(page.copy(brightness = brightness.coerceIn(-100, 100), contrast = contrast.coerceIn(-100, 100)), readText = true)
+        rerender(page.id, readText = true) { it.copy(brightness = brightness.coerceIn(-100, 100), contrast = contrast.coerceIn(-100, 100)) }
     }
 
     suspend fun rotate(page: PageEntity) = withContext(Dispatchers.Default) {
-        val marks = Mark.listFromJson(page.markup).map { it.rotatedClockwise() }
-        rerender(page.copy(rotation = (page.rotation + 1) % 4, markup = Mark.listToJson(marks)), readText = true)
+        rerender(page.id, readText = true) { p ->
+            p.copy(rotation = (p.rotation + 1) % 4, markup = Mark.listToJson(Mark.listFromJson(p.markup).map { it.rotatedClockwise() }))
+        }
     }
 
     suspend fun setQuad(page: PageEntity, quad: Quad?) = withContext(Dispatchers.Default) {
-        rerender(page.copy(quad = quad?.toJson()), readText = true)
+        rerender(page.id, readText = true) { it.copy(quad = quad?.toJson()) }
     }
 
     /** New corners and [quarters] quarter turns clockwise, in one go. */
     suspend fun setShape(page: PageEntity, quad: Quad?, quarters: Int) = withContext(Dispatchers.Default) {
-        var marks = Mark.listFromJson(page.markup)
-        repeat(quarters.mod(4)) { marks = marks.map { it.rotatedClockwise() } }
-        rerender(page.copy(quad = quad?.toJson(), rotation = (page.rotation + quarters).mod(4), markup = Mark.listToJson(marks)), readText = true)
+        rerender(page.id, readText = true) { p ->
+            var marks = Mark.listFromJson(p.markup)
+            repeat(quarters.mod(4)) { marks = marks.map { it.rotatedClockwise() } }
+            p.copy(quad = quad?.toJson(), rotation = (p.rotation + quarters).mod(4), markup = Mark.listToJson(marks))
+        }
     }
 
     /**
@@ -565,7 +580,7 @@ class Repository private constructor(private val context: Context) {
         store.source(page.id).copyTo(kept, overwrite = true)
         quadOf(kept).writeText(page.quad ?: "")
         ImageProcessor.save(ImageProcessor.rotate(flat, -turn), store.source(page.id), 95)
-        rerender(page.copy(quad = null), readText = true)
+        rerender(page.id, readText = true) { it.copy(quad = null) }
         true
     }
 
@@ -592,7 +607,7 @@ class Repository private constructor(private val context: Context) {
         kept.copyTo(store.source(page.id), overwrite = true)
         kept.delete(); quadFile.delete()
         val current = dao.page(page.id) ?: return@withContext false
-        rerender(current.copy(quad = quad), readText = true)
+        rerender(page.id, readText = true) { it.copy(quad = quad) }
         true
     }
 
@@ -604,9 +619,9 @@ class Repository private constructor(private val context: Context) {
         val updated = page.copy(markup = Mark.listToJson(marks))
         if (hasRedactions || hadRedactions) {
             // Drop old text right away so nothing under a black box is exported before it is read again.
-            rerender(updated.copy(ocrText = "", ocrJson = null), readText = false, keepText = false)
+            rerender(page.id, readText = false, keepText = false) { it.copy(markup = updated.markup, ocrText = "", ocrJson = null) }
             enqueueOcr(page.id)
-        } else rerender(updated, readText = false)
+        } else rerender(page.id, readText = false) { it.copy(markup = updated.markup) }
     }
 
     suspend fun saveSignature(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
@@ -640,8 +655,9 @@ class Repository private constructor(private val context: Context) {
     }
 
     suspend fun deleteDocument(docId: Long) = withContext(Dispatchers.IO) {
-        dao.document(docId)?.pages?.forEach { store.delete(it.id) }
+        val ids = dao.document(docId)?.pages?.map { it.id }.orEmpty()
         dao.deleteDocument(docId)
+        ids.forEach { store.delete(it) } // after the rows: a crash in between leaves files, never rows without files
     }
 
     suspend fun exportBackup(password: String, target: Uri) = withContext(Dispatchers.IO) { backup.export(password, target) }

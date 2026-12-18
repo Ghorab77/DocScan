@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.selectable
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.widget.Toast
@@ -136,7 +137,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(RadiusContainer)).background(Card)
                             .border(if (on) 2.dp else 1.dp, if (on) Accent else Line, RoundedCornerShape(RadiusContainer))
-                            .clickable { picked = f.format }.padding(horizontal = 14.dp, vertical = 10.dp),
+                            .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) { picked = f.format }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(RadiusElement)).background(f.tint), contentAlignment = Alignment.Center) {
@@ -220,17 +221,17 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
             if (picked == ExportFormat.IMAGES) SecondaryButton(
                 if (saveToPhotos.working()) stringResource(R.string.preparing) else stringResource(R.string.save_to_photos),
                 Modifier.fillMaxWidth(), icon = Icons.Outlined.Download,
-            ) { if (!saveToPhotos.working()) saveToPhotos.run(doc, quality) }
+            ) { if (!saveToPhotos.working() && !working) saveToPhotos.run(doc, quality) }
             PrimaryButton(
                 if (working) stringResource(R.string.preparing) else stringResource(row.share),
                 Modifier.fillMaxWidth(),
                 icon = Icons.Outlined.IosShare,
-                enabled = !working && !passwordTooShort,
+                enabled = !working && !passwordTooShort && !saveToPhotos.working(),
             ) {
                 working = true
                 scope.launch {
                     vm.export(doc, picked, options())
-                        .onSuccess { context.startActivity(it) }
+                        .onSuccess { i -> runCatching { context.startActivity(i) }.onFailure { Toast.makeText(context, context.getString(R.string.export_failed, ""), Toast.LENGTH_LONG).show() } }
                         .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
                     working = false
                 }

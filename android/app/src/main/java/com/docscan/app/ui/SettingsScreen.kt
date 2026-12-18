@@ -1,5 +1,7 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.app.Activity
@@ -221,7 +223,7 @@ private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (confirm) OutlinedTextField(b, { b = it }, label = { Text(stringResource(R.string.password_repeat)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        if (error != null) Text(error, style = txt(13, color = ErrorText))
+        if (error != null) Text(error, style = txt(13, color = ErrorText), modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
     }
 }
 

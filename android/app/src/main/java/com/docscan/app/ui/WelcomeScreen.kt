@@ -91,7 +91,8 @@ fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit
             HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Large text needs the room more than the picture does.
-                    val art = maxHeight * if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 0.5f else 0.6f
+                    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    val art = maxHeight * when { scale > 1.6f -> 0.34f; scale > 1.3f -> 0.5f; else -> 0.6f }
                     // Scrolls as a whole when large text or a phone held sideways leaves too little room.
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         Box(Modifier.fillMaxWidth().height(art).clipToBounds()) { Art(i, active = pager.currentPage == i) }

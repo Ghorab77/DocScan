@@ -56,7 +56,7 @@ class Backup(private val context: Context, private val dao: DocDao, private val 
         val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val (encKey, macKey) = keys(password, salt, rounds)
         val mac = Mac.getInstance("HmacSHA256").apply { init(macKey) }
-        val raw = context.contentResolver.openOutputStream(target, "w") ?: error("Cannot write the backup file")
+        val raw = context.contentResolver.openOutputStream(target, "wt") ?: error("Cannot write the backup file")
         raw.use { fileOut ->
             val header = magic + salt + iv
             fileOut.write(header); mac.update(header)

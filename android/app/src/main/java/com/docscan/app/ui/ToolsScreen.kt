@@ -242,7 +242,9 @@ private fun ColumnScope.Tools(section: Section, onPick: (Tool) -> Unit) {
     val tools = Tool.entries.filter { it.group == section }
     Text(stringResource(section.label), style = txt(14, FontWeight.SemiBold, Sub), modifier = Modifier.padding(top = 20.dp, bottom = 8.dp).semantics { heading() })
     val tiles = section == Section.SCAN || section == Section.EDIT
-    val across = if (tiles) 4 else 2
+    // Large text: fewer per row, so a tool's name is never broken in the middle of a word.
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val across = if (tiles) (if (big) 2 else 4) else (if (big) 1 else 2)
     for (line in tools.chunked(across)) Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (tiles) 4.dp else 8.dp),
     ) {

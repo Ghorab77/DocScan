@@ -19,8 +19,12 @@ if [ "$CUR" != "$LOCALE" ]; then
   adb root >/dev/null; sleep 3; adb wait-for-device
   adb shell setprop persist.sys.locale "$LOCALE"
   adb reboot
-  sleep 10
+  # Wait for the old start to end: until then sys.boot_completed still says 1.
+  for _ in $(seq 60); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || break; sleep 1
+  done
   wait_boot
+  adb shell input keyevent 82 || true; adb shell wm dismiss-keyguard || true # the runner unlocked only the first start
   [ "$(adb shell getprop persist.sys.locale | tr -d '\r')" = "$LOCALE" ] || { echo "::error::$NAME: could not set language $LOCALE"; exit 1; }
 fi
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done

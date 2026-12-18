@@ -120,15 +120,16 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
                 }
                 Box(
                     Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(RadiusContainer)).background(Accent)
-                        .clickable(enabled = !working) {
-                            if (!tableTab) {
+                        .clickable(enabled = !working, role = androidx.compose.ui.semantics.Role.Button) {
+                            // A very long text does not fit through Android as text: it goes as a .txt file instead.
+                            if (!tableTab && text.length <= 100_000) {
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                                context.startActivity(Intent.createChooser(send, null))
+                                runCatching { context.startActivity(Intent.createChooser(send, null)) }
                             } else {
                                 working = true
                                 scope.launch {
-                                    vm.export(doc, ExportFormat.XLSX, ExportOptions())
-                                        .onSuccess { context.startActivity(it) }
+                                    vm.export(doc, if (tableTab) ExportFormat.XLSX else ExportFormat.TEXT, ExportOptions())
+                                        .onSuccess { runCatching { context.startActivity(it) } }
                                         .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
                                     working = false
                                 }
@@ -147,7 +148,7 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
 @Composable
 private fun TextBody(texts: List<String>, headers: Boolean) {
     val lines = texts.flatMapIndexed { i, t ->
-        (if (headers) listOf("§" + (i + 1)) else emptyList()) + t.lines().filter { it.isNotBlank() }
+        (if (headers) listOf("\u0000" + (i + 1)) else emptyList()) + t.lines().filter { it.isNotBlank() }
     }
     if (texts.all { it.isBlank() }) {
         Text(stringResource(R.string.no_text), style = txt(15, color = Sub), modifier = Modifier.padding(20.dp))
@@ -156,7 +157,7 @@ private fun TextBody(texts: List<String>, headers: Boolean) {
     SelectionContainer {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (line in lines) {
-                if (line.startsWith("§")) Text(
+                if (line.startsWith("\u0000")) Text(
                     stringResource(R.string.page_n, line.drop(1).toInt()), style = txt(12, FontWeight.SemiBold, Accent),
                     modifier = Modifier.padding(top = 8.dp),
                 ) else Text(

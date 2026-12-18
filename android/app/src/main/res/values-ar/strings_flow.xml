@@ -60,7 +60,7 @@
     <string name="mode_single">صفحة</string>
     <string name="mode_batch">عدة صفحات</string>
     <string name="help_batch">صوّر صفحة بعد صفحة، ثم اضغط تم.</string>
-    <string name="cam_found">تم العثور على الورقة</string>
+    <string name="cam_found">تم العثور على الصفحة</string>
     <string name="cam_all_modes">كل الأوضاع</string>
     <string name="cam_photos">الصور</string>
     <string name="edges_title">حدد الحواف</string>
@@ -122,4 +122,8 @@
     <string name="photo_phone_sub">يفتح زر التصوير تطبيق الكاميرا في هاتفك، وقد يلتقط صورًا أكبر.</string>
     <string name="photo_phone_none">تعذر فتح تطبيق الكاميرا.</string>
     <string name="photo_phone_now">جودة الصورة، كاميرا الهاتف</string>
+    <string name="no_results_body">جرّب كلمة أخرى. يبحث التطبيق في الأسماء وفي نص كل صفحة.</string>
+    <string name="no_tagged">لا يوجد شيء بوسم «%1$s» بعد</string>
+    <string name="backup_failed">تعذّر حفظ النسخة الاحتياطية. تأكد من وجود مساحة فارغة على الهاتف وحاول مرة أخرى.</string>
+    <string name="restore_failed">تعذّرت الاستعادة. قد يكون الملف تالفًا أو ليس نسخة احتياطية من DocScan. اختر الملف مرة أخرى.</string>
 </resources>

@@ -199,14 +199,20 @@ object ImageProcessor {
     }
 
     /** False when the file could not be written whole: with no free space compress() does not throw. */
-    fun save(bitmap: Bitmap, file: File, quality: Int = 94): Boolean =
-        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+    /** Written beside the file and swapped in: a crash or a full phone never leaves half a picture in its place. */
+    fun save(bitmap: Bitmap, file: File, quality: Int = 94): Boolean {
+        val tmp = File(file.parentFile, file.name + ".part")
+        val ok = runCatching { FileOutputStream(tmp).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out).also { if (it) out.fd.sync() } } }.getOrDefault(false)
+        if (ok && tmp.renameTo(file)) return true
+        tmp.delete(); return false
+    }
 
     /**
      * source -> crop -> clean-up -> rotation -> filter -> redactions/signatures, written to rendered.jpg and thumb.jpg.
      * Clean-up follows the page's own choice (PageEntity.cleanup); a page without one is cleaned when [clean] is on.
      * False when the photo could not be read or a file could not be written.
      */
+    @Synchronized // one full-size render at a time: two together do not fit in memory
     fun renderFiles(store: PageStore, page: PageEntity, clean: Boolean = true): Boolean = try {
         renderFiles(store, page, clean, fullSide)
     } catch (e: OutOfMemoryError) {

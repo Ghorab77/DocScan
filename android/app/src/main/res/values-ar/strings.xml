@@ -70,7 +70,7 @@
     <string name="cam_turn_page_sub">يلتقط الصفحتين التاليتين تلقائيًا</string>
     <string name="cam_blurry_title">هذه الصورة غير واضحة</string>
     <string name="cam_blurry_body">قد لا يُقرأ النص جيدًا. ثبّت الهاتف وأعد الالتقاط.</string>
-    <string name="cam_steadiness">الثبات %1$d من 5</string>
+    <string name="cam_steadiness">الثبات %1$d من %2$d</string>
     <!-- end capture-camera -->
     <string name="read_text_again">قراءة النص مرة أخرى</string>
     <plurals name="page_count">
@@ -255,7 +255,7 @@
     <string name="delete_folder_q">حذف المجلد «%1$s»؟</string>
     <string name="delete_folder_body">تعود مستنداته إلى القائمة الرئيسية. لن يُحذف أي شيء.</string>
     <string name="folder_empty">هذا المجلد فارغ</string>
-    <string name="folder_empty_body">امسح ضوئيًا هنا، أو انقل المستندات إليه من قائمة ⋯ الخاصة بها.</string>
+    <string name="folder_empty_body">امسح ضوئيًا هنا، أو افتح مستندًا واختر «نقل إلى مجلد» من قائمة ⋯.</string>
     <string name="move_to_folder">نقل إلى مجلد</string>
     <string name="no_folder">المستندات (بدون مجلد)</string>
     <string name="select_pages">تحديد الصفحات</string>

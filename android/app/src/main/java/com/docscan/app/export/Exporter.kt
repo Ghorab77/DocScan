@@ -75,6 +75,15 @@ internal fun place(width: Int, height: Int, size: PageSize): Placement {
 /** Writes export files into cache/exports and builds share intents for them. */
 class Exporter(private val context: Context, private val store: PageStore = PageStore(context)) {
     private val dir get() = File(context.cacheDir, "exports").apply { mkdirs() }
+    /**
+     * A folder of its own for one export. Files handed out before (a share read later, a print) stay: only
+     * folders older than an hour are removed.
+     */
+    private fun freshDir(): File {
+        val cutoff = System.currentTimeMillis() - 3_600_000L
+        dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.deleteRecursively() }
+        return File(dir, System.nanoTime().toString()).apply { mkdirs() }
+    }
 
     fun export(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): Intent {
         val files = exportFiles(doc, format, options, pageLabel)
@@ -84,9 +93,17 @@ class Exporter(private val context: Context, private val store: PageStore = Page
 
     /** Writes the document in [format] to [target] (a place the person picked with the system's Save dialog). */
     fun saveTo(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, target: Uri, pageLabel: (Int) -> String) {
-        val file = exportFiles(doc, format, options, pageLabel).first()
-        val out = context.contentResolver.openOutputStream(target, "wt") ?: throw IllegalStateException("Cannot write to the chosen place")
-        out.use { o -> file.inputStream().use { it.copyTo(o) } }
+        try {
+            val file = exportFiles(doc, format, options, pageLabel).first()
+            val out = runCatching { context.contentResolver.openOutputStream(target, "wt") }.getOrNull()
+                ?: context.contentResolver.openOutputStream(target, "w") // some places refuse "wt"; the new file is empty anyway
+                ?: throw IllegalStateException("Cannot write to the chosen place")
+            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+        } catch (t: Throwable) {
+            // The Save dialog made an empty file there already: do not leave it behind.
+            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, target) }
+            throw t
+        }
     }
 
     /**
@@ -132,7 +149,7 @@ class Exporter(private val context: Context, private val store: PageStore = Page
 
     /** The exported files themselves (one file, or one JPEG per page). */
     fun exportFiles(doc: DocumentWithPages, format: ExportFormat, options: ExportOptions, pageLabel: (Int) -> String): List<File> {
-        dir.listFiles()?.forEach { it.deleteRecursively() }
+        val dir = freshDir()
         val name = safeName(doc.document.title)
         val pages = doc.orderedPages
         return when (format) {
@@ -168,7 +185,9 @@ class Exporter(private val context: Context, private val store: PageStore = Page
         val src = store.rendered(page.id)
         val mark = watermark?.trim()?.takeIf { it.isNotEmpty() }
         if (quality == Quality.BEST && mark == null) return src.copyTo(out, overwrite = true)
-        val bitmap = BitmapFactory.decodeFile(src.path) ?: return src.copyTo(out, overwrite = true)
+        // Small and Balanced decode already shrunk: a 5600 px page is ~90 MB whole.
+        val bitmap = (if (quality == Quality.BEST) BitmapFactory.decodeFile(src.path) else ImageProcessor.decodeFile(src, quality.maxSide))
+            ?: return src.copyTo(out, overwrite = true)
         var image = if (quality == Quality.BEST) bitmap else ImageProcessor.capSize(bitmap, quality.maxSide)
         if (mark != null) image = withWatermark(image, mark)
         ImageProcessor.save(image, out, if (quality == Quality.BEST) 95 else quality.jpeg)
@@ -212,13 +231,17 @@ class Exporter(private val context: Context, private val store: PageStore = Page
 
     /** The same for [pages] of something called [title]; the first is number [first]. */
     fun saveToGallery(title: String, pages: List<PageEntity>, quality: Quality, first: Int = 1): Int {
-        dir.listFiles()?.forEach { it.deleteRecursively() }
+        val dir = freshDir()
         val name = safeName(title)
         var saved = 0
         val written = ArrayList<Uri>()
         pages.forEachIndexed { at, page ->
             val i = at + first - 1
-            val jpeg = pageJpeg(page, quality, File(dir, "${name}_${i + 1}.jpg"))
+            // All or nothing: a page that fails takes the ones already in the gallery back out, so a retry makes no copies.
+            val jpeg = try { pageJpeg(page, quality, File(dir, "${name}_${i + 1}.jpg")) } catch (t: Throwable) {
+                written.forEach { runCatching { context.contentResolver.delete(it, null, null) } }
+                throw t
+            }
             val fileName = "${name}_${i + 1}.jpg"
             if (Build.VERSION.SDK_INT >= 29) {
                 val resolver = context.contentResolver
@@ -228,7 +251,10 @@ class Exporter(private val context: Context, private val store: PageStore = Page
                     put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + GALLERY_ALBUM)
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Gallery refused the picture")
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: run {
+                    written.forEach { runCatching { resolver.delete(it, null, null) } }
+                    error("Gallery refused the picture")
+                }
                 try {
                     (resolver.openOutputStream(uri) ?: error("Cannot write to the gallery")).use { out -> jpeg.inputStream().use { it.copyTo(out) } }
                     resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
@@ -299,8 +325,7 @@ class Exporter(private val context: Context, private val store: PageStore = Page
 
     /** A plain PDF of the document for printing (no password, no watermark). */
     fun printPdf(doc: DocumentWithPages): File {
-        dir.listFiles()?.forEach { it.deleteRecursively() }
-        return writePdf(doc, File(dir, safeName(doc.document.title) + ".pdf"), ExportOptions(Quality.BALANCED))
+        return writePdf(doc, File(freshDir(), safeName(doc.document.title) + ".pdf"), ExportOptions(Quality.BALANCED))
     }
 
     fun shareFile(file: File, mime: String): Intent = share(listOf(file), mime)
@@ -313,7 +338,7 @@ class Exporter(private val context: Context, private val store: PageStore = Page
             Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
         }
         send.type = mime
-        if (text != null) send.putExtra(Intent.EXTRA_TEXT, text)
+        if (text != null) send.putExtra(Intent.EXTRA_TEXT, text.take(100_000)) // more would not fit through Android; the .txt file has it all
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return Intent.createChooser(send, null)
@@ -323,10 +348,10 @@ class Exporter(private val context: Context, private val store: PageStore = Page
     private fun writePdf(doc: DocumentWithPages, out: File, options: ExportOptions): File {
         PDFBoxResourceLoader.init(context.applicationContext)
         // Pages are kept at full quality, so a long document no longer fits in memory: the rest goes to a temporary file.
-        PDDocument(MemoryUsageSetting.setupMixed(48L * 1024 * 1024).setTempDir(dir)).use { pdf ->
+        PDDocument(MemoryUsageSetting.setupMixed(48L * 1024 * 1024).setTempDir(out.parentFile)).use { pdf ->
             val arabic = PDType0Font.load(pdf, context.assets.open("fonts/NotoSansArabic-Regular.ttf"))
             val latin = PDType0Font.load(pdf, context.assets.open("fonts/NotoSans-Regular.ttf"))
-            val tmp = File(dir, "page.jpg")
+            val tmp = File(out.parentFile, "page.jpg")
             for (page in doc.orderedPages) {
                 val jpeg = pageJpeg(page, options.quality, tmp, options.watermark)
                 val image = FileInputStream(jpeg).use { JPEGFactory.createFromStream(pdf, it) }
@@ -402,7 +427,8 @@ class Exporter(private val context: Context, private val store: PageStore = Page
     }
 
     fun safeName(title: String): String =
-        title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().ifEmpty { "DocScan" }.take(80)
+        title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().trimStart('.').ifEmpty { "DocScan" }.take(80)
+            .let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
 }
 
 const val GALLERY_ALBUM = "DocScan"

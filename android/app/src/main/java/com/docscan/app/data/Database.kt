@@ -110,6 +110,11 @@ interface DocDao {
     /** Text only, so an edit made while the page was being read (filter, crop, rotate) is kept. */
     @Query("UPDATE pages SET ocrText = :text, ocrJson = :json WHERE id = :id")
     suspend fun setPageText(id: String, text: String, json: String?)
+    @Query("UPDATE documents SET folder = :new WHERE folder = :old")
+    suspend fun moveFolder(old: String, new: String)
+    /** Text read from render [version]; 0 rows when the page was redrawn meanwhile (a redaction, crop or turn). */
+    @Query("UPDATE pages SET ocrText = :text, ocrJson = :json WHERE id = :id AND version = :version")
+    suspend fun setPageTextAt(id: String, text: String, json: String?, version: Int): Int
     /**
      * Turn set by the automatic upright step: only while the page is still as it was read (never
      * turned, same version), so a turn or edit the user made meanwhile always wins. Returns the

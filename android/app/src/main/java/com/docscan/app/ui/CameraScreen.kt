@@ -118,7 +118,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -397,7 +400,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     val docId = screen.docId
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
+    // Main explicitly: under the Compose test rule the scope's own dispatcher is unconfined, so work after
+    // withContext(Default/IO) went on, and wrote state, on the worker thread (SlotTable crash on the emulator).
+    val scope = rememberCoroutineScope { Dispatchers.Main }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val locale = LocalConfiguration.current.locales[0]
     val repo = vm.repo
@@ -443,7 +448,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }.collect { kept -> withContext(Dispatchers.IO) { runCatching { KeptScan.write(repo.captureDir(), kept) } } }
     }
 
-    var mode by remember { mutableStateOf(screen.mode) }
+    var mode by rememberSaveable { mutableStateOf(screen.mode) }
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
     // The photo size, the HD button: the largest one the phone has unless the person picked another.
     var photoKey by remember { mutableStateOf(repo.settings.photoSize) }
@@ -877,7 +882,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     if (photo.isCompleted) { file.delete(); return@launch }
                     // The usual photo instead, once the camera is back.
                     if (withTimeoutOrNull(6_000) { snapshotFlow { camera }.first { it != null } } == null) photo.complete(null)
-                    else { tick(); usualPhoto() }
+                    else { refocus(); if (photo.isCompleted) file.delete() else { tick(); usualPhoto() } }
                 }
             } finally { s?.note = null }
         }
@@ -1041,6 +1046,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(turnsWanted, editing, finishing) {
         if (turnsWanted > 0 && idle() && review != null) { turnsWanted--; rotatePage() }
     }
+    LaunchedEffect(stage) { turnsWanted = 0 } // a new shot: earlier taps were for the page before
     fun leave() {
         scan.unset = null
         shotJob?.cancel()
@@ -1242,9 +1248,16 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 TouchTarget(CircleShape, Modifier.testTag("camera_hd"), onClick = { sizesShown = true }) { Icon(Icons.Outlined.Hd, now, Modifier.size(28.dp), tint = Color.White) }
                 Spacer(Modifier.width(4.dp))
             }
-            if (!phoneCamera()) TouchTarget(RoundedCornerShape(50), Modifier.testTag("camera_auto"), onClick = { auto = !auto; repo.settings.autoCapture = auto }) {
+            val autoLabel = stringResource(R.string.auto_capture)
+            // Read out as an on/off switch for automatic capture, not as the word on the pill.
+            if (!phoneCamera()) TouchTarget(
+                RoundedCornerShape(50),
+                Modifier.testTag("camera_auto").semantics { contentDescription = autoLabel; toggleableState = ToggleableState(auto) },
+                onClick = { auto = !auto; repo.settings.autoCapture = auto },
+            ) {
                 Box(
-                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (auto) Color.White else DarkNeutral).padding(horizontal = 16.dp),
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (auto) Color.White else DarkNeutral).padding(horizontal = 16.dp)
+                        .clearAndSetSemantics { },
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(if (auto) R.string.auto else R.string.manual), style = txt(14, FontWeight.SemiBold, if (auto) Ink else Color.White)) }
             }
@@ -1398,6 +1411,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
 
     // On a phone held sideways the controls stand beside the picture: under it they would leave it no room.
+    // Presses show as a light tint: the default one is black, which cannot be seen on the camera's ink.
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
     Box(Modifier.fillMaxSize().background(Night)) {
         if (shortWindow()) Row(covered.fillMaxSize().navigationBarsPadding().displayCutoutPadding()) {
             picture(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
@@ -1415,6 +1430,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             shutterRow()
             Spacer(Modifier.height(20.dp))
         }
+    }
     }
 
     // ---- The shot in front of the person: frozen, scanned, straightened, then its result (capture-flow.html).
@@ -1441,10 +1457,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val r = review
         if (r != null && shot.settled && !cropping && !naming) {
             val looks by produceState(emptyList<Pair<ScanFilter, ImageBitmap>>(), r.clean) {
-                value = attempt {
+                value = withContext(Dispatchers.Main) { attempt {
                     val small = ImageProcessor.capSize(r.clean, 280)
                     ScanFilter.entries.map { it to dressed(it, small, false).asImageBitmap() }
-                }.orEmpty()
+                }.orEmpty() }
             }
             val edges = r.quad != null
             val number = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots + 1) }
@@ -1510,14 +1526,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             SheetButton(stringResource(R.string.cap_discard)) { if (idle()) { askDiscard = false; leave() } }
             SheetButton(stringResource(R.string.cap_keep), primary = true) { askDiscard = false }
         },
-    ) { Text(stringResource(R.string.cap_discard_body), style = txt(15, color = Sub)) }
+    ) { Text(stringResource(R.string.cap_discard_body), style = txt(16, color = Sub)) }
     if (askDrop) PickerSheet(
         stringResource(R.string.drop_page_q), onDismiss = { askDrop = false },
         buttons = {
             SheetButton(stringResource(R.string.cap_discard)) { if (idle()) { askDrop = false; drop() } }
             SheetButton(stringResource(R.string.drop_page_keep), primary = true) { askDrop = false }
         },
-    ) { Text(stringResource(R.string.drop_page_body), style = txt(15, color = Sub)) }
+    ) { Text(stringResource(R.string.drop_page_body), style = txt(16, color = Sub)) }
     if (naming) NameDialog(stringResource(R.string.name_document), scan.name ?: autoName, { naming = false }) { scan.name = it; naming = false }
     if (allModes) PickerSheet(stringResource(R.string.cam_all_modes), onDismiss = { allModes = false }) {
         Column(Modifier.selectableGroup()) {
@@ -1551,7 +1567,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     if (code != null) {
         ModalBottomSheet(onDismissRequest = { qrValue = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
             Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(stringResource(R.string.code_found), style = txt(17, FontWeight.SemiBold))
+                Text(stringResource(R.string.code_found), style = txt(19, FontWeight.SemiBold))
                 Text(code, style = txt(16).copy(textDirection = TextDirection.Content),
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(RadiusContainer)).background(Ground).padding(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1660,7 +1676,7 @@ internal fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
 /** Steadiness meter (design 4.3): five rising bars, [level] of them lit. */
 @Composable
 private fun SteadyMeter(level: Int) {
-    val label = stringResource(R.string.cam_steadiness, level)
+    val label = stringResource(R.string.cam_steadiness, level, 5)
     Row(
         Modifier.height(20.dp).semantics { contentDescription = label }.testTag("steady_meter"),
         verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp),

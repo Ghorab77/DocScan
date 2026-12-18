@@ -49,7 +49,10 @@ object PhotoSizes {
     private fun otherEntry(manager: CameraManager, about: CameraCharacteristics, most: PhotoSize): PhotoSize? {
         val usualId = backCamera(manager)
         val lens = about.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
-        val ids = manager.cameraIdList.toList() + ((2..9) + (20..25)).map { it.toString() }
+        val listed = manager.cameraIdList.toList()
+        // Lenses behind a listed camera can only be used through it: opening one by itself fails.
+        val behind = listed.flatMap { runCatching { manager.getCameraCharacteristics(it).physicalCameraIds }.getOrDefault(emptySet()) }.toSet()
+        val ids = listed + ((2..9) + (20..25)).map { it.toString() }.filter { it !in behind }
         return ids.distinct().filter { it != usualId }.mapNotNull { id ->
             runCatching {
                 val it = manager.getCameraCharacteristics(id)

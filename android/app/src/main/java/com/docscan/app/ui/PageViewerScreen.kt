@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.selectable
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -230,7 +231,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                 val on = page.scanFilter == f
                 val look = looks.getValue(f)
                 Column(
-                    Modifier.clip(RoundedCornerShape(RadiusElement)).clickable(enabled = !on) { vm.setFilter(page, f) },
+                    Modifier.clip(RoundedCornerShape(RadiusElement)).selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) { if (!on) vm.setFilter(page, f) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Column(

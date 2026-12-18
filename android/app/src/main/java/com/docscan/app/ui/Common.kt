@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.heading
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -364,9 +365,9 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
 
 /** Bottom navigation item: icon above a small label. */
 @Composable
-fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+fun RowScope.NavItem(icon: ImageVector, label: String, color: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(RadiusElement)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = color)
@@ -411,7 +412,7 @@ fun PickerSheet(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(title, style = txt(20, FontWeight.SemiBold))
+            Text(title, style = txt(20, FontWeight.SemiBold), modifier = Modifier.semantics { heading() })
             content()
             if (buttons != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
         }

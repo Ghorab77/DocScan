@@ -137,7 +137,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Runs [block] in the background and shows the app-wide progress meanwhile. */
     private fun work(block: suspend () -> Unit) = viewModelScope.launch {
         running++
-        try { block() } finally { running-- }
+        try { block() }
+        catch (c: CancellationException) { throw c }
+        catch (t: Throwable) {
+            // A full phone, a damaged photo, out of memory: say so instead of closing the app.
+            Log.w("DocScan", "action failed", t)
+            message = getApplication<Application>().getString(R.string.cap_edit_failed)
+        } finally { running-- }
     }
     var message by mutableStateOf<String?>(null)
 
@@ -179,6 +185,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun awaitListed(docId: Long) {
         withTimeoutOrNull(3_000L) { documents.first { list -> list.orEmpty().any { it.document.id == docId } } }
     }
+
+    /** True while [docId] is still saved, even when the list has not caught up with it yet. */
+    suspend fun stillSaved(docId: Long): Boolean = repo.document(docId) != null
 
     /**
      * Adds the captured pages to [docId], or to a new document named [title] (null or blank:
@@ -241,7 +250,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A scan cut off when the app was closed, until the person continues or discards it. */
-    var leftover by mutableStateOf(KeptScan.read(repo.captureDir()))
+    var leftover by mutableStateOf(repo.rescuePhonePhoto().let { KeptScan.read(repo.captureDir()) })
         private set
 
     /** Opens the camera with the pages of the [leftover] scan. */
@@ -446,14 +455,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun exportBackup(password: String, target: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.exportBackup(password, target) }
-            .fold({ app.getString(R.string.backup_done, it) }, { app.getString(R.string.export_failed, it.message ?: "") })
+            .fold({ app.getString(R.string.backup_done, it) }, { app.getString(R.string.backup_failed) })
     }
 
     fun restoreBackup(password: String, source: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.restoreBackup(password, source) }.fold(
             { app.getString(R.string.restore_done, it) },
-            { if (it is WrongPasswordException) app.getString(R.string.wrong_password) else app.getString(R.string.export_failed, it.message ?: "") },
+            { if (it is WrongPasswordException) app.getString(R.string.wrong_password) else app.getString(R.string.restore_failed) },
         )
     }
 }

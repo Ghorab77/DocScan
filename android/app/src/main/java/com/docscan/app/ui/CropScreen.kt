@@ -5,6 +5,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -135,7 +136,9 @@ internal fun CornerEditor(
     onCancel: () -> Unit, onApply: (Edges) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    // Main explicitly: under the Compose test rule the scope's own dispatcher is unconfined, so work after
+    // withContext(Default/IO) would go on, and write state, on the worker thread.
+    val scope = rememberCoroutineScope { Dispatchers.Main }
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     var turned by remember { mutableIntStateOf(turns.mod(4)) }
     val start = remember { corners ?: Quad.FULL }
@@ -150,15 +153,16 @@ internal fun CornerEditor(
     var touch by remember { mutableStateOf(Offset.Zero) }
     var place by remember { mutableStateOf(Rect.Zero) }
     var busy by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf(false) }
     /** Quarter turns tapped while the photo was loading or turning: carried out once it is free. */
     var queued by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(key) {
+    LaunchedEffect(key) { withContext(Dispatchers.Main) {
         val read = withContext(Dispatchers.IO) {
             runCatching { load()?.let { if (turned == 0) it else ImageProcessor.rotate(it, turned * 90f) } }.getOrNull()
         }?.asImageBitmap()
         if (read == null) { Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show(); onCancel() } else photo = read
-    }
+    } }
     fun movePoint(i: Int, x: Float, y: Float) {
         val n = pts.copyOf()
         if (i >= 4 && !curved) {
@@ -195,8 +199,11 @@ internal fun CornerEditor(
     }
     fun findEdges() {
         val image = photo?.asAndroidBitmap() ?: return
+        if (finding) return
+        finding = true
         scope.launch {
             val q = withContext(Dispatchers.Default) { PageModel.detect(context, image) }
+            finding = false
             if (q != null) setCorners(q) else Toast.makeText(context, R.string.no_page_found, Toast.LENGTH_SHORT).show()
         }
     }
@@ -219,7 +226,7 @@ internal fun CornerEditor(
     // Takes every touch: the camera or the result is still underneath.
     Column(Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } }.testTag("edges")) {
         Text(
-            stringResource(if (first) R.string.edges_title else R.string.adjust_corners), style = txt(17, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center,
+            stringResource(if (first) R.string.edges_title else R.string.adjust_corners), style = txt(16, FontWeight.SemiBold, Color.White), textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp).semantics { heading() },
         )
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
@@ -341,6 +348,8 @@ internal fun CornerEditor(
                     )
                 }
             }
+            // Looking for the edges: the app's spinner in the middle of the photo.
+            if (finding) Spinner(40.dp, 4.dp)
         }
         Text(
             stringResource(if (curved) R.string.flatten_help else if (noneFound && whole()) R.string.no_page_found else R.string.crop_help),
@@ -354,7 +363,7 @@ internal fun CornerEditor(
                 // One button: the whole photo, or back to the edges the app finds.
                 if (whole()) EdgeTool(Icons.Outlined.CropFree, R.string.auto, "edges_auto") { findEdges() }
                 else EdgeTool(Icons.Outlined.Fullscreen, R.string.edges_whole, "edges_whole") { setCorners(Quad.FULL) }
-                EdgeTool(Icons.Outlined.Gesture, R.string.flatten, "edges_curve", on = curved) {
+                EdgeTool(Icons.Outlined.Gesture, R.string.flatten, "edges_curve", on = curved, toggle = true) {
                     curved = !curved
                     if (!curved) {
                         val n = pts.copyOf()
@@ -369,7 +378,9 @@ internal fun CornerEditor(
             ) {
                 ResultButton(stringResource(if (first) R.string.cap_retake_short else R.string.cancel), false, Modifier.weight(1f).fillMaxHeight().testTag("edges_back"), null, onClick = onCancel)
                 ResultButton(
-                    stringResource(if (first) R.string.w_next else R.string.apply), true, Modifier.weight(1.35f).fillMaxHeight().testTag("edges_next"), null,
+                    stringResource(if (first) R.string.w_next else R.string.apply), true,
+                    // As on the result screen: two equal buttons in Arabic and in large text.
+                    Modifier.weight(if (arabicUi || LocalDensity.current.fontScale > 1.15f) 1f else 1.35f).fillMaxHeight().testTag("edges_next"), null,
                     end = if (first) Icons.AutoMirrored.Outlined.ArrowForward else null, onClick = { apply() },
                 )
             }
@@ -378,9 +389,11 @@ internal fun CornerEditor(
 }
 
 @Composable
-private fun RowScope.EdgeTool(icon: ImageVector, label: Int, tag: String, on: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.EdgeTool(icon: ImageVector, label: Int, tag: String, on: Boolean = false, toggle: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RadiusElement)).clickable(role = Role.Button, onClick = onClick)
+        // An on/off tool is read out as a switch with its state, not only shown in blue.
+        Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(RadiusElement))
+            .then(if (toggle) Modifier.toggleable(on, role = Role.Switch) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick))
             .padding(vertical = 6.dp).testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

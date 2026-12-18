@@ -53,9 +53,12 @@ object AppLanguage {
     @Suppress("DEPRECATION")
     fun applyToApp(app: Context) {
         if (Build.VERSION.SDK_INT >= 33) return
+        val phone = android.content.res.Resources.getSystem().configuration.locales[0]
         val config = configFor(app) ?: Configuration(app.resources.configuration).apply {
-            setLocale(Locale.getDefault()); setLayoutDirection(Locale.getDefault())
+            setLocale(phone); setLayoutDirection(phone)
         }
+        // Dates, name sorting and new titles follow the default locale, not the resources.
+        Locale.setDefault(config.locales[0])
         app.resources.updateConfiguration(config, app.resources.displayMetrics)
     }
 

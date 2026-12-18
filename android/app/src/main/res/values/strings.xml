@@ -64,7 +64,7 @@
     <string name="cam_turn_page_sub">It takes the next spread by itself</string>
     <string name="cam_blurry_title">This photo is blurry</string>
     <string name="cam_blurry_body">The text may not read well. Hold the phone still and take it again.</string>
-    <string name="cam_steadiness">Steadiness %1$d of 5</string>
+    <string name="cam_steadiness">Steadiness %1$d of %2$d</string>
     <!-- end capture-camera -->
     <string name="delete_document_body">Its pages are removed from this phone. This can’t be undone.</string>
     <string name="delete_page_q">Delete this page?</string>
@@ -247,7 +247,7 @@
     <string name="delete_folder_q">Delete the folder “%1$s”?</string>
     <string name="delete_folder_body">Its documents move back to the main list. Nothing is deleted.</string>
     <string name="folder_empty">This folder is empty</string>
-    <string name="folder_empty_body">Scan here, or move documents in from their ⋯ menu.</string>
+    <string name="folder_empty_body">Scan here, or open a document and choose Move to folder in its ⋯ menu.</string>
     <string name="move_to_folder">Move to folder</string>
     <string name="no_folder">Documents (no folder)</string>
     <string name="select_pages">Select pages</string>

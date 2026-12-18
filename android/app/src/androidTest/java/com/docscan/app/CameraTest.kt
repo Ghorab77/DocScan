@@ -138,6 +138,8 @@ class CameraTest {
             compose.onAllNodesWithTag("look_GRAY").onFirst().performClick()
         }
         // Taps are ignored until the page has turned, and that shows nothing for its first moment: tap until it opens.
+        // The turn is done when the Working cover has gone: the name then opens on the first tap.
+        runCatching { compose.waitUntil(60_000) { !tagged("progress") } }
         tapUntil("review_name") { tagged("doc_name") }
         compose.onAllNodesWithTag("doc_name").onFirst().performTextReplacement("Lease 2026 عقد")
         click(s(R.string.save))
@@ -216,7 +218,7 @@ class CameraTest {
     private fun tapUntil(tag: String, seconds: Int = 300, done: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1000L
         while (!done()) {
-            assertTrue("Nothing came of $tag", System.currentTimeMillis() < end)
+            if (System.currentTimeMillis() >= end) org.junit.Assert.fail("Nothing came of $tag; ${screen()}")
             if (tagged(tag)) runCatching { compose.onAllNodesWithTag(tag).onFirst().performClick() }
             runCatching { compose.waitUntil(3_000) { done() } }
         }
@@ -261,7 +263,8 @@ class CameraTest {
             clickTag("mode_TEXT")
             runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("mode_TEXT") and isSelected()).fetchSemanticsNodes().isNotEmpty() } }
                 .onFailure { org.junit.Assert.fail("Text mode not selected; ${screen()}") }
-            val end = System.currentTimeMillis() + 120_000
+            // Photo, edges, upright check and save: the other result tests allow the same steps 90 to 300 s.
+            val end = System.currentTimeMillis() + 300_000
             while (!has(s(R.string.tab_table))) {
                 if (System.currentTimeMillis() >= end) org.junit.Assert.fail("Text screen did not open; ${screen()}")
                 if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {

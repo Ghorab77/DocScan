@@ -171,8 +171,8 @@ internal fun FilesTab(documents: List<DocumentWithPages>?, files: Files, vm: App
             Controls(files, all, shown.size, vm)
             val nothing: Pair<String, String?>? = when {
                 documents == null || shown.isNotEmpty() || shownFolders.isNotEmpty() -> null
-                q.isNotEmpty() -> stringResource(R.string.no_results, q) to null
-                files.tag.isNotEmpty() -> stringResource(R.string.no_results, tagLabel(files.tag)) to null
+                q.isNotEmpty() -> stringResource(R.string.no_results, q) to stringResource(R.string.no_results_body)
+                files.tag.isNotEmpty() -> stringResource(R.string.no_tagged, tagLabel(files.tag)) to null
                 folder != null -> stringResource(R.string.folder_empty) to stringResource(R.string.folder_empty_body)
                 else -> stringResource(R.string.home_empty) to stringResource(R.string.home_empty_body)
             }
@@ -326,9 +326,9 @@ internal fun SelectionBar(files: Files, vm: AppViewModel) {
     Column(Modifier.fillMaxWidth().background(Card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp)) {
-            NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to_folder), if (n > 0) Ink else TextDisabled) { if (n > 0) moving = true }
-            NavItem(Icons.Outlined.CallMerge, stringResource(R.string.merge), if (n > 1) Ink else TextDisabled) { if (n > 1) merging = true }
-            NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (n > 0) ErrorText else TextDisabled) { if (n > 0) deleting = true }
+            NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to_folder), if (n > 0) Ink else TextDisabled, enabled = n > 0) { moving = true }
+            NavItem(Icons.Outlined.CallMerge, stringResource(R.string.merge), if (n > 1) Ink else TextDisabled, enabled = n > 1) { merging = true }
+            NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (n > 0) ErrorText else TextDisabled, enabled = n > 0) { deleting = true }
         }
     }
     val number = localNumber(n)

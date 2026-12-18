@@ -187,7 +187,7 @@ fun DocumentScreen(
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_pdf)) }, onClick = { menu = false; onImportPdf() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.merge_with)) }, onClick = { menu = false; merging = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menu = false; filing = true })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.save_to_photos)) }, onClick = { menu = false; saveToPhotos.run(doc, com.docscan.app.export.Quality.BEST) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.save_to_photos)) }, enabled = !saveToPhotos.working(), onClick = { menu = false; saveToPhotos.run(doc, com.docscan.app.export.Quality.BEST) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = { menu = false; print(doc) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.read_text_again)) }, onClick = { menu = false; vm.readAgain(doc) })
                     DropdownMenuItem(
@@ -275,16 +275,16 @@ fun DocumentScreen(
                 NavItem(Icons.AutoMirrored.Outlined.NoteAdd, stringResource(R.string.new_document), tint) {
                     if (some) { vm.extractPages(chosenInOrder(), context.getString(R.string.extract_title, doc.document.title)); endSelection() }
                 }
-                NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to), tint) { if (some) movingPages = true }
+                NavItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move_to), tint, enabled = some) { movingPages = true }
                 NavItem(Icons.Outlined.Dashboard, stringResource(R.string.collage), tint) {
                     if (some) { vm.collage(id, chosenInOrder()); endSelection() }
                 }
-                NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled) { if (some) deletingPages = true }
+                NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled, enabled = some) { deletingPages = true }
             } else Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onAddPages)
-                NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, edit)
+                NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onClick = onAddPages)
+                NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, onClick = edit)
                 NavItem(Icons.Outlined.Description, "Word", Ink) { vm.shareAs(id, ExportFormat.DOCX) }
                 NavItem(Icons.Outlined.TableChart, "Excel", Ink) { vm.shareAs(id, ExportFormat.XLSX) }
                 Spacer(Modifier.width(4.dp))

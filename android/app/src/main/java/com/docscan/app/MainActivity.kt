@@ -31,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,10 +78,17 @@ class MainActivity : FragmentActivity() {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Android 12 and older: a turn or a dark-mode switch puts the phone's language back on the app's own texts.
+        AppLanguage.applyToApp(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         AppLanguage.applyToApp(applicationContext)
         super.onCreate(savedInstanceState)
-        if (!swept) { swept = true; AppLock.sweepCache(cacheDir) }
+        // Off the main thread: an interrupted restore can leave a whole library in the cache.
+        if (!swept) { swept = true; val cache = cacheDir; Thread { runCatching { AppLock.sweepCache(cache) } }.start() }
         enableEdgeToEdge()
         settings = AppSettings(this)
         AppLock.protect(this, settings.appLock)
@@ -254,6 +263,7 @@ private var swept = false
 @Composable
 private fun WithDoc(documents: List<DocumentWithPages>?, vm: AppViewModel, id: Long, content: @Composable (DocumentWithPages) -> Unit) {
     val doc = documents?.find { it.document.id == id }
-    if (doc == null) LaunchedEffect(documents) { if (documents != null) vm.back() }
+    // Closes only for a document that is really gone: one just saved can be missing from a slow list for a moment.
+    if (doc == null) LaunchedEffect(documents) { if (documents != null && !vm.stillSaved(id)) withContext(Dispatchers.Main) { vm.back() } }
     else content(doc)
 }

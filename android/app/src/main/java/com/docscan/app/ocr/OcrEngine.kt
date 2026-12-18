@@ -21,15 +21,15 @@ fun List<OcrLine>.toJson(): String = JSONArray().also { arr ->
     forEach { arr.put(JSONObject().put("t", it.text).put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h)) }
 }.toString()
 
-fun ocrLinesFromJson(json: String?): List<OcrLine> {
-    if (json.isNullOrEmpty()) return emptyList()
+fun ocrLinesFromJson(json: String?): List<OcrLine> = runCatching {
+    if (json.isNullOrEmpty()) return@runCatching emptyList<OcrLine>()
     val arr = JSONArray(json)
-    return (0 until arr.length()).map {
+    (0 until arr.length()).map {
         val o = arr.getJSONObject(it)
         OcrLine(o.getString("t"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(),
             o.getDouble("w").toFloat(), o.getDouble("h").toFloat())
     }
-}
+}.getOrDefault(emptyList()) // a damaged text record shows no text instead of crashing the screen
 
 /** A text box on a page, in pixels. */
 internal data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -281,7 +281,9 @@ class OcrEngine private constructor(context: Context) {
 
     companion object {
         private val ARABIC = Regex("[\\u0600-\\u06FF]")
-        private val LTR_RUN = Regex("[a-zA-Z0-9 :*./%+-]")
+        private val LTR_RUN = Regex("[a-zA-Z0-9\\u0660-\\u0669\\u066B\\u066C\\u06F0-\\u06F9 :*./%+-]")
+        /** Brackets face the other way once the line is turned around. */
+        private val MIRROR = mapOf('(' to ')', ')' to '(', '[' to ']', ']' to '[', '{' to '}', '}' to '{', '<' to '>', '>' to '<', '«' to '»', '»' to '«')
 
         /**
          * The Arabic model reads characters in visual (left-to-right) order. Reverse the
@@ -293,11 +295,15 @@ class OcrEngine private constructor(context: Context) {
             for (c in s) {
                 if (!LTR_RUN.matches(c.toString())) {
                     if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
-                    parts += c.toString()
+                    parts += (MIRROR[c] ?: c).toString()
                 } else cur.append(c)
             }
             if (cur.isNotEmpty()) parts += cur.toString()
-            return parts.asReversed().joinToString("")
+            // Spaces at either end of a kept run sit between words: they swap ends with the run.
+            return parts.asReversed().joinToString("") { p ->
+                if (p.length < 2 || p.isBlank()) p
+                else " ".repeat(p.length - p.trimEnd().length) + p.trim() + " ".repeat(p.length - p.trimStart().length)
+            }
         }
 
         @Volatile private var instance: OcrEngine? = null
