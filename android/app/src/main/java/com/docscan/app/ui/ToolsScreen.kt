@@ -111,7 +111,7 @@ private enum class Tool(val group: Section, val label: Int, val icon: ImageVecto
     TO_PICTURES(Section.CONVERT, R.string.to_pictures, null, true, Badge.PICTURES),
     TO_TEXT(Section.CONVERT, R.string.to_text, null, true, Badge.TEXT),
     SIGN(Section.EDIT, R.string.sign, Icons.Outlined.Draw, true),
-    WATERMARK(Section.EDIT, R.string.watermark, Icons.Outlined.BrandingWatermark, true),
+    WATERMARK(Section.EDIT, R.string.tool_watermark, Icons.Outlined.BrandingWatermark, true),
     WHITE_OUT(Section.EDIT, R.string.tool_whiteout, Icons.Outlined.Brush, true),
     BLACK_OUT(Section.EDIT, R.string.tool_blackout, Icons.Outlined.FormatColorFill, true),
     CLEAN(Section.EDIT, R.string.clean_up, Icons.Outlined.AutoFixHigh, true),

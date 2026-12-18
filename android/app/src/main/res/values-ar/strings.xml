@@ -5,7 +5,7 @@
     <!-- Library -->
     <string name="documents">المستندات</string>
     <string name="scan">مسح</string>
-    <string name="import_photos">استيراد صور</string>
+    <string name="import_photos">استيراد الصور</string>
     <string name="settings">الإعدادات</string>
     <string name="no_results">لا توجد مستندات تطابق «%1$s»</string>
     <string name="default_title">مسح %1$s</string>
@@ -23,8 +23,8 @@
     <string name="auto">تلقائي</string>
     <string name="manual">يدوي</string>
     <string name="mode_book">كتاب</string>
-    <string name="mode_id">بطاقة هوية</string>
-    <string name="mode_qr">رمز QR</string>
+    <string name="mode_id">بطاقات الهوية</string>
+    <string name="mode_qr">مسح رمز</string>
     <string name="mode_long">صفحة طويلة</string>
     <string name="help_document">صفحة واحدة. راجع حوافها ثم احفظها.</string>
     <string name="help_book">صفحتان متقابلتان تُسوّيان وتُقسمان إلى صفحتين.</string>
@@ -83,8 +83,8 @@
     </plurals>
     <string name="text_recognized">تم التعرف على النص</string>
     <string name="reading_text">جارٍ قراءة النص…</string>
-    <string name="reorder">ترتيب</string>
-    <string name="text">النص</string>
+    <string name="reorder">إعادة ترتيب الصفحات</string>
+    <string name="text">استخراج النص</string>
     <string name="sign">توقيع</string>
     <string name="export">تصدير</string>
     <string name="tags">الوسوم</string>
@@ -101,7 +101,7 @@
     <string name="rotate">تدوير</string>
     <string name="redact">إخفاء</string>
     <string name="filter_original">الأصلي</string>
-    <string name="filter_magic">سحري</string>
+    <string name="filter_magic">تحسين</string>
     <string name="filter_gray">رمادي</string>
     <string name="filter_bw">أبيض وأسود</string>
 
@@ -234,7 +234,7 @@
     <string name="save_to_photos">حفظ في المعرض</string>
     <string name="saved_to_photos">تم الحفظ في المعرض، ألبوم DocScan: %1$d</string>
     <string name="save_photos_failed">تعذّر الحفظ في المعرض. %1$s</string>
-    <string name="mode_text">نص</string>
+    <string name="mode_text">استخراج النص</string>
     <string name="help_text">لقطة واحدة، ثم يُقرأ النص ويُعرض.</string>
     <string name="adjust">ضبط</string>
     <string name="reset">إعادة ضبط</string>
@@ -248,7 +248,7 @@
     <string name="import_pdf">استيراد PDF</string>
     <string name="pdf_locked">ملف PDF هذا محمي بكلمة مرور. أزل كلمة المرور ثم حاول مرة أخرى.</string>
     <string name="import_failed">تعذّر الاستيراد. %1$s</string>
-    <string name="new_folder">مجلد جديد</string>
+    <string name="new_folder">إنشاء مجلد</string>
     <string name="folder_name">اسم المجلد</string>
     <string name="rename_folder">إعادة تسمية المجلد</string>
     <string name="delete_folder">حذف المجلد</string>

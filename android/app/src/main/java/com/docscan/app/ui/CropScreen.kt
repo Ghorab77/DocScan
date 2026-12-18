@@ -365,7 +365,7 @@ internal fun CornerEditor(
                 val right: @Composable () -> Unit = { EdgeTool(Icons.Outlined.RotateRight, R.string.edges_right, "edges_right") { turn(1) } }
                 if (arabicUi) { right(); left() } else { left(); right() }
                 // One button: the whole photo, or back to the edges the app finds.
-                if (whole()) EdgeTool(Icons.Outlined.CropFree, R.string.auto, "edges_auto") { findEdges() }
+                if (whole()) EdgeTool(Icons.Outlined.CropFree, R.string.edges_auto_crop, "edges_auto") { findEdges() }
                 else EdgeTool(Icons.Outlined.Fullscreen, R.string.edges_whole, "edges_whole") { setCorners(Quad.FULL) }
                 EdgeTool(Icons.Outlined.Gesture, R.string.flatten, "edges_curve", on = curved, toggle = true) {
                     curved = !curved
