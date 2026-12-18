@@ -47,6 +47,12 @@ class PhotoSizesTest {
         assertTrue(sizes.none { it.full })
     }
 
+    @Test fun aSlowSizeIsTakenOutsideCameraX() {
+        val sizes = PhotoSizes.choose(usual, emptyList(), slow = setOf(4624 to 3468))
+        assertEquals(PhotoSize(4624, 3468, full = true, special = false), sizes.first())
+        assertTrue(sizes.drop(1).none { it.full })
+    }
+
     @Test fun withoutACameraThereIsNothingToPick() = assertTrue(PhotoSizes.choose(emptyList(), emptyList()).isEmpty())
 
     @Test fun aSizeCanBePicked() {

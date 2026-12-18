@@ -169,8 +169,14 @@ class CameraTest {
         val got = bounds.outWidth.toLong() * bounds.outHeight
         android.util.Log.i("DocScan", "photo kept: ${bounds.outWidth} x ${bounds.outHeight}; offered: $sizes; full sensor failures: ${repo.settings.fullSensorFails}")
         // Where the full sensor mode does not work out, the usual largest photo stands in.
-        val least = sizes.first { !it.full }.pixels
-        assertTrue("The photo has $got pixels, the camera offers $sizes", got >= least * 0.95)
+        val least = (if (repo.settings.fullSensorFails == 0) sizes.first() else sizes.first { !it.full }).pixels
+        // The failure says which of Android's two lists each size is in: only this message reaches the build page.
+        val manager = context.getSystemService(android.hardware.camera2.CameraManager::class.java)
+        val map = manager.getCameraCharacteristics(com.docscan.app.camera.PhotoSizes.backCamera(manager)!!)
+            .get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
+        val quick = map.getOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty().take(3).joinToString()
+        val slow = map.getHighResolutionOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty().take(3).joinToString()
+        assertTrue("Kept ${bounds.outWidth}x${bounds.outHeight}; quick: $quick; slow: $slow; fails: ${repo.settings.fullSensorFails}; offered $sizes", got >= least * 0.95)
     }
 
     /** The phone's own camera app, played by the test: its photo goes through the same steps, every pixel kept. */
