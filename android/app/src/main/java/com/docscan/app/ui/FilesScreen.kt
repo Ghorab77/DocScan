@@ -167,9 +167,9 @@ internal fun FilesTab(documents: List<DocumentWithPages>?, files: Files, vm: App
         if (!vm.searching && !files.selecting && folder == null) {
             val around = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)
             if (big) Column(around, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf) }
-                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos) }
-                Row(Modifier.fillMaxWidth()) { FileAction(Icons.Outlined.CreateNewFolder, R.string.new_folder) { newFolder = true } }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf) }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos) }
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { FileAction(Icons.Outlined.CreateNewFolder, R.string.new_folder) { newFolder = true } }
             } else Row(around.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FileAction(Icons.Outlined.PictureAsPdf, R.string.files_import, act.pdf)
                 FileAction(Icons.Outlined.PhotoLibrary, R.string.import_photos, act.photos)

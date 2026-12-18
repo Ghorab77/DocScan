@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -288,15 +289,27 @@ fun DocumentScreen(
                     if (some) { vm.collage(id, chosenInOrder()); endSelection() }
                 }
                 NavItem(Icons.Outlined.DeleteOutline, stringResource(R.string.delete), if (some) ErrorText else TextDisabled, enabled = some) { deletingPages = true }
-            } else Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onClick = onAddPages)
-                NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, onClick = edit)
-                NavItem(Icons.Outlined.Description, stringResource(R.string.to_word), Ink) { vm.shareAs(id, ExportFormat.DOCX) }
-                NavItem(Icons.Outlined.TableChart, stringResource(R.string.recognize_table), Ink) { vm.shareAs(id, ExportFormat.XLSX) }
-                Spacer(Modifier.width(4.dp))
-                PrimaryButton(stringResource(R.string.share), Modifier.weight(1.9f).testTag("doc_share"), icon = if (LocalDensity.current.fontScale <= 1.15f) Icons.Outlined.IosShare else null) { vm.sharing = id }
+            } else {
+                // Large text: Share moves under the four, so their words have room and do not break.
+                val scale = LocalDensity.current.fontScale
+                val actions: @Composable RowScope.() -> Unit = {
+                    NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onClick = onAddPages)
+                    NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, onClick = edit)
+                    NavItem(Icons.Outlined.Description, stringResource(R.string.to_word), Ink) { vm.shareAs(id, ExportFormat.DOCX) }
+                    NavItem(Icons.Outlined.TableChart, stringResource(R.string.recognize_table), Ink) { vm.shareAs(id, ExportFormat.XLSX) }
+                }
+                val share: @Composable (Modifier) -> Unit = { m ->
+                    PrimaryButton(stringResource(R.string.share), m.testTag("doc_share"), icon = if (scale <= 1.15f || scale > 1.3f) Icons.Outlined.IosShare else null) { vm.sharing = id }
+                }
+                val around = Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
+                if (scale > 1.3f) Column(around) {
+                    Row(Modifier.fillMaxWidth(), content = actions)
+                    share(Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp))
+                } else Row(around, verticalAlignment = Alignment.CenterVertically) {
+                    actions()
+                    Spacer(Modifier.width(4.dp))
+                    share(Modifier.weight(1.9f))
+                }
             }
         }
     }
