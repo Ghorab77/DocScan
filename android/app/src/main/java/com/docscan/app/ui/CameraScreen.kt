@@ -515,6 +515,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .setAllowedResolutionMode(if (usual == null) ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION else ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
                     .setResolutionStrategy(ResolutionStrategy(usual?.let { Size(it.width, it.height) } ?: Size(4160, 3120), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                    // The picked size goes first. CameraX counts some 4:3 sizes (4624 x 3472) as another shape
+                    // and would take a smaller photo in their place.
+                    .apply { usual?.let { picked -> setResolutionFilter { sizes, _ -> sizes.sortedByDescending { it.width == picked.width && it.height == picked.height } } } }
                     .build()
             )
             // Only photos made of single pixels: turned on for a joined one, it would cost light for nothing.
