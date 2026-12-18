@@ -106,7 +106,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result
                     .onSuccess { Toast.makeText(context, R.string.saved_to_phone, Toast.LENGTH_LONG).show() }
-                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 working = false
             }
         }
@@ -235,8 +235,8 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
                 working = true
                 scope.launch {
                     vm.export(doc, picked, options())
-                        .onSuccess { i -> runCatching { context.startActivity(i) }.onFailure { Toast.makeText(context, context.getString(R.string.export_failed, ""), Toast.LENGTH_LONG).show() } }
-                        .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                        .onSuccess { i -> runCatching { context.startActivity(i) }.onFailure { Toast.makeText(context, context.getString(R.string.export_failed, whyFailed(context, null)), Toast.LENGTH_LONG).show() } }
+                        .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                     working = false
                 }
             }

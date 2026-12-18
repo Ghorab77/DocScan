@@ -2,8 +2,8 @@
 <!-- The flow of design/prototype/new-flow.html: welcome, home, files, tools, edges, result, share. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="w1_title">وجّه. اضغط. انتهى.</string>
-    <string name="w1_body">صوّر أي ورقة، وDocScan يحدد حوافها ويفردها وينظفها.</string>
-    <string name="w2_title">ابحث بكلمة من داخل الورقة</string>
+    <string name="w1_body">صوّر أي صفحة، وDocScan يحدد حوافها ويفردها وينظفها.</string>
+    <string name="w2_title">ابحث بكلمة من داخل الصفحة</string>
     <string name="w2_body">تُقرأ كل صفحة على هاتفك بالعربية والإنجليزية، فيصل البحث إلى ما بداخلها.</string>
     <string name="w3_title">أوراقك تبقى هنا</string>
     <string name="w3_body">بلا حساب ولا رفع ولا إعلانات. لا شيء يغادر الهاتف إلا إذا شاركته.</string>
@@ -11,13 +11,13 @@
     <string name="w4_body">يحتاج DocScan إلى الكاميرا لتصوير أوراقك. سيسألك أندرويد الآن.</string>
     <string name="w_next">التالي</string>
     <string name="w_start">تشغيل الكاميرا</string>
-    <string name="w_sample">جرّب بورقة نموذجية</string>
+    <string name="w_sample">جرّب بصفحة نموذجية</string>
     <string name="w_step">الشريحة %1$d من %2$d</string>
     <string name="tab_home">الرئيسية</string>
     <string name="tab_files">الملفات</string>
     <string name="tab_tools">الأدوات</string>
     <string name="home_search">ابحث في العناوين والنصوص</string>
-    <string name="home_scan">امسح ورقة</string>
+    <string name="home_scan">امسح صفحة</string>
     <string name="home_photos">صور</string>
     <string name="home_pdf">ملف PDF</string>
     <string name="home_text">استخراج نص</string>
@@ -25,7 +25,7 @@
     <string name="home_recent">الأحدث</string>
     <string name="home_all">كل الملفات</string>
     <string name="home_empty">ستظهر أوراقك هنا</string>
-    <string name="home_empty_body">صوّر ورقة، أو أضف صورًا وملفات PDF لديك.</string>
+    <string name="home_empty_body">صوّر صفحة، أو أضف صورًا وملفات PDF لديك.</string>
     <string name="files_import">استيراد ملفات</string>
     <string name="files_tag_count">%1$s (%2$s)</string>
     <string name="files_sort">ترتيب</string>
@@ -52,7 +52,7 @@
     <string name="tool_smaller">تصغير PDF</string>
     <string name="tool_backup">نسخة احتياطية</string>
     <string name="tool_pick">اختر مستندًا</string>
-    <string name="tool_pick_none">امسح ورقة أو استوردها أولًا، ثم استخدم هذه الأداة عليها.</string>
+    <string name="tool_pick_none">امسح صفحة أو استوردها أولًا، ثم استخدم هذه الأداة عليها.</string>
     <string name="tools_search">ابحث في الأدوات</string>
     <string name="tools_none">لا توجد أداة بهذا الاسم</string>
     <string name="privacy_title">أوراقك تبقى على هذا الهاتف</string>
@@ -146,4 +146,11 @@
     <string name="edge_bottom">الحافة السفلية</string>
     <string name="edge_left">الحافة اليسرى</string>
     <string name="watermark_empty">لم تكتب نصًا، لذلك لن تُضاف علامة مائية.</string>
+    <string name="gallery_short">المعرض</string>
+    <string name="why_no_space">لا توجد مساحة كافية. أخلِ بعض المساحة وحاول مرة أخرى.</string>
+    <string name="why_cant_read">تعذّر فتح الملف. اختره مرة أخرى.</string>
+    <string name="why_try_again">حاول مرة أخرى.</string>
+    <string name="blackout_text">تظليل نص…</string>
+    <string name="blackout_text_title">اختر الأسطر المراد تظليلها</string>
+    <string name="blackout_text_none">لا يوجد نص مقروء في هذه الصفحة بعد.</string>
 </resources>

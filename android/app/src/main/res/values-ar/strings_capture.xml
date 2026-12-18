@@ -2,10 +2,10 @@
 <!-- The shot in front of the person: freeze, scanning light, result (design/prototype/capture-flow.html). -->
 <resources>
     <string name="cap_reading">جارٍ قراءة الصفحة</string>
-    <string name="cap_straightening">جارٍ فرد الصفحة</string>
+    <string name="cap_straightening">جارٍ تسوية الصفحة</string>
     <string name="cap_cleaning">جارٍ إزالة الظلال</string>
-    <string name="cap_fixed">تم فرد الصفحة · أُزيلت الظلال</string>
-    <string name="cap_fixed_plain">تم فرد الصفحة</string>
+    <string name="cap_fixed">تمت تسوية الصفحة · أُزيلت الظلال</string>
+    <string name="cap_fixed_plain">تمت تسوية الصفحة</string>
     <string name="cap_whole">تم الاحتفاظ بالصورة كاملة</string>
     <string name="cap_no_edges_body">حدد الزوايا بنفسك أو أعد التقاط الصورة.</string>
     <string name="cap_retake_short">إعادة الالتقاط</string>

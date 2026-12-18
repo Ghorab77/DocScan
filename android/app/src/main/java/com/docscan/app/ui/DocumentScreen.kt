@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.selection.toggleable
 import kotlinx.coroutines.withContext
@@ -183,15 +184,19 @@ fun DocumentScreen(
                     DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; renaming = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.text)) }, onClick = { menu = false; vm.open(Screen.Text(id, null)) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.sign)) }, onClick = { menu = false; signPage = 0; signing = true })
+                    HorizontalDivider()
                     DropdownMenuItem(text = { Text(stringResource(R.string.reorder)) }, enabled = pages.size > 1, onClick = { menu = false; reordering = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.select_pages)) }, onClick = { menu = false; selecting = true })
+                    HorizontalDivider()
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_photos)) }, onClick = { menu = false; onImport() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.import_pdf)) }, onClick = { menu = false; onImportPdf() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.merge_with)) }, onClick = { menu = false; merging = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { menu = false; filing = true })
+                    HorizontalDivider()
                     DropdownMenuItem(text = { Text(stringResource(R.string.save_to_photos)) }, enabled = !saveToPhotos.working(), onClick = { menu = false; saveToPhotos.run(doc, com.docscan.app.export.Quality.BEST) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = { menu = false; print(doc) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.read_text_again)) }, onClick = { menu = false; vm.readAgain(doc) })
+                    HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete_document), color = ErrorText) },
                         onClick = { menu = false; deleting = true },
@@ -288,8 +293,7 @@ fun DocumentScreen(
             ) {
                 NavItem(Icons.Outlined.AddAPhoto, stringResource(R.string.doc_add), Ink, onClick = onAddPages)
                 NavItem(Icons.Outlined.Edit, stringResource(R.string.doc_edit), Ink, onClick = edit)
-                NavItem(Icons.Outlined.Description, "Word", Ink) { vm.shareAs(id, ExportFormat.DOCX) }
-                NavItem(Icons.Outlined.TableChart, "Excel", Ink) { vm.shareAs(id, ExportFormat.XLSX) }
+                NavItem(Icons.Outlined.Description, stringResource(R.string.text), Ink) { vm.open(Screen.Text(id, null)) }
                 Spacer(Modifier.width(4.dp))
                 PrimaryButton(stringResource(R.string.share), Modifier.weight(1.9f).testTag("doc_share"), icon = if (LocalDensity.current.fontScale <= 1.15f) Icons.Outlined.IosShare else null) { vm.sharing = id }
             }

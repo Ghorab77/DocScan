@@ -66,14 +66,14 @@ fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
             withContext(Dispatchers.Main) {
                 result
                     .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
-                    .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 working = false
             }
         }
     }
 
     val access = rememberStorageAccess(onDenied = {
-        Toast.makeText(context, context.getString(R.string.save_photos_failed, ""), Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(R.string.save_sheet_no_access), Toast.LENGTH_LONG).show()
     })
 
     return remember(access) {

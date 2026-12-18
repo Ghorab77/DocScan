@@ -209,7 +209,7 @@ private fun Tools(info: ResultInfo, act: ResultActions) {
             if (noEdges) Tool(Icons.Outlined.Add, stringResource(R.string.cap_add_page), "review_keep", act.add)
             if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Check, stringResource(R.string.save), "review_save", act.save)
         }
-        if (!largeText()) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.save_to_photos), "review_gallery", act.gallery)
+        if (!largeText()) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.gallery_short), "review_gallery", act.gallery)
     }
 }
 

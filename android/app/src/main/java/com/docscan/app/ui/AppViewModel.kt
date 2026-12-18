@@ -118,7 +118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val doc = repo.document(docId) ?: return@work
         export(doc, format, ExportOptions(quality = com.docscan.app.export.Quality.BEST))
-            .onSuccess { outgoing = it }.onFailure { message = app.getString(R.string.export_failed, it.message ?: "") }
+            .onSuccess { outgoing = it }.onFailure { message = app.getString(R.string.export_failed, whyFailed(app, it)) }
     }
 
     /** Puts a PDF of the document in the phone's Downloads. */
@@ -127,7 +127,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val doc = repo.document(docId) ?: return@work
         savePdfToDownloads(readyFor(doc, ExportFormat.PDF), ExportOptions(quality = com.docscan.app.export.Quality.BEST))
             .onSuccess { message = app.getString(R.string.save_sheet_saved_pdf) }
-            .onFailure { message = app.getString(R.string.export_failed, it.message ?: "") }
+            .onFailure { message = app.getString(R.string.export_failed, whyFailed(app, it)) }
     }
 
     /** How many actions are running; the whole app shows progress while this is above zero. */
@@ -320,7 +320,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (t: SecurityException) {
                 message = app.getString(R.string.pdf_locked)
             } catch (t: Throwable) {
-                message = app.getString(R.string.import_failed, t.message ?: "")
+                message = app.getString(R.string.import_failed, whyFailed(app, t))
             } finally { }
         }
     }

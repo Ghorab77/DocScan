@@ -1025,7 +1025,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
 
     // Android 8 and 9 ask for storage first.
-    val storage = rememberStorageAccess(onDenied = { Toast.makeText(context, context.getString(R.string.save_photos_failed, ""), Toast.LENGTH_LONG).show() })
+    val storage = rememberStorageAccess(onDenied = { Toast.makeText(context, context.getString(R.string.save_sheet_no_access), Toast.LENGTH_LONG).show() })
     /** The page as it is now, at full quality, into the gallery. It stays here and can still be saved. */
     fun toGallery() = storage {
         if (review != null && idle()) {
@@ -1037,7 +1037,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     val r = review ?: return@launch
                     vm.shotToGallery(r.pages, scan.name ?: autoName, total - r.pages.size + 1)
                         .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
-                        .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 } finally { editing = false }
             }
         }

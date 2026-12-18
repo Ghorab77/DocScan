@@ -1,5 +1,9 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
@@ -134,6 +138,7 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
         }
     }
 
+    var pickingText by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     // Marks not yet saved are not thrown away by one tap.
     fun edited() = pages.any { p -> marks[p.id]?.let { Mark.listToJson(it) != Mark.listToJson(Mark.listFromJson(p.markup)) } == true }
@@ -146,6 +151,40 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
         confirmButton = { TextButton(onClick = { leaving = false; vm.back() }) { Text(stringResource(R.string.markup_discard), color = ErrorText) } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.markup_keep)) } },
     )
+
+    if (pickingText) {
+        val lines = remember(page.id, page.ocrJson) { com.docscan.app.ocr.ocrLinesFromJson(page.ocrJson) }
+        val chosen = remember { mutableStateListOf<Int>() }
+        PickerSheet(
+            stringResource(R.string.blackout_text_title), { pickingText = false },
+            buttons = {
+                SheetButton(stringResource(R.string.cancel)) { pickingText = false }
+                SheetButton(stringResource(R.string.done), primary = true, enabled = chosen.isNotEmpty()) {
+                    for (i in chosen.sorted()) {
+                        val l = lines[i]
+                        // A little larger than the text, so no letter edge shows.
+                        val x = (l.x - 0.005f).coerceAtLeast(0f); val y = (l.y - l.h * 0.1f).coerceAtLeast(0f)
+                        list += Mark(Mark.Kind.REDACT, x, y, (l.w + 0.01f).coerceAtMost(1f - x), (l.h * 1.2f).coerceAtMost(1f - y))
+                    }
+                    pageActions += chosen.size
+                    pickingText = false
+                }
+            },
+        ) {
+            if (lines.isEmpty()) Text(stringResource(R.string.blackout_text_none), style = txt(14, color = Sub))
+            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                itemsIndexed(lines) { i, line ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(i in chosen, role = androidx.compose.ui.semantics.Role.Checkbox) { if (it) chosen.add(i) else chosen.remove(i) },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        androidx.compose.material3.Checkbox(i in chosen, null)
+                        Text(line.text, style = txt(15), modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Night)) {
         Header(
@@ -293,6 +332,9 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
             stringResource(if (sign) R.string.sign_help else if (whiteout) R.string.whiteout_help else R.string.redact_help), style = txt(13, color = Faint),
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         )
+        if (!sign && !whiteout) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            LinkButton(stringResource(R.string.blackout_text), Color.White) { pickingText = true }
+        }
         if (sign) Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -407,6 +449,7 @@ fun SignaturePad(saving: Boolean = false, onCancel: () -> Unit, onSave: (Bitmap)
         canDismiss = { strokes.isEmpty() && current.isEmpty() },
         title = { Text(stringResource(R.string.new_signature)) },
         text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(RadiusContainer)).background(Ground).border(1.dp, Line, RoundedCornerShape(RadiusContainer))
                     .testTag("signature_pad")
@@ -431,10 +474,10 @@ fun SignaturePad(saving: Boolean = false, onCancel: () -> Unit, onSave: (Bitmap)
                     }
                 }
             }
+            PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = strokes.isNotEmpty() && !saving) { onSave(renderSignature(strokes, size, ink)) }
+            }
         },
-        confirmButton = {
-            TextButton(enabled = strokes.isNotEmpty() && !saving, onClick = { onSave(renderSignature(strokes, size, ink)) }) { Text(stringResource(R.string.save)) }
-        },
+        confirmButton = {},
         dismissButton = {
             Row {
                 TextButton(onClick = { strokes.clear() }) { Text(stringResource(R.string.clear)) }

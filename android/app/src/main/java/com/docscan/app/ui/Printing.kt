@@ -57,7 +57,7 @@ fun rememberPrint(vm: AppViewModel): (DocumentWithPages) -> Unit {
                         val manager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
                         manager.print(name, PdfPrintAdapter(file, name), PrintAttributes.Builder().build())
                     }
-                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
             }
         }
         start

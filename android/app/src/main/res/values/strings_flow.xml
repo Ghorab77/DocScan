@@ -134,4 +134,11 @@
     <string name="edge_bottom">Bottom edge</string>
     <string name="edge_left">Left edge</string>
     <string name="watermark_empty">No text typed, so no watermark will be added.</string>
+    <string name="gallery_short">Gallery</string>
+    <string name="why_no_space">There is not enough free space. Free some and try again.</string>
+    <string name="why_cant_read">The file could not be opened. Pick it again.</string>
+    <string name="why_try_again">Try again.</string>
+    <string name="blackout_text">Black out text…</string>
+    <string name="blackout_text_title">Choose the lines to black out</string>
+    <string name="blackout_text_none">No readable text on this page yet.</string>
 </resources>

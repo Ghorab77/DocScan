@@ -65,7 +65,7 @@ motion:
   reduced: "nothing travels; the page cross-fades in 200ms or less and a spinner that really turns replaces the light"
 
 touch:
-  min-target: 44px   # every control; a 34px chip or 36px pill keeps a 44px hit area
+  min-target: 48px   # every control; a 34px chip or 36px pill keeps a 44px hit area
   min-gap: 8px
 ---
 

@@ -236,11 +236,11 @@ fun tagLabel(tag: String) = when (tag) {
     else -> tag
 }
 
-/** 44 dp round white button with a hairline border (library header). */
+/** 48 dp round white button with a hairline border (library header). */
 @Composable
 fun CircleButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(48.dp).clip(CircleShape).background(Card).border(1.dp, Line, CircleShape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(20.dp), tint = Ink) }
 }
@@ -358,11 +358,16 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
             val on = value == selected
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier)
-                    .height(38.dp).clip(RoundedCornerShape(RadiusElement))
-                    .background(if (on) Color.White else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = if (fill) 6.dp else 12.dp),
+                    .height(48.dp).clip(RoundedCornerShape(RadiusElement))
+                    .selectable(on, role = Role.RadioButton) { onSelect(value) },
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) {
+                Box(
+                    (if (fill) Modifier.fillMaxWidth() else Modifier).height(42.dp).clip(RoundedCornerShape(RadiusElement))
+                        .background(if (on) Color.White else Color.Transparent).padding(horizontal = if (fill) 6.dp else 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = txt(13, FontWeight.SemiBold, if (on) Ink else Muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
         }
     }
 }
@@ -395,6 +400,15 @@ internal fun ShowPassword(shown: Boolean, onClick: () -> Unit) {
         )
     }
 }
+
+/** Why something failed, in the person's words: never the program's own message. */
+internal fun whyFailed(context: android.content.Context, error: Throwable?): String = context.getString(
+    when {
+        error?.message?.let { it.contains("ENOSPC") || it.contains("free space") } == true -> R.string.why_no_space
+        error is java.io.FileNotFoundException || error is SecurityException -> R.string.why_cant_read
+        else -> R.string.why_try_again
+    }
+)
 
 /** The app's switch colours: blue when on, plain grey when off. */
 @Composable

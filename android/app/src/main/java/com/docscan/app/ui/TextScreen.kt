@@ -130,7 +130,7 @@ fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: A
                                 scope.launch {
                                     vm.export(doc, if (tableTab) ExportFormat.XLSX else ExportFormat.TEXT, ExportOptions())
                                         .onSuccess { runCatching { context.startActivity(it) } }
-                                        .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
+                                        .onFailure { Toast.makeText(context, context.getString(R.string.export_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                                     working = false
                                 }
                             }

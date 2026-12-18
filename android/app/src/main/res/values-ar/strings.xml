@@ -101,14 +101,14 @@
     <string name="rotate">تدوير</string>
     <string name="redact">إخفاء</string>
     <string name="filter_original">الأصل</string>
-    <string name="filter_magic">سحري</string>
+    <string name="filter_magic">ساطع</string>
     <string name="filter_gray">رمادي</string>
     <string name="filter_bw">أبيض وأسود</string>
 
     <!-- Crop -->
     <string name="adjust_corners">تحديد الزوايا</string>
     <string name="apply">تطبيق</string>
-    <string name="flatten">تسطيح</string>
+    <string name="flatten">منحنى</string>
     <string name="crop_help">اسحب أي زاوية. صورتك الأصلية محفوظة، فيمكنك تغيير ذلك لاحقًا.</string>
     <string name="flatten_help">اسحب النقاط الوسطى إلى حواف الصفحة المنحنية.</string>
     <!-- capture-curve: curved-page flattening (UVDoc) -->
@@ -193,7 +193,7 @@
     <string name="share_excel">مشاركة ملف Excel</string>
     <string name="share_word">مشاركة ملف Word</string>
     <string name="preparing">جارٍ التجهيز…</string>
-    <string name="export_failed">فشل التصدير: %1$s</string>
+    <string name="export_failed">فشل التصدير. %1$s</string>
 
     <!-- Settings -->
     <string name="section_scanning">الكاميرا</string>
@@ -233,7 +233,7 @@
     <string name="unlock_reason">افتح مستنداتك</string>
     <string name="save_to_photos">حفظ في المعرض</string>
     <string name="saved_to_photos">تم الحفظ في المعرض، ألبوم DocScan: %1$d</string>
-    <string name="save_photos_failed">تعذر الحفظ في المعرض: %1$s</string>
+    <string name="save_photos_failed">تعذّر الحفظ في المعرض. %1$s</string>
     <string name="mode_text">نص</string>
     <string name="help_text">لقطة واحدة، ثم يُقرأ النص ويُعرض.</string>
     <string name="adjust">ضبط</string>
@@ -247,7 +247,7 @@
     <string name="watermark_text">نص العلامة المائية</string>
     <string name="import_pdf">استيراد PDF</string>
     <string name="pdf_locked">ملف PDF هذا محمي بكلمة مرور. أزل كلمة المرور ثم حاول مرة أخرى.</string>
-    <string name="import_failed">تعذّر الاستيراد: %1$s</string>
+    <string name="import_failed">تعذّر الاستيراد. %1$s</string>
     <string name="new_folder">مجلد جديد</string>
     <string name="folder_name">اسم المجلد</string>
     <string name="rename_folder">إعادة تسمية المجلد</string>

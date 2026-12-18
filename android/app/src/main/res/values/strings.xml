@@ -93,18 +93,18 @@
     <string name="rotate">Turn</string>
     <string name="redact">Redact</string>
     <string name="filter_original">Original</string>
-    <string name="filter_magic">Magic</string>
+    <string name="filter_magic">Bright</string>
     <string name="filter_gray">Grey</string>
     <string name="filter_bw">B&amp;W</string>
 
     <!-- Crop -->
     <string name="adjust_corners">Set corners</string>
     <string name="apply">Apply</string>
-    <string name="flatten">Flatten</string>
+    <string name="flatten">Curve</string>
     <string name="crop_help">Drag a corner. Your photo is kept, so you can change this later.</string>
     <string name="flatten_help">Drag the middle points onto the curved page edges.</string>
     <!-- capture-curve: curved-page flattening (UVDoc) -->
-    <string name="flatten_curve">Uncurl</string>
+    <string name="flatten_curve">Flatten</string>
     <string name="flatten_curve_done">Curve flattened. Text lines are straight.</string>
     <string name="undo_uncurl">Bring back the curved photo</string>
     <string name="flattening_curve">Flattening the page…</string>
@@ -185,7 +185,7 @@
     <string name="share_excel">Share Excel file</string>
     <string name="share_word">Share Word file</string>
     <string name="preparing">Preparing…</string>
-    <string name="export_failed">Export failed: %1$s</string>
+    <string name="export_failed">Export failed. %1$s</string>
 
     <!-- Settings -->
     <string name="section_scanning">Camera</string>
@@ -225,7 +225,7 @@
     <string name="unlock_reason">Unlock your documents</string>
     <string name="save_to_photos">Save to gallery</string>
     <string name="saved_to_photos">Saved to the gallery, album DocScan: %1$d</string>
-    <string name="save_photos_failed">Could not save to the gallery: %1$s</string>
+    <string name="save_photos_failed">Couldn’t save to the gallery. %1$s</string>
     <string name="mode_text">Text</string>
     <string name="help_text">One shot, then the text is read and shown.</string>
     <string name="adjust">Adjust</string>
@@ -239,7 +239,7 @@
     <string name="watermark_text">Watermark text</string>
     <string name="import_pdf">Import PDF</string>
     <string name="pdf_locked">This PDF has a password. Remove the password and try again.</string>
-    <string name="import_failed">Could not import: %1$s</string>
+    <string name="import_failed">Couldn’t import. %1$s</string>
     <string name="new_folder">New folder</string>
     <string name="folder_name">Folder name</string>
     <string name="rename_folder">Rename folder</string>
