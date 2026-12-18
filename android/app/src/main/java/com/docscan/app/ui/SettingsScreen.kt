@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.draw.clip
@@ -230,7 +231,7 @@ private fun PasswordSheet(confirm: Boolean, body: String, onDismiss: () -> Unit,
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = txt(14, FontWeight.SemiBold, Sub), modifier = Modifier.padding(horizontal = 4.dp))
+        Text(title, style = txt(14, FontWeight.SemiBold, Sub), modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
         Group { content() }
     }
 }

@@ -790,20 +790,22 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     /** The phone's photo goes on like one taken here. */
     suspend fun phoneShot(shotMode: ScanMode) {
         val file = shotFile()
-        withContext(NonCancellable) {
+        val there = withContext(NonCancellable) {
             val there = withContext(Dispatchers.IO) { runCatching { repo.takePhonePhoto(file) }.getOrDefault(false) }
             scan.arrived = false
             scan.awaiting = null
             // Part of the scan from here on, so nothing that closes this screen loses it.
             if (there) scan.unset = NewPage(file, null)
+            there
         }
-        val picture = attempt { ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) }
+        val picture = if (there) attempt { ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) } else null
         if (picture == null) {
             scan.unset = null
             file.delete()
             capturing = false
             tick(ok = false)
-            Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
+            // Some older camera apps answer without saving a photo: say what to do instead.
+            Toast.makeText(context, if (there) R.string.camera_error else R.string.photo_phone_empty, Toast.LENGTH_LONG).show()
             return
         }
         frameAspect = picture.width.toFloat() / picture.height
@@ -1194,13 +1196,17 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             camera = runCatching {
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, analysis)
             }.getOrNull()
-            if (camera == null && usual != null) { plain = true; return@addListener } // once more with the plain size
+            if (camera == null && usual != null) {
+                android.util.Log.w("DocScan", "camera would not start at ${usual.width} x ${usual.height}: using the plain size")
+                plain = true; return@addListener // once more with the plain size
+            }
             if (camera == null) Toast.makeText(context, R.string.camera_error, Toast.LENGTH_LONG).show()
         }, mainExecutor)
         onDispose {
             left = true
             analysis.clearAnalyzer()
-            runCatching { future.get().unbindAll() }
+            // Never wait on the main thread for a camera service that has not answered yet.
+            if (future.isDone) runCatching { future.get().unbindAll() }
         }
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); if (barcodes.isInitialized()) barcodes.value.close() } }

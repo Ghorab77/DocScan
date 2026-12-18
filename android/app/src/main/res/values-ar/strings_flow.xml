@@ -126,4 +126,7 @@
     <string name="no_tagged">لا يوجد شيء بوسم «%1$s» بعد</string>
     <string name="backup_failed">تعذّر حفظ النسخة الاحتياطية. تأكد من وجود مساحة فارغة على الهاتف وحاول مرة أخرى.</string>
     <string name="restore_failed">تعذّرت الاستعادة. قد يكون الملف تالفًا أو ليس نسخة احتياطية من DocScan. اختر الملف مرة أخرى.</string>
+    <string name="signature_n">التوقيع %1$d</string>
+    <string name="delete_signature">حذف التوقيع %1$d</string>
+    <string name="photo_phone_empty">لم يرسل تطبيق الكاميرا أي صورة. اختر حجم صورة من HD لاستخدام كاميرا DocScan.</string>
 </resources>

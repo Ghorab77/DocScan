@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.selectableGroup
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -107,7 +108,7 @@ fun HomeTabs(documents: List<DocumentWithPages>?, settings: AppSettings, vm: App
 private fun BottomBar(vm: AppViewModel, act: HomeActions) {
     Box(Modifier.fillMaxWidth().zIndex(1f)) {
         Row(
-            Modifier.fillMaxWidth().background(Card).navigationBarsPadding().heightIn(min = 68.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().background(Card).navigationBarsPadding().heightIn(min = 68.dp).padding(horizontal = 4.dp).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TabItem(Icons.Outlined.Home, R.string.tab_home, Tab.HOME, vm)

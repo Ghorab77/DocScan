@@ -298,10 +298,10 @@ class CameraTest {
     @Test fun autoCaptureSettingCanBeTurnedOn() {
         repo.settings.autoCapture = true
         openCamera()
-        compose.waitUntil(20_000) { has(s(R.string.auto)) }
-        click(s(R.string.auto))
-        compose.waitUntil(10_000) { has(s(R.string.manual)) }
-        assertTrue(!repo.settings.autoCapture)
+        // The pill is read out as an on/off switch, so it is found by its tag, not by its word.
+        compose.waitUntil(20_000) { tagged("camera_auto") }
+        clickTag("camera_auto")
+        compose.waitUntil(10_000) { !repo.settings.autoCapture }
     }
 
     private fun documents(): Int = kotlinx.coroutines.runBlocking {

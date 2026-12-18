@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.selection.toggleable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -246,9 +247,10 @@ fun DocumentScreen(
             itemsIndexed(pages, key = { _, p -> p.id }) { i, page ->
                 val on = page.id in chosen
                 Column(
-                    Modifier.testTag("page_$i").clip(RoundedCornerShape(RadiusElement)).clickable {
-                        if (selecting) { if (on) chosen.remove(page.id) else chosen.add(page.id) } else vm.open(Screen.Page(id, i))
-                    },
+                    Modifier.testTag("page_$i").clip(RoundedCornerShape(RadiusElement)).then(
+                        if (selecting) Modifier.toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { if (it) chosen.add(page.id) else chosen.remove(page.id) }
+                        else Modifier.clickable { vm.open(Screen.Page(id, i)) }
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box {

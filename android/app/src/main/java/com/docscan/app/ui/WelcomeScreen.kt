@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -95,7 +96,7 @@ fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit
                     val art = maxHeight * when { scale > 1.6f -> 0.34f; scale > 1.3f -> 0.5f; else -> 0.6f }
                     // Scrolls as a whole when large text or a phone held sideways leaves too little room.
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        Box(Modifier.fillMaxWidth().height(art).clipToBounds()) { Art(i, active = pager.currentPage == i) }
+                        Box(Modifier.fillMaxWidth().height(art).clipToBounds().clearAndSetSemantics {}) { Art(i, active = pager.currentPage == i) }
                         Column(Modifier.widthIn(max = 560.dp).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)) {
                             Text(
                                 stringResource(slides[i].title),

@@ -1,5 +1,8 @@
 package com.docscan.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -352,7 +355,8 @@ internal fun SelectionBar(files: Files, vm: AppViewModel) {
 @Composable
 private fun Tick(on: Boolean) {
     Box(
-        Modifier.size(24.dp).clip(CircleShape).background(if (on) Accent else Card).border(2.dp, if (on) Accent else Control, CircleShape),
+        // Merged into the row or tile, so a screen reader says ticked or not ticked.
+        Modifier.semantics { toggleableState = ToggleableState(on) }.size(24.dp).clip(CircleShape).background(if (on) Accent else Card).border(2.dp, if (on) Accent else Control, CircleShape),
         contentAlignment = Alignment.Center,
     ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = Color.White) }
 }

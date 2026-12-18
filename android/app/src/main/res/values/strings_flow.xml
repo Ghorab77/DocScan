@@ -114,4 +114,7 @@
     <string name="no_tagged">Nothing tagged %1$s yet</string>
     <string name="backup_failed">Couldn’t save the backup. Check that the phone has free space and try again.</string>
     <string name="restore_failed">Couldn’t restore. The file may be damaged or not a DocScan backup. Pick the file again.</string>
+    <string name="signature_n">Signature %1$d</string>
+    <string name="delete_signature">Delete signature %1$d</string>
+    <string name="photo_phone_empty">The camera app sent no photo. Pick a photo size under HD to use DocScan’s camera.</string>
 </resources>

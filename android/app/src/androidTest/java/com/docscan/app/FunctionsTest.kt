@@ -59,7 +59,8 @@ class FunctionsTest {
     }
 
     private fun exportFile(ext: String): File =
-        File(context.cacheDir, "exports").listFiles()!!.first { it.name.endsWith(".$ext") }
+        // Each export has its own folder: the newest one is this export's.
+        File(context.cacheDir, "exports").walk().filter { it.isFile && it.name.endsWith(".$ext") }.maxBy { it.parentFile!!.name.toLong() }
 
     // ---- Page finding, crop, book split
 

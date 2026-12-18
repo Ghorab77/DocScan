@@ -156,8 +156,8 @@ object FullSensor {
             written.await()
         } finally {
             runCatching { device?.close() }
-            runCatching { stills.close() }
-            runCatching { frames.close() }
+            // On the readers' own thread, after a JPEG still being written there.
+            handler.post { runCatching { stills.close() }; runCatching { frames.close() } }
             thread.quitSafely()
         }
     }

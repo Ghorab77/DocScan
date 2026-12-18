@@ -123,11 +123,14 @@ class OcrEngine private constructor(context: Context) {
      */
     @Synchronized
     fun uprightTurns(page: Bitmap): Int {
+        // Lines are found at 960 px: four turned copies of a 4096 px page would be ~190 MB.
+        val scale = min(1f, 2048f / max(page.width, page.height))
+        val base = if (scale < 1f) Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true) else page
         val turned = HashMap<Int, Bitmap>()
         fun at(t: Int): Bitmap = turned.getOrPut(t) {
-            if (t == 0) page else Bitmap.createBitmap(page, 0, 0, page.width, page.height, Matrix().apply { postRotate(90f * t) }, true)
+            if (t == 0) base else Bitmap.createBitmap(base, 0, 0, base.width, base.height, Matrix().apply { postRotate(90f * t) }, true)
         }
-        return Upright.turns(
+        try { return Upright.turns(
             boxesAt = { t -> detect(at(t)) },
             confidence = { t, boxes, flipped ->
                 val img = at(if (flipped) (t + 2) % 4 else t)
@@ -137,7 +140,7 @@ class OcrEngine private constructor(context: Context) {
                 }
                 lines.map { recognizeLine(img, it).confidence }.average().toFloat()
             },
-        )
+        ) } finally { turned.values.forEach { if (it !== page) it.recycle() }; if (base !== page) base.recycle() }
     }
 
     // ---- Detection (DBNet): probability map -> connected regions -> expanded boxes

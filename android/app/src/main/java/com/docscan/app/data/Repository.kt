@@ -291,8 +291,13 @@ class Repository private constructor(private val context: Context) {
     suspend fun importPhotos(docId: Long?, uris: List<Uri>, folder: String = ""): Long? = withContext(Dispatchers.IO) {
         val pages = uris.mapNotNull { uri ->
             runCatching {
-                val bitmap = ImageProcessor.decodeUpright(context, uri) ?: return@runCatching null
-                NewPage(wholePhoto(uri) ?: saveCapture(bitmap), if (settings.autoCrop) PageModel.detect(context, bitmap) else null)
+                // A large JPEG is kept whole, so its picture only serves to find the page.
+                val whole = wholePhoto(uri)
+                val bitmap = ImageProcessor.decodeUpright(context, uri, if (whole != null) 2400 else ImageProcessor.fullSide)
+                    ?: run { whole?.delete(); return@runCatching null }
+                try {
+                    NewPage(whole ?: saveCapture(bitmap), if (settings.autoCrop) PageModel.detect(context, bitmap) else null)
+                } finally { bitmap.recycle() }
             }.getOrNull()
         }
         addPages(docId, pages, folder = folder)
@@ -406,7 +411,7 @@ class Repository private constructor(private val context: Context) {
         val n = new.trim()
         if (n.isEmpty() || n == old) return@withContext
         settings.folders = settings.folders - old + n
-        dao.allDocuments().filter { it.document.folder == old }.forEach { dao.updateDocument(it.document.copy(folder = n)) }
+        dao.moveFolder(old, n)
     }
 
     /** Removes the folder; its documents go back to the main list (nothing is deleted). */

@@ -1,5 +1,6 @@
 package com.docscan.app.ui
 
+import androidx.compose.foundation.layout.offset
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -335,15 +336,19 @@ fun SignaturePicker(vm: AppViewModel, onDismiss: () -> Unit, onPick: (String) ->
         Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(stringResource(R.string.signatures), style = txt(17, FontWeight.SemiBold))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (id in ids) {
+                for ((n, id) in ids.withIndex()) {
                     val img = remember(id) { BitmapFactory.decodeFile(store.signature(id).path)?.asImageBitmap() }
                     Box(
                         Modifier.size(150.dp, 84.dp).clip(RoundedCornerShape(RadiusContainer)).border(1.dp, Line, RoundedCornerShape(RadiusContainer))
                             .clickable { onPick(id) }.padding(8.dp)
                     ) {
-                        if (img != null) Image(img, null, Modifier.fillMaxSize())
-                        Icon(Icons.Outlined.Close, stringResource(R.string.delete), Modifier.align(Alignment.TopEnd).size(18.dp)
-                            .clickable { vm.deleteSignature(id); ids = vm.signatures() }, tint = Sub)
+                        if (img != null) Image(img, stringResource(R.string.signature_n, n + 1), Modifier.fillMaxSize())
+                        // A full-size target around the small cross: it deletes for good.
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).size(48.dp)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { vm.deleteSignature(id); ids = vm.signatures() },
+                            contentAlignment = Alignment.TopEnd,
+                        ) { Icon(Icons.Outlined.Close, stringResource(R.string.delete_signature, n + 1), Modifier.padding(8.dp).size(18.dp), tint = Sub) }
                     }
                 }
                 Box(
