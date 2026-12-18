@@ -400,9 +400,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     val docId = screen.docId
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    // Main explicitly: under the Compose test rule the scope's own dispatcher is unconfined, so work after
-    // withContext(Default/IO) went on, and wrote state, on the worker thread (SlotTable crash on the emulator).
-    val scope = rememberCoroutineScope { Dispatchers.Main }
+    val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val locale = LocalConfiguration.current.locales[0]
     val repo = vm.repo
@@ -1457,10 +1455,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val r = review
         if (r != null && shot.settled && !cropping && !naming) {
             val looks by produceState(emptyList<Pair<ScanFilter, ImageBitmap>>(), r.clean) {
-                value = withContext(Dispatchers.Main) { attempt {
+                value = attempt {
                     val small = ImageProcessor.capSize(r.clean, 280)
                     ScanFilter.entries.map { it to dressed(it, small, false).asImageBitmap() }
-                }.orEmpty() }
+                }.orEmpty()
             }
             val edges = r.quad != null
             val number = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots + 1) }

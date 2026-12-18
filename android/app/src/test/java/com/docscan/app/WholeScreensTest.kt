@@ -83,13 +83,11 @@ class WholeScreensTest {
     }
 
     private fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-    private fun wait(text: String) { until(20_000) { shown(text) }; rule.waitForIdle() }
-    /** The test holds the main thread, so work waiting for that thread is let through here. */
-    private fun until(ms: Long, done: () -> Boolean) = rule.waitUntil(ms) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); done() }
+    private fun wait(text: String) { rule.waitUntil(20_000) { shown(text) }; rule.waitForIdle() }
     private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     /** Says what was on screen, and what the app logged, when [tag] never shows. */
     private fun come(tag: String, ms: Long = 60_000) {
-        runCatching { until(ms) { there(tag) } }.onFailure {
+        runCatching { rule.waitUntil(ms) { there(tag) } }.onFailure {
             val texts = rule.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
                 .flatMap { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.joinToString(" / ") { t -> t.text }
             val log = ShadowLog.getLogsForTag("DocScan").joinToString(" / ") { l -> "${l.msg} ${l.throwable ?: ""}" }
@@ -101,7 +99,7 @@ class WholeScreensTest {
     }
     /** The one page of a document is read from its file a moment after the screen shows. */
     private fun waitPage() {
-        until(20_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.page_n, 1)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.page_n, 1)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
     }
     private fun waitTag(tag: String) { come(tag); rule.waitForIdle() }
@@ -131,7 +129,7 @@ class WholeScreensTest {
         tapTag("home_search")
         waitTag("search_field")
         rule.onAllNodesWithTag("search_field").onFirst().performTextInput("ايصال رقم 4471")
-        until(20_000) { shown("فاتورة المياه") && !shown("Electricity bill") }
+        rule.waitUntil(20_000) { shown("فاتورة المياه") && !shown("Electricity bill") }
         picture(s, "$lang-2-search")
         tap("فاتورة المياه")
         waitTag("doc_share")
@@ -182,7 +180,7 @@ class WholeScreensTest {
             tapTag("welcome_sample")
             come("edges_next")
             // The photo is read into the editor a moment later.
-            until(60_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(60_000) { rule.onAllNodesWithContentDescription(app.getString(R.string.corner_top_left)).fetchSemanticsNodes().isNotEmpty() }
             assertEquals("the sample's edges are found, also with Auto-crop off", false, shown(app.getString(R.string.no_page_found)))
             picture(s, "$lang-c1-edges")
             tapTag("edges_next")
@@ -235,7 +233,7 @@ class WholeScreensTest {
             wait(app.getString(R.string.left_title))
             picture(s, "en-6-continue")
             tap(app.getString(R.string.cap_discard))
-            until(20_000) { !shown(app.getString(R.string.left_title)) }
+            rule.waitUntil(20_000) { !shown(app.getString(R.string.left_title)) }
         }
         assertEquals(false, photo.exists())
         assertNull(KeptScan.read(repo.captureDir()))

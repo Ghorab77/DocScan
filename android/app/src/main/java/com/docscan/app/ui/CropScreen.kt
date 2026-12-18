@@ -136,9 +136,7 @@ internal fun CornerEditor(
     onCancel: () -> Unit, onApply: (Edges) -> Unit,
 ) {
     val context = LocalContext.current
-    // Main explicitly: under the Compose test rule the scope's own dispatcher is unconfined, so work after
-    // withContext(Default/IO) would go on, and write state, on the worker thread.
-    val scope = rememberCoroutineScope { Dispatchers.Main }
+    val scope = rememberCoroutineScope()
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     var turned by remember { mutableIntStateOf(turns.mod(4)) }
     val start = remember { corners ?: Quad.FULL }
@@ -157,12 +155,12 @@ internal fun CornerEditor(
     /** Quarter turns tapped while the photo was loading or turning: carried out once it is free. */
     var queued by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(key) { withContext(Dispatchers.Main) {
+    LaunchedEffect(key) {
         val read = withContext(Dispatchers.IO) {
             runCatching { load()?.let { if (turned == 0) it else ImageProcessor.rotate(it, turned * 90f) } }.getOrNull()
         }?.asImageBitmap()
         if (read == null) { Toast.makeText(context, R.string.photo_unreadable, Toast.LENGTH_LONG).show(); onCancel() } else photo = read
-    } }
+    }
     fun movePoint(i: Int, x: Float, y: Float) {
         val n = pts.copyOf()
         if (i >= 4 && !curved) {
