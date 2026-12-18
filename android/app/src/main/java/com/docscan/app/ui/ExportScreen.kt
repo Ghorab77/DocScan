@@ -83,6 +83,7 @@ fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? =
     var paper by rememberSaveable { mutableStateOf(PageSize.FIT) }
     var locked by rememberSaveable { mutableStateOf(start == ExportStart.PASSWORD) }
     var password by remember { mutableStateOf("") }
+    var passwordShown by remember { mutableStateOf(false) }
     var marked by rememberSaveable { mutableStateOf(start == ExportStart.WATERMARK) }
     var watermark by rememberSaveable { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }

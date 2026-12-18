@@ -142,4 +142,6 @@
     <string name="recognize_table">Recognize Table</string>
     <string name="edges_auto_crop">Auto Crop</string>
     <string name="tool_watermark">Add Watermark</string>
+    <string name="to_word">To Word</string>
+    <string name="to_excel">To Excel</string>
 </resources>

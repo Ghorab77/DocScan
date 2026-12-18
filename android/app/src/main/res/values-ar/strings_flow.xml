@@ -154,4 +154,6 @@
     <string name="recognize_table">التعرف على الجدول</string>
     <string name="edges_auto_crop">قص تلقائي</string>
     <string name="tool_watermark">إضافة علامة مائية</string>
+    <string name="to_word">إلى Word</string>
+    <string name="to_excel">إلى Excel</string>
 </resources>
