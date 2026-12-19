@@ -208,9 +208,17 @@ class CameraTest {
     /** Straight from the result to the gallery; the page stays and can still be saved. */
     @Test fun theResultGoesToTheGallery() {
         openCamera()
+        val start = System.currentTimeMillis()
         clickTag("shutter")
         setEdges()
-        compose.waitUntil(90_000) { tagged("review_gallery") }
+        val edgesLeft = System.currentTimeMillis()
+        // Said in full when it fails: whether the photo, the edges or the result is what never came.
+        runCatching { compose.waitUntil(90_000) { tagged("review_gallery") } }.onFailure {
+            org.junit.Assert.fail(
+                "No result: edges waited for until ${(edgesLeft - start) / 1000} s, failed at ${(System.currentTimeMillis() - start) / 1000} s; " +
+                    "edges still open: ${tagged("edges_next")}; ${screen()}"
+            )
+        }
         val before = inGallery()
         tapUntil("review_gallery", 120) { inGallery() > before }
         compose.waitUntil(30_000) { tagged("review_save") }
@@ -270,15 +278,31 @@ class CameraTest {
             runCatching { compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("mode_TEXT") and isSelected()).fetchSemanticsNodes().isNotEmpty() } }
                 .onFailure { org.junit.Assert.fail("Text mode not selected; ${screen()}") }
             // Photo, edges, upright check and save: the other result tests allow the same steps 90 to 300 s.
-            val end = System.currentTimeMillis() + 300_000
+            val start = System.currentTimeMillis()
+            val end = start + 300_000
+            fun secs(at: Long) = if (at == 0L) "never" else "${(at - start) / 1000} s"
+            var shutters = 0; var shows = 0; var firstResult = 0L
             while (!has(s(R.string.tab_table))) {
-                if (System.currentTimeMillis() >= end) org.junit.Assert.fail("Text screen did not open; ${screen()}")
+                if (System.currentTimeMillis() >= end) org.junit.Assert.fail(
+                    "Text screen did not open; shutter pressed $shutters times, Show text tapped $shows times, result first seen at ${secs(firstResult)}; ${screen()}"
+                )
                 if (compose.onAllNodesWithTag("shutter").fetchSemanticsNodes().isNotEmpty()) {
+                    shutters++
                     runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
                     keepReviewedShot { has(s(R.string.tab_table)) }
+                } else {
+                    // With a shot on screen the camera's controls are hidden, so no shutter is found here. A result that
+                    // came after keepReviewedShot stopped waiting is gone on with here, or the loop waits it out.
+                    if (tagged("edges_next")) runCatching { compose.onAllNodesWithTag("edges_next").onFirst().performClick() }
+                    if (tagged("review_keep")) {
+                        if (firstResult == 0L) firstResult = System.currentTimeMillis()
+                        shows++
+                        runCatching { compose.onAllNodesWithTag("review_keep").onFirst().performClick() }
+                    }
                 }
                 runCatching { compose.waitUntil(25_000) { has(s(R.string.tab_table)) } }
             }
+            android.util.Log.i("DocScan", "text mode: text shown after ${secs(System.currentTimeMillis())}; shutter $shutters, Show text $shows, result first seen ${secs(firstResult)}")
             val id = latestId()
             assertTrue(TestData.document(id)!!.pages.isNotEmpty())
             TestData.waitForOcr(id)
