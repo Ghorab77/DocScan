@@ -20,7 +20,8 @@ import kotlin.math.roundToInt
 
 /** Page images on disk, one folder per page: source.jpg (never modified), rendered.jpg, thumb.jpg. */
 class PageStore(context: Context) {
-    private val root = File(context.filesDir, "pages").apply { mkdirs() }
+    /** The folder holding one sub-folder per page. */
+    val root = File(context.filesDir, "pages").apply { mkdirs() }
     fun folder(id: String) = File(root, id).apply { mkdirs() }
     fun source(id: String) = File(folder(id), "source.jpg")
     fun rendered(id: String) = File(folder(id), "rendered.jpg")

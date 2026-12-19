@@ -216,8 +216,22 @@
     <string name="restore_password_body">أدخل كلمة المرور التي استُخدمت عند إنشاء هذه النسخة.</string>
     <string name="password_repeat">أعد كتابة كلمة المرور</string>
     <string name="passwords_differ">كلمتا المرور غير متطابقتين</string>
-    <string name="backup_done">تم حفظ النسخة: %1$d مستندات</string>
-    <string name="restore_done">تمت استعادة %1$d مستندات</string>
+    <plurals name="backup_done">
+        <item quantity="zero">تم حفظ النسخة: %1$d مستند</item>
+        <item quantity="one">تم حفظ النسخة: مستند واحد</item>
+        <item quantity="two">تم حفظ النسخة: مستندان</item>
+        <item quantity="few">تم حفظ النسخة: %1$d مستندات</item>
+        <item quantity="many">تم حفظ النسخة: %1$d مستندًا</item>
+        <item quantity="other">تم حفظ النسخة: %1$d مستند</item>
+    </plurals>
+    <plurals name="restore_done">
+        <item quantity="zero">تمت استعادة %1$d مستند</item>
+        <item quantity="one">تمت استعادة مستند واحد</item>
+        <item quantity="two">تمت استعادة مستندين</item>
+        <item quantity="few">تمت استعادة %1$d مستندات</item>
+        <item quantity="many">تمت استعادة %1$d مستندًا</item>
+        <item quantity="other">تمت استعادة %1$d مستند</item>
+    </plurals>
     <string name="wrong_password">كلمة المرور خاطئة، أو الملف ليس نسخة احتياطية من DocScan.</string>
     <string name="working">جارٍ العمل…</string>
     <string name="section_app">التطبيق</string>
@@ -232,7 +246,14 @@
     <string name="unlock">فتح</string>
     <string name="unlock_reason">افتح مستنداتك</string>
     <string name="save_to_photos">حفظ في المعرض</string>
-    <string name="saved_to_photos">تم الحفظ في المعرض، ألبوم DocScan: %1$d</string>
+    <plurals name="saved_to_photos">
+        <item quantity="zero">تم الحفظ في المعرض، ألبوم DocScan: %1$d صفحة</item>
+        <item quantity="one">تم حفظ صفحة واحدة في المعرض، ألبوم DocScan</item>
+        <item quantity="two">تم حفظ صفحتين في المعرض، ألبوم DocScan</item>
+        <item quantity="few">تم حفظ %1$d صفحات في المعرض، ألبوم DocScan</item>
+        <item quantity="many">تم حفظ %1$d صفحةً في المعرض، ألبوم DocScan</item>
+        <item quantity="other">تم حفظ %1$d صفحة في المعرض، ألبوم DocScan</item>
+    </plurals>
     <string name="save_photos_failed">تعذّر الحفظ في المعرض. %1$s</string>
     <string name="mode_text">استخراج النص</string>
     <string name="help_text">لقطة واحدة، ثم يُقرأ النص ويُعرض.</string>

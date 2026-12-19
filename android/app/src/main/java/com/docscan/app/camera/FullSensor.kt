@@ -47,6 +47,7 @@ object FullSensor {
     private const val ALL_MS = 14_000L
     private const val LIGHT_MS = 1_500L
     private const val FOCUS_MS = 1_500L
+    private const val LOCK_MS = 600L
 
     /**
      * Takes the photo into [file]; false when this phone did not manage. [display]: the screen's turn in
@@ -75,6 +76,8 @@ object FullSensor {
         val handler = Handler(thread.looper)
         val executor = Executor { handler.post(it) }
         var device: CameraDevice? = null
+        /** Lets go of held exposure and white balance; set once they are held. */
+        var unlock: (() -> Unit)? = null
         val stills = ImageReader.newInstance(size.width, size.height, ImageFormat.JPEG, 1)
         // Small pictures nobody sees: focus and exposure are worked out on them.
         val small = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!.getOutputSizes(ImageFormat.PRIVATE)
@@ -118,31 +121,49 @@ object FullSensor {
                     if ((about.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0) > 0) set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(area))
                 }
             }
-            val state = MutableStateFlow<Pair<Int?, Int?>?>(null) // focus, exposure
+            val state = MutableStateFlow<Seen?>(null)
             val watch = object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(s: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-                    state.value = result.get(CaptureResult.CONTROL_AF_STATE) to result.get(CaptureResult.CONTROL_AE_STATE)
+                    state.value = Seen(
+                        result.get(CaptureResult.CONTROL_AF_STATE), result.get(CaptureResult.CONTROL_AE_STATE), result.get(CaptureResult.CONTROL_AWB_STATE),
+                        lockAsked = request.get(CaptureRequest.CONTROL_AE_LOCK) == true || request.get(CaptureRequest.CONTROL_AWB_LOCK) == true,
+                    )
                 }
             }
             session.setRepeatingRequest(look.build(), watch, handler)
-            withTimeoutOrNull(LIGHT_MS) {
-                state.first { s ->
-                    s != null && (s.second == CameraMetadata.CONTROL_AE_STATE_CONVERGED || s.second == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED)
-                }
-            }
+            withTimeoutOrNull(LIGHT_MS) { state.first { ThreeA.settled(it) } }
             if (canFocus) {
                 look.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
                 session.capture(look.build(), watch, handler)
                 look.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
-                withTimeoutOrNull(FOCUS_MS) {
-                    state.first { s ->
-                        s?.first == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED || s?.first == CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
-                    }
+                withTimeoutOrNull(FOCUS_MS) { state.first { ThreeA.focused(it) } }
+            }
+            // Exposure and white balance held where they settled on the small pictures. Unheld, the photo's own
+            // request (another template, and on some phones the sensor's other mode) works them out again, and the
+            // photo comes out lighter, darker or another colour than what was measured. Only where the phone can hold them.
+            val lockAe = about.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+            val lockAwb = about.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true
+            fun CaptureRequest.Builder.held(on: Boolean) = apply {
+                if (lockAe) set(CaptureRequest.CONTROL_AE_LOCK, on)
+                if (lockAwb) set(CaptureRequest.CONTROL_AWB_LOCK, on)
+            }
+            if (lockAe || lockAwb) {
+                // Let go again however this ends: the photo taken, failed, timed out or called off.
+                unlock = {
+                    look.held(false)
+                    if (canFocus) look.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
+                    session.capture(look.build(), null, handler)
+                }
+                look.held(true)
+                session.setRepeatingRequest(look.build(), watch, handler)
+                if (withTimeoutOrNull(LOCK_MS) { state.first { ThreeA.locked(it, lockAe, lockAwb) } } == null) {
+                    Log.w("DocScan", "full sensor photo: exposure or white balance not held in time (${state.value})")
                 }
             }
             val still = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(stills.surface)
                 common()
+                held(true)
                 if (size.special) set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
                 else DetailSwitch.of(about).forEach { (key, on) -> runCatching { set(key, on) } }
                 set(CaptureRequest.JPEG_QUALITY, 95.toByte())
@@ -155,6 +176,8 @@ object FullSensor {
             }, handler)
             written.await()
         } finally {
+            // Closing the camera ends every hold as well; asked first anyway, in case closing is slow or refused.
+            runCatching { unlock?.invoke() }.onFailure { Log.w("DocScan", "full sensor photo: could not let go of exposure", it) }
             runCatching { device?.close() }
             // On the readers' own thread, after a JPEG still being written there.
             handler.post { runCatching { stills.close() }; runCatching { frames.close() } }
@@ -200,4 +223,22 @@ object FullSensor {
         val top = (y * all.height() - h / 2f).toInt().coerceIn(0, all.height() - h)
         return MeteringRectangle(left, top, w, h, MeteringRectangle.METERING_WEIGHT_MAX - 1)
     }
+}
+
+/** What one small picture said: focus, exposure and white balance states; [lockAsked]: its request asked to hold them. */
+internal data class Seen(val af: Int?, val ae: Int?, val awb: Int?, val lockAsked: Boolean = false)
+
+/** When focus, exposure and white balance are ready, for [FullSensor]. A state the phone does not report (null) does not hold it up. */
+internal object ThreeA {
+    /** Exposure worked out (or the torch is needed), and white balance too. */
+    fun settled(s: Seen?): Boolean = s != null &&
+        (s.ae == CameraMetadata.CONTROL_AE_STATE_CONVERGED || s.ae == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED) &&
+        (s.awb == null || s.awb == CameraMetadata.CONTROL_AWB_STATE_CONVERGED || s.awb == CameraMetadata.CONTROL_AWB_STATE_LOCKED)
+
+    fun focused(s: Seen?): Boolean = s?.af == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED || s?.af == CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
+
+    /** The hold asked for has taken: only a picture whose own request asked for it counts, not one from before. */
+    fun locked(s: Seen?, ae: Boolean, awb: Boolean): Boolean = s != null && s.lockAsked &&
+        (!ae || s.ae == null || s.ae == CameraMetadata.CONTROL_AE_STATE_LOCKED) &&
+        (!awb || s.awb == null || s.awb == CameraMetadata.CONTROL_AWB_STATE_LOCKED)
 }

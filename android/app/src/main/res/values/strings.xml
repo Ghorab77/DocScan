@@ -208,8 +208,14 @@
     <string name="restore_password_body">Enter the password used when this backup was made.</string>
     <string name="password_repeat">Repeat password</string>
     <string name="passwords_differ">Passwords don’t match</string>
-    <string name="backup_done">Backup saved: %1$d documents</string>
-    <string name="restore_done">Restored %1$d documents</string>
+    <plurals name="backup_done">
+        <item quantity="one">Backup saved: %1$d document</item>
+        <item quantity="other">Backup saved: %1$d documents</item>
+    </plurals>
+    <plurals name="restore_done">
+        <item quantity="one">Restored %1$d document</item>
+        <item quantity="other">Restored %1$d documents</item>
+    </plurals>
     <string name="wrong_password">Wrong password, or the file isn’t a DocScan backup.</string>
     <string name="working">Working…</string>
     <string name="section_app">App</string>
@@ -224,7 +230,10 @@
     <string name="unlock">Unlock</string>
     <string name="unlock_reason">Unlock your documents</string>
     <string name="save_to_photos">Save to gallery</string>
-    <string name="saved_to_photos">Saved to the gallery, album DocScan: %1$d</string>
+    <plurals name="saved_to_photos">
+        <item quantity="one">Saved %1$d page to the gallery, album DocScan</item>
+        <item quantity="other">Saved %1$d pages to the gallery, album DocScan</item>
+    </plurals>
     <string name="save_photos_failed">Couldn’t save to the gallery. %1$s</string>
     <string name="mode_text">Extract Text</string>
     <string name="help_text">One shot, then the text is read and shown.</string>

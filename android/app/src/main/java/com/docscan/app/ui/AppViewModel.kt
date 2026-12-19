@@ -455,13 +455,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun exportBackup(password: String, target: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.exportBackup(password, target) }
-            .fold({ app.getString(R.string.backup_done, it) }, { app.getString(R.string.backup_failed) })
+            .fold({ app.resources.getQuantityString(R.plurals.backup_done, it, it) }, { app.getString(R.string.backup_failed) })
     }
 
     fun restoreBackup(password: String, source: Uri) = work {
         val app = getApplication<Application>()
         message = runCatching { repo.restoreBackup(password, source) }.fold(
-            { app.getString(R.string.restore_done, it) },
+            { app.resources.getQuantityString(R.plurals.restore_done, it, it) },
             { if (it is WrongPasswordException) app.getString(R.string.wrong_password) else app.getString(R.string.restore_failed) },
         )
     }

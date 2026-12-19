@@ -1,6 +1,7 @@
 package com.docscan.app.ui
 
 import com.docscan.app.image.SamplePage
+import com.docscan.app.camera.CameraFallback
 import com.docscan.app.camera.DetailSwitch
 import com.docscan.app.camera.FullSensor
 import com.docscan.app.camera.PhotoSize
@@ -50,6 +51,7 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
@@ -449,9 +451,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var mode by rememberSaveable { mutableStateOf(screen.mode) }
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
     // The photo size, the HD button: the largest one the phone has unless the person picked another.
-    var photoKey by remember { mutableStateOf(repo.settings.photoSize) }
+    var photoKey by remember { mutableStateOf(repo.settings.photoSize?.takeIf { it != PHONE_CAMERA }) }
+    /** The phone's own camera app, as last chosen: kept in the settings, apart from the size. */
+    var phoneChosen by remember { mutableStateOf(repo.settings.phoneCamera) }
     /** The phone's own camera app takes the photos. The sample needs no camera at all. */
-    fun phoneCamera() = photoKey == PHONE_CAMERA && !screen.sample
+    fun phoneCamera() = phoneChosen && !screen.sample
     /** Another app's shutter cannot be pressed from here. */
     fun autoOn() = auto && !phoneCamera()
     var torch by remember { mutableStateOf(false) }
@@ -508,7 +512,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var plain by remember { mutableStateOf(false) }
     // Also used next to the full sensor, for the modes that join or shrink their photos.
     val usual = (if (photoSize?.full == true) photoSizes.firstOrNull { !it.full } else photoSize)?.takeIf { !plain }
-    val imageCapture = remember(usual) {
+    /** The camera failed with the maker's detail settings on: the usual photo without them, until the screen closes. */
+    var noSwitches by remember { mutableStateOf(false) }
+    // Only photos made of single pixels: turned on for a joined one, it would cost light for nothing.
+    val switches = remember(usual, noSwitches) {
+        if (noSwitches || usual == null || usual.pixels < DetailSwitch.FROM) emptyList() else DetailSwitch.of(context)
+    }
+    val imageCapture = remember(usual, switches) {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95)
             .setResolutionSelector(
                 ResolutionSelector.Builder()
@@ -520,8 +530,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     .apply { usual?.let { picked -> setResolutionFilter { sizes, _ -> sizes.sortedByDescending { it.width == picked.width && it.height == picked.height } } } }
                     .build()
             )
-            // Only photos made of single pixels: turned on for a joined one, it would cost light for nothing.
-            .also { b -> if (usual != null && usual.pixels >= DetailSwitch.FROM) DetailSwitch.of(context).forEach { (key, on) -> Camera2Interop.Extender(b).setCaptureRequestOption(key, on) } }
+            .also { b -> switches.forEach { (key, on) -> runCatching { Camera2Interop.Extender(b).setCaptureRequestOption(key, on) } } }
             .build()
     }
     val analysis = remember {
@@ -613,7 +622,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 // Upright now, so the result shows it upright. The page is saved with this turn and is
                 // never turned again by itself. A page the person turned stays as they turned it.
                 val byHand = cut.set?.turns ?: 0
-                val t = if (settings.autoRotate && byHand == 0) runCatching { OcrEngine.get(context).uprightTurns(clean) }.getOrNull() else null
+                val t = if (settings.autoRotate && byHand == 0) runCatching { OcrEngine.get(context).uprightTurns(clean, urgent = true) }.getOrNull() else null
                 val more = (t ?: 0) % 4
                 if (more != 0) clean = ImageProcessor.rotate(clean, more * 90f)
                 val raw = if (more == 0) cut.page else ImageProcessor.rotate(cut.page, more * 90f)
@@ -785,8 +794,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             android.util.Log.w("DocScan", "no camera app", t)
             capturing = false
             scan.awaiting = null
-            photoKey = null
-            repo.settings.photoSize = null
+            // Back to this app's camera, also next time, with the size picked before.
+            phoneChosen = false
+            repo.settings.phoneCamera = false
             Toast.makeText(context, R.string.photo_phone_none, Toast.LENGTH_LONG).show()
         }
     }
@@ -1036,7 +1046,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     lookJob?.join()
                     val r = review ?: return@launch
                     vm.shotToGallery(r.pages, scan.name ?: autoName, total - r.pages.size + 1)
-                        .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
+                        .onSuccess { Toast.makeText(context, context.resources.getQuantityString(R.plurals.saved_to_photos, it, it), Toast.LENGTH_LONG).show() }
                         .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 } finally { editing = false }
             }
@@ -1199,6 +1209,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             camera = runCatching {
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, analysis)
             }.getOrNull()
+            if (camera == null && switches.isNotEmpty()) {
+                android.util.Log.w("DocScan", "camera would not start with the detail switches: once more without them")
+                noSwitches = true; return@addListener
+            }
             if (camera == null && usual != null) {
                 android.util.Log.w("DocScan", "camera would not start at ${usual.width} x ${usual.height}: using the plain size")
                 plain = true; return@addListener // once more with the plain size
@@ -1211,6 +1225,27 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             // Never wait on the main thread for a camera service that has not answered yet.
             if (future.isDone) runCatching { future.get().unbindAll() }
         }
+    }
+    // Starting is not the end of it: a setting or size the phone lists but then refuses stops the camera with an
+    // error a moment later (seen with makers' detail settings on Xiaomi and MediaTek phones). Then the camera
+    // starts once more in the usual way: first without the detail settings, then at the plain size.
+    DisposableEffect(camera, imageCapture) {
+        val cam = camera ?: return@DisposableEffect onDispose { }
+        val state = cam.cameraInfo.cameraState
+        // A state kept from before this start may still carry the old error: only errors after a clean state count.
+        var clean = false
+        val observer = androidx.lifecycle.Observer<CameraState> { s ->
+            val code = s.error?.code
+            if (code == null) { clean = true; return@Observer }
+            if (!clean) return@Observer
+            when (CameraFallback.next(code, switches.isNotEmpty(), usual != null)) {
+                CameraFallback.Step.NO_SWITCHES -> { android.util.Log.w("DocScan", "camera error $code with the detail switches: once more without them"); noSwitches = true }
+                CameraFallback.Step.PLAIN -> { android.util.Log.w("DocScan", "camera error $code at ${usual?.key}: using the plain size"); plain = true }
+                CameraFallback.Step.NONE -> {}
+            }
+        }
+        state.observe(lifecycleOwner, observer)
+        onDispose { state.removeObserver(observer) }
     }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); if (barcodes.isInitialized()) barcodes.value.close() } }
     // Turning the phone does not restart the screen (captured pages stay), so tell the camera which way is up.
@@ -1566,11 +1601,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     if (sizesShown) PhotoSizeSheet(
         photoSizes, photoSize, phoneCamera(), onDismiss = { sizesShown = false },
-        onPhone = { photoKey = PHONE_CAMERA; repo.settings.photoSize = PHONE_CAMERA; sizesShown = false },
+        onPhone = { phoneChosen = true; repo.settings.phoneCamera = true; sizesShown = false },
     ) {
         // The largest is kept as "the largest", so it stays right on another phone.
         photoKey = if (it == photoSizes.first()) null else it.key
         repo.settings.photoSize = photoKey
+        phoneChosen = false
+        repo.settings.phoneCamera = false
         plain = false
         sizesShown = false
     }

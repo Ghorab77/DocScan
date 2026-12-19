@@ -65,7 +65,7 @@ fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
             // A toast needs the main thread; the scope's thread is not guaranteed to be it.
             withContext(Dispatchers.Main) {
                 result
-                    .onSuccess { Toast.makeText(context, context.getString(R.string.saved_to_photos, it), Toast.LENGTH_LONG).show() }
+                    .onSuccess { Toast.makeText(context, context.resources.getQuantityString(R.plurals.saved_to_photos, it, it), Toast.LENGTH_LONG).show() }
                     .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 working = false
             }

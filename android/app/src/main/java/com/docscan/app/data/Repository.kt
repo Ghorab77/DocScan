@@ -58,6 +58,18 @@ class AppSettings(context: Context) {
     var photoSize: String?
         get() = prefs.getString("photo_size", null)
         set(v) = prefs.edit().putString("photo_size", v).apply()
+    /**
+     * The phone's own camera app takes the photos. Kept apart from [photoSize], so the size picked before comes
+     * back when it is turned off. Before this was its own setting, it was kept as the photo size "phone".
+     */
+    var phoneCamera: Boolean
+        get() = if (prefs.contains("phone_camera")) prefs.getBoolean("phone_camera", false) else prefs.getString("photo_size", null) == "phone"
+        set(v) {
+            val edit = prefs.edit().putBoolean("phone_camera", v)
+            // The old way of keeping it is no photo size: the largest again.
+            if (prefs.getString("photo_size", null) == "phone") edit.remove("photo_size")
+            edit.apply()
+        }
     /** Full-sensor photos that failed one after the other; after two the size is not offered any more. */
     var fullSensorFails: Int
         get() = prefs.getInt("full_sensor_fails", 0)
@@ -145,6 +157,14 @@ class Repository private constructor(private val context: Context) {
         // Photos left behind when the app was closed, except those of a scan that can still be continued.
         val old = System.currentTimeMillis() - 2_000
         scope.launch(Dispatchers.IO) { KeptScan.sweep(captureDir(), old) }
+        // Page folders no row refers to (crash, failed import). Off the main thread; skipped while a scan can still be continued.
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                if (KeptScan.read(captureDir()) != null) return@runCatching
+                val known = dao.pageIds().toSet() // read first: a folder made after this is too new to be removed anyway
+                OrphanPages.sweep(store.root, known, System.currentTimeMillis())
+            }.onFailure { Log.w("DocScan", "leftover page folders not removed", it) }
+        }
     }
 
     val documents: Flow<List<DocumentWithPages>> = dao.observeDocuments()

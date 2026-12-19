@@ -197,7 +197,7 @@ class WholeScreensTest {
                 rule.waitUntil(60_000) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); org.robolectric.shadows.ShadowToast.shownToastCount() > 0 }
                 rule.waitForIdle()
                 val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
-                assertEquals("said: $said", app.resources.getString(R.string.saved_to_photos, 1).take(6), said.take(6))
+                assertEquals("said: $said", app.resources.getQuantityString(R.plurals.saved_to_photos, 1, 1).take(6), said.take(6))
                 val saved = android.graphics.BitmapFactory.decodeFile(FakeGallery.saved!!.path)
                 assertEquals("a whole page came out: ${saved?.width} x ${saved?.height}", true, saved != null && saved.height > 1000)
             }

@@ -82,6 +82,57 @@ internal object Upright {
 }
 
 /**
+ * Reading order of the lines on a page: rows top to bottom; within a row right to left when the row
+ * is Arabic, otherwise left to right.
+ *
+ * Lines share a row when they overlap vertically by at least half the shorter one and the line's
+ * middle lies inside the row. Cutting the page into fixed bands by the top edge (as before) split one
+ * row in two whenever its boxes had slightly different tops or heights, and always read left to right.
+ */
+internal object ReadingOrder {
+    /** Shortest vertical overlap, as a share of the shorter height, for two lines to share a row. */
+    const val OVERLAP = 0.5f
+    private val ARABIC = Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]")
+
+    /** Lines grouped into rows, top to bottom; each row in reading order. */
+    fun rows(lines: List<OcrLine>): List<List<OcrLine>> {
+        if (lines.isEmpty()) return emptyList()
+        val bands = ArrayList<MutableList<OcrLine>>()
+        for (line in lines.sortedBy { it.y + it.h / 2 }) {
+            val band = bands.lastOrNull()
+            if (band != null && sharesRow(band, line)) band += line else bands += mutableListOf(line)
+        }
+        val pageRtl = rtl(lines) ?: false
+        return bands.map { row ->
+            if (rtl(row) ?: pageRtl) row.sortedByDescending { it.x + it.w } else row.sortedBy { it.x }
+        }
+    }
+
+    fun sort(lines: List<OcrLine>): List<OcrLine> = rows(lines).flatten()
+
+    private fun sharesRow(row: List<OcrLine>, line: OcrLine): Boolean {
+        // The row's own band: the mean edges, so one tall or low box does not drag the row along.
+        val top = row.sumOf { it.y.toDouble() }.toFloat() / row.size
+        val bottom = row.sumOf { (it.y + it.h).toDouble() }.toFloat() / row.size
+        val overlap = min(bottom, line.y + line.h) - max(top, line.y)
+        val shorter = min(bottom - top, line.h)
+        val middle = line.y + line.h / 2
+        return shorter > 0f && overlap >= OVERLAP * shorter && middle in top..bottom
+    }
+
+    /** True for mostly Arabic letters, false for mostly Latin, null when there are no letters (digits only). */
+    private fun rtl(lines: List<OcrLine>): Boolean? {
+        var arabic = 0
+        var latin = 0
+        for (l in lines) {
+            arabic += ARABIC.findAll(l.text).count { it.value[0].isLetter() }
+            latin += l.text.count { it in 'a'..'z' || it in 'A'..'Z' }
+        }
+        return if (arabic == 0 && latin == 0) null else arabic >= latin
+    }
+}
+
+/**
  * On-device OCR with PaddleOCR PP-OCRv5 mobile models on ONNX Runtime:
  * PP-OCRv5_mobile_det (text lines) + arabic_PP-OCRv5_mobile_rec (Arabic, English, digits).
  * Models and dictionary are bundled in assets/ocr by the build.
@@ -101,10 +152,16 @@ class OcrEngine private constructor(context: Context) {
         dict = (0 until json.length()).map { json.getString(it) }
     }
 
-    @Synchronized
-    fun recognize(page: Bitmap): List<OcrLine> {
+    /** Only one read at a time uses the models; waiting callers are let in in turn (see [OcrGate]). */
+    private val gate = OcrGate()
+
+    /**
+     * The text lines of [page] in reading order (see [ReadingOrder]). An [urgent] call (one the person
+     * is waiting for) goes ahead of background reads still waiting. Blocks: call off the main thread.
+     */
+    fun recognize(page: Bitmap, urgent: Boolean = false): List<OcrLine> = gate.withTurn(urgent) {
         val boxes = detect(page)
-        return boxes.mapNotNull { box ->
+        val lines = boxes.mapNotNull { box ->
             val text = recognizeLine(page, box).text.trim()
             if (text.isEmpty()) null
             else OcrLine(
@@ -113,6 +170,7 @@ class OcrEngine private constructor(context: Context) {
                 (box.right - box.left) / page.width, (box.bottom - box.top) / page.height,
             )
         }
+        ReadingOrder.sort(lines)
     }
 
     /**
@@ -120,9 +178,11 @@ class OcrEngine private constructor(context: Context) {
      *
      * No extra model: the text boxes show whether lines run across or down the page, and the
      * reader is more confident on letters the right way up than upside down (see [Upright]).
+     * [urgent] as in [recognize].
      */
-    @Synchronized
-    fun uprightTurns(page: Bitmap): Int {
+    fun uprightTurns(page: Bitmap, urgent: Boolean = false): Int = gate.withTurn(urgent) { uprightTurnsNow(page) }
+
+    private fun uprightTurnsNow(page: Bitmap): Int {
         // Lines are found at 960 px: four turned copies of a 4096 px page would be ~190 MB.
         val scale = min(1f, 2048f / max(page.width, page.height))
         val base = if (scale < 1f) Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true) else page
@@ -208,9 +268,8 @@ class OcrEngine private constructor(context: Context) {
             val r = min(rw.toFloat(), minX + bw + d); val b = min(rh.toFloat(), minY + bh + d)
             boxes += Box(l * w0 / rw, t * h0 / rh, r * w0 / rw, b * h0 / rh)
         }
-        // Reading order: rows top to bottom, then left to right.
-        val rowHeight = max(8f, h0 / 60f)
-        return boxes.sortedWith(compareBy<Box>({ (it.top / rowHeight).toInt() }, { it.left }))
+        // Top to bottom only: the reading order needs the text too (see recognize and ReadingOrder).
+        return boxes.sortedWith(compareBy<Box>({ it.top }, { it.left }))
     }
 
     private fun push(idx: Int, prob: FloatArray, labels: IntArray, label: Int, stack: IntArray, sp: Int): Int? {

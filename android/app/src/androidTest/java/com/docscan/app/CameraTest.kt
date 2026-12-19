@@ -202,7 +202,7 @@ class CameraTest {
             val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(repo.store.source(page.id).path, bounds)
             assertEquals(TestData.photo().width, bounds.outWidth)
-        } finally { repo.settings.photoSize = null; androidx.test.espresso.intent.Intents.release() }
+        } finally { repo.settings.phoneCamera = false; repo.settings.photoSize = null; androidx.test.espresso.intent.Intents.release() }
     }
 
     /** Straight from the result to the gallery; the page stays and can still be saved. */

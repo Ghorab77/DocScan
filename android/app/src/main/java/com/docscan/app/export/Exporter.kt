@@ -19,7 +19,6 @@ import com.docscan.app.data.DocumentWithPages
 import com.docscan.app.data.PageEntity
 import com.docscan.app.image.ImageProcessor
 import com.docscan.app.image.PageStore
-import com.docscan.app.ocr.OcrLine
 import com.docscan.app.ocr.ocrLinesFromJson
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -29,10 +28,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
-import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
-import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.FileInputStream
@@ -365,7 +362,7 @@ class Exporter(private val context: Context, private val store: PageStore = Page
                     if (options.page != PageSize.FIT) cs.transform(Matrix.getTranslateInstance(spot.x, spot.y))
                     cs.drawImage(image, 0f, 0f, pw, ph)
                     for (line in ocrLinesFromJson(page.ocrJson)) {
-                        runCatching { drawInvisible(cs, line, pw, ph, arabic, latin) }
+                        runCatching { drawTextLayer(cs, line, pw, ph, arabic, latin) }
                     }
                 }
             }
@@ -380,50 +377,6 @@ class Exporter(private val context: Context, private val store: PageStore = Page
             pdf.save(out)
         }
         return out
-    }
-
-    private fun drawInvisible(cs: PDPageContentStream, line: OcrLine, pw: Float, ph: Float, arabic: PDFont, latin: PDFont) {
-        val runs = splitByFont(line.text, arabic, latin)
-        if (runs.isEmpty()) return
-        val size = (line.h * ph * 0.8f).coerceIn(2f, 200f)
-        val natural = runs.sumOf { (font, s) -> (font.getStringWidth(s) / 1000f * size).toDouble() }.toFloat()
-        if (natural <= 0f) return
-        val boxW = line.w * pw
-        val x = line.x * pw
-        val baseline = ph - (line.y + line.h) * ph + line.h * ph * 0.2f
-        cs.beginText()
-        cs.setRenderingMode(RenderingMode.NEITHER)
-        cs.setTextMatrix(Matrix(boxW / natural, 0f, 0f, 1f, x, baseline))
-        for ((font, s) in runs) {
-            cs.setFont(font, size)
-            cs.showText(s)
-        }
-        cs.endText()
-    }
-
-    private fun splitByFont(text: String, arabic: PDFont, latin: PDFont): List<Pair<PDFont, String>> {
-        val runs = ArrayList<Pair<PDFont, String>>()
-        var i = 0
-        while (i < text.length) {
-            val cp = text.codePointAt(i)
-            val ch = String(Character.toChars(cp))
-            i += Character.charCount(cp)
-            val font = when {
-                canEncode(arabic, ch) && (Character.UnicodeBlock.of(cp) == Character.UnicodeBlock.ARABIC || !canEncode(latin, ch)) -> arabic
-                canEncode(latin, ch) -> latin
-                else -> continue
-            }
-            if (runs.isNotEmpty() && runs.last().first === font) {
-                runs[runs.size - 1] = font to (runs.last().second + ch)
-            } else runs += font to ch
-        }
-        return runs
-    }
-
-    private fun canEncode(font: PDFont, s: String): Boolean = try {
-        font.encode(s); true
-    } catch (_: Exception) {
-        false
     }
 
     fun safeName(title: String): String =

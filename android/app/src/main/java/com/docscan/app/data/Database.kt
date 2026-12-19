@@ -101,6 +101,10 @@ interface DocDao {
     @Query("SELECT * FROM pages WHERE id = :id")
     suspend fun page(id: String): PageEntity?
 
+    /** Every page id in the database (the folder names that must be kept). */
+    @Query("SELECT id FROM pages")
+    suspend fun pageIds(): List<String>
+
     @Insert suspend fun insertDocument(doc: DocumentEntity): Long
     @Update suspend fun updateDocument(doc: DocumentEntity)
     @Query("DELETE FROM documents WHERE id = :id") suspend fun deleteDocument(id: Long)
