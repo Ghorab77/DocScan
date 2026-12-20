@@ -187,6 +187,7 @@ import com.docscan.app.image.Quad
 import com.docscan.app.image.Sharpness
 import com.docscan.app.image.Unwarp
 import com.docscan.app.ocr.OcrEngine
+import com.docscan.app.ocr.OcrTimes
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
@@ -199,12 +200,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -287,8 +290,8 @@ internal class CameraScan(val screen: Screen) {
 /** The page cut out of the photo [file], the camera's own file. The photo itself is not held: it can be 50 MB. */
 private class Cut(
     val file: File, override val photoAspect: Float, override val quad: Quad?, override val page: Bitmap, val blurry: Boolean,
-    /** How the person turned it ([page] is turned already); null when the app found the edges alone. */
-    val set: Edges? = null,
+    /** Quarter turns the person gave it in the edges editor ([page] is turned already); null when the app found the edges alone. */
+    val handTurns: Int? = null,
 ) : CutPage
 
 /** The photo with the edges the app found, for the person to check. [view]: the photo at the editor's size, made beforehand. */
@@ -300,6 +303,9 @@ private const val EDITOR_SIDE = 1600
 /** One step of a shot and how long it took, for the device tests' logs ("Edges editor waits" in the build). */
 private fun shotStep(step: String, since: Long, more: String = "") =
     android.util.Log.i("DocScan", "shot: $step ${SystemClock.uptimeMillis() - since} ms$more")
+
+/** As [shotStep], for a time measured elsewhere. */
+private fun shotTime(step: String, ms: Long) = android.util.Log.i("DocScan", "shot: $step $ms ms")
 
 /** The finished page. [review] for pages, [single] for one side of an ID card or one shot of a long page. */
 private class Finished(
@@ -562,8 +568,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     // ---- Capture and processing
 
+    /** Is the page soft? Never fails the shot: false when the check cannot be made. */
+    fun blurCheck(photo: Bitmap, q: Quad?, step: String = "blur"): Boolean {
+        val t = SystemClock.uptimeMillis()
+        return runCatching { Sharpness.isBlurry(photo, q) }.getOrDefault(false).also { shotStep(step, t) }
+    }
+
     /** Finds the page on the photo and cuts it out. Quick, so the straightened page shows early. */
-    fun cutOut(file: File, liveQuad: Quad?, shotMode: ScanMode): Cut? {
+    suspend fun cutOut(file: File, liveQuad: Quad?, shotMode: ScanMode): Cut? = coroutineScope {
         val settings = repo.settings
         val side = when (shotMode) {
             ScanMode.DOCUMENT, ScanMode.BATCH, ScanMode.TEXT -> VIEW_PHOTO_SIDE
@@ -572,7 +584,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             else -> min(2600, ImageProcessor.fullSide)
         }
         var t = SystemClock.uptimeMillis()
-        val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(file), side) ?: return null
+        val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(file), side) ?: return@coroutineScope null
         shotStep("decode", t, " (${photo.width} x ${photo.height})")
         // The page outline only with Auto-crop on, like imported photos: the corner model first
         // (when sure), else the live outline. Off: the whole photo is the page.
@@ -580,15 +592,19 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val q = if (settings.autoCrop) PageModel.detect(context, photo, liveQuad) else null
         if (settings.autoCrop) shotStep("edges", t, ", ${PageSearch.lastLooks} looks")
         t = SystemClock.uptimeMillis()
-        val blurry = runCatching { Sharpness.isBlurry(photo, q) }.getOrDefault(false)
+        // The blur check only reads the photo: it runs while the page is cut out of it.
+        val soft = async(Dispatchers.Default) { blurCheck(photo, q) }
         val page = when (shotMode) {
             ScanMode.DOCUMENT, ScanMode.BATCH, ScanMode.TEXT -> ImageProcessor.capSize(Geometry.warp(photo, q, VIEW_SIDE), VIEW_SIDE)
             else -> Geometry.warp(photo, q)
         }
+        shotStep("warp", t)
+        val blurry = soft.await()
         shotStep("cut", t)
         val aspect = photo.width.toFloat() / photo.height
+        // Only once the blur check is done with it.
         if (page !== photo) photo.recycle()
-        return Cut(file, aspect, q, page, blurry)
+        Cut(file, aspect, q, page, blurry)
     }
 
     /**
@@ -611,16 +627,23 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         Found(file, photo, quad, view.await())
     }
 
-    /** Cuts the page out along the edges the person set. */
-    fun cutAlong(found: Found, set: Edges): Cut {
+    /**
+     * Cuts the page out along the edges the person set: [quad] on the photo, turned [turns] quarters clockwise.
+     * [ahead]: done while the edges editor is still open (only for the timing log).
+     */
+    suspend fun cutAlong(found: Found, quad: Quad?, turns: Int, ahead: Boolean = false): Cut = coroutineScope {
         val t = SystemClock.uptimeMillis()
-        // The sample is drawn, so "hold the phone still" would make no sense.
-        val blurry = !screen.sample && runCatching { Sharpness.isBlurry(found.photo, set.quad) }.getOrDefault(false)
-        val page = ImageProcessor.capSize(Geometry.warp(found.photo, set.quad, VIEW_SIDE), VIEW_SIDE)
-        shotStep("cut", t)
-        return Cut(
-            found.file, found.photo.width.toFloat() / found.photo.height, set.quad,
-            if (set.turns == 0) page else ImageProcessor.rotate(page, set.turns * 90f), blurry, set,
+        val pre = if (ahead) "early " else ""
+        // The sample is drawn, so "hold the phone still" would make no sense. The check only reads the
+        // photo: it runs while the page is cut out of it.
+        val soft = if (screen.sample) null else async(Dispatchers.Default) { blurCheck(found.photo, quad, "${pre}blur") }
+        val page = ImageProcessor.capSize(Geometry.warp(found.photo, quad, VIEW_SIDE), VIEW_SIDE)
+        shotStep("${pre}warp", t)
+        val blurry = soft?.await() ?: false
+        shotStep("${pre}cut", t)
+        Cut(
+            found.file, found.photo.width.toFloat() / found.photo.height, quad,
+            if (turns == 0) page else ImageProcessor.rotate(page, turns * 90f), blurry, turns,
         )
     }
 
@@ -636,28 +659,63 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             else settings.defaultFilter
     }
 
-    /** Cleans the page, turns it upright and gives it its look. The slow part, done behind the light. */
-    fun finishPage(cut: Cut, shotMode: ScanMode): Finished {
+    /**
+     * Cleans the page, turns it upright and gives it its look. The slow part, done behind the light.
+     * [ahead]: done while the edges editor is still open (only for the timing log). [stop]: the result is no
+     * longer wanted; checked between the steps, it ends the work with a CancellationException.
+     */
+    suspend fun finishPage(cut: Cut, shotMode: ScanMode, ahead: Boolean = false, stop: () -> Boolean = { false }): Finished {
         val settings = repo.settings
         fun small(b: Bitmap) = ImageProcessor.capSize(b, 200)
+        fun step(name: String) = if (ahead) "early $name" else name
+        fun check() { if (stop()) throw CancellationException("page no longer wanted") }
         when (shotMode) {
             ScanMode.DOCUMENT, ScanMode.BATCH, ScanMode.TEXT -> {
-                var clean = cleaned(cut.page)
+                val tc = SystemClock.uptimeMillis()
+                val cleanAsIs = cleaned(cut.page)
+                shotStep(step("clean"), tc)
+                check()
                 // Upright now, so the result shows it upright. The page is saved with this turn and is
                 // never turned again by itself. A page the person turned stays as they turned it.
-                val byHand = cut.set?.turns ?: 0
-                val t = if (settings.autoRotate && byHand == 0) runCatching { OcrEngine.get(context).uprightTurns(clean, urgent = true) }.getOrNull() else null
-                val more = (t ?: 0) % 4
-                if (more != 0) clean = ImageProcessor.rotate(clean, more * 90f)
-                val raw = if (more == 0) cut.page else ImageProcessor.rotate(cut.page, more * 90f)
-                val turns = (byHand + more) % 4
-                val look = startLook(clean)
-                val shown = dressed(look, clean, cut.blurry)
-                val page = NewPage(cut.file, cut.quad, rotation = turns, soft = cut.blurry, look = look, placed = t != null || byHand != 0)
-                return Finished(
-                    more, raw, shown,
-                    Review(listOf(page), clean, raw, cut.quad, turns, look, cut.blurry, shotMode, placed = cut.set != null), null, small(shown),
-                )
+                val byHand = cut.handTurns ?: 0
+                val upright = settings.autoRotate && byHand == 0
+                return coroutineScope {
+                    // Most pages are upright already: their look is made on the page as it is while the upright
+                    // check runs, and kept only when the check leaves the page as it is (the same picture as
+                    // made after it). A page that is turned gets its look made again, after the turn. A failure
+                    // here (memory) only means the look is made afterwards, as before.
+                    val asIs = if (!upright) null else async(Dispatchers.Default) {
+                        runCatching {
+                            val tl = SystemClock.uptimeMillis()
+                            val look = startLook(cleanAsIs)
+                            (look to dressed(look, cleanAsIs, cut.blurry)).also { shotStep(step("look"), tl) }
+                        }.getOrNull()
+                    }
+                    val tu = SystemClock.uptimeMillis()
+                    val times = OcrTimes()
+                    val t = if (upright) runCatching { OcrEngine.get(context).uprightTurns(cleanAsIs, urgent = true, stop = stop, times = times) }.getOrNull() else null
+                    if (upright) {
+                        shotStep(step("upright"), tu)
+                        shotTime(step("upright wait"), times.waitedMs)
+                        shotTime(step("upright lines"), times.linesMs)
+                        shotTime(step("upright read"), times.readMs)
+                    }
+                    check()
+                    val more = (t ?: 0) % 4
+                    val clean = if (more == 0) cleanAsIs else ImageProcessor.rotate(cleanAsIs, more * 90f)
+                    val raw = if (more == 0) cut.page else ImageProcessor.rotate(cut.page, more * 90f)
+                    val turns = (byHand + more) % 4
+                    val (look, shown) = (if (more == 0) asIs?.await() else null) ?: run {
+                        val tl = SystemClock.uptimeMillis()
+                        val chosen = startLook(clean)
+                        (chosen to dressed(chosen, clean, cut.blurry)).also { shotStep(step(if (asIs == null) "look" else "look again"), tl) }
+                    }
+                    val page = NewPage(cut.file, cut.quad, rotation = turns, soft = cut.blurry, look = look, placed = t != null || byHand != 0)
+                    Finished(
+                        more, raw, shown,
+                        Review(listOf(page), clean, raw, cut.quad, turns, look, cut.blurry, shotMode, placed = cut.handTurns != null), null, small(shown),
+                    )
+                }
             }
             ScanMode.BOOK -> {
                 // Flatten the open book's curve (UVDoc), keep that as the photo (no corners), then split
@@ -729,6 +787,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     if (screen.sample && total == 0) vm.back()
                 }
                 var set: Edges? = null
+                /** Work done while the edges editor was open, for the edges it showed; null when it cannot be used. */
+                var earlyCut: Deferred<Cut?>? = null
+                var earlyDone: Deferred<Finished?>? = null
+                /** When Next was taken (for the timing log); 0 for shots without the editor. */
+                var nextAt = 0L
                 val cut = if (byHand) {
                     // Timings for the device tests' logs: whether the edges came late or Next was not taken.
                     val shotAt = SystemClock.uptimeMillis()
@@ -737,6 +800,24 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                         val f = taken()
                         shotStep("photo", shotAt)
                         f?.let { attempt { findPage(it, liveQuad) } }.also { foundAt = SystemClock.uptimeMillis() }
+                    }
+                    // As soon as the edges are found, and while the person checks them, the page is cut out
+                    // along them and finished, as Next with those edges untouched would do. It is used only
+                    // when Next comes with exactly those edges (number for number) and no turn: the same
+                    // work on the same input, so the same page. Else it is stopped and the page made after
+                    // Next as before. Only the modes whose finishing has no side effects (files) do this.
+                    if (shotMode == ScanMode.DOCUMENT || shotMode == ScanMode.BATCH || shotMode == ScanMode.TEXT) {
+                        val ec = async { finding.await()?.let { f -> attempt { cutAlong(f, untouched(f.quad), 0, ahead = true) } } }
+                        earlyCut = ec
+                        earlyDone = async {
+                            ec.await()?.let { c ->
+                                val t = SystemClock.uptimeMillis()
+                                attempt {
+                                    val job = currentCoroutineContext()[Job]
+                                    finishPage(c, shotMode, ahead = true) { job?.isActive == false }
+                                }.also { shotStep("early finish", t) }
+                            }
+                        }
                     }
                     // The editor covers the screen: the light need not finish its sweep first.
                     s.read(finding, R.string.edges_finding, quick = true)
@@ -751,23 +832,38 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     shotStep("tap to editor", tappedAt)
                     set = answer.await()
                     android.util.Log.i("DocScan", "edges: ${if (set == null) "retake" else "Next"} taken ${SystemClock.uptimeMillis() - shotAt} ms after the shutter, on ${Thread.currentThread().name}")
+                    nextAt = SystemClock.uptimeMillis()
                     scan.unset = null
                     setting = null
-                    val chosen = set ?: run { stage = null; return@launch }
-                    async { attempt { cutAlong(found, chosen) } }
+                    val chosen = set ?: run { earlyDone?.cancel(); earlyCut?.cancel(); stage = null; return@launch }
+                    val same = chosen.turns == 0 && sameEdges(chosen.quad, untouched(found.quad))
+                    val ec = earlyCut?.takeIf { same }
+                    if (ec == null) {
+                        earlyDone?.cancel(); earlyCut?.cancel()
+                        earlyDone = null; earlyCut = null
+                    }
+                    android.util.Log.i("DocScan", "edges: work done ahead ${if (ec != null) "kept" else if (same) "not made" else "dropped (edges changed)"}")
+                    // Made again only when the work ahead failed (out of memory with the editor open).
+                    async { ec?.await() ?: attempt { cutAlong(found, chosen.quad, chosen.turns) } }
                 } else async {
                     val shotAt = SystemClock.uptimeMillis()
                     val f = taken()
                     shotStep("photo", shotAt)
                     f?.let { attempt { cutOut(it, liveQuad, shotMode) } }
                 }
+                val early = earlyCut to earlyDone
                 val done = async {
                     cut.await()?.let { c ->
-                        val t = SystemClock.uptimeMillis()
-                        attempt { finishPage(c, shotMode) }.also { shotStep("finish", t) }
-                    }
+                        val (ec, ed) = early
+                        // The page finished ahead, when it belongs to this very cut; else (or when it failed) made now.
+                        (if (ec != null && ed != null && c === ec.await()) ed.await() else null) ?: run {
+                            val t = SystemClock.uptimeMillis()
+                            attempt { finishPage(c, shotMode) }.also { shotStep("finish", t) }
+                        }
+                    }.also { if (nextAt > 0) shotStep("next to done", nextAt) }
                 }
                 val result = if (s.play(cut, done, set)) done.await() else null
+                if (nextAt > 0) shotStep("next to page", nextAt)
                 if (result == null) { failed(); return@launch }
                 made = result
                 if (scan.unset?.photo == file) scan.unset = null

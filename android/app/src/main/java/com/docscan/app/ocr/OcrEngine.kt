@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.FloatBuffer
+import java.util.concurrent.CancellationException
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -30,6 +31,16 @@ fun ocrLinesFromJson(json: String?): List<OcrLine> = runCatching {
             o.getDouble("w").toFloat(), o.getDouble("h").toFloat())
     }
 }.getOrDefault(emptyList()) // a damaged text record shows no text instead of crashing the screen
+
+/** Where an upright check spent its time (for the shot's timing log): waiting its turn, finding lines, reading them. */
+class OcrTimes {
+    internal var waitedNs = 0L
+    internal var linesNs = 0L
+    internal var readNs = 0L
+    val waitedMs: Long get() = waitedNs / 1_000_000
+    val linesMs: Long get() = linesNs / 1_000_000
+    val readMs: Long get() = readNs / 1_000_000
+}
 
 /** A text box on a page, in pixels. */
 internal data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -156,13 +167,34 @@ class OcrEngine private constructor(context: Context) {
     private val gate = OcrGate()
 
     /**
+     * Runs one model step ([work]) in its own turn at the models. A long background read takes one
+     * turn per step, not one for the whole page, so a read the person waits for gets in after the
+     * step running now instead of after the whole page. Each step gives the same answer either way.
+     * [stop]: checked once the turn is there; true ends the read with a CancellationException.
+     */
+    private fun <T> step(urgent: Boolean, times: OcrTimes?, reading: Boolean, stop: () -> Boolean, work: () -> T): T {
+        val asked = System.nanoTime()
+        return gate.withTurn(urgent) {
+            val began = System.nanoTime()
+            if (stop()) throw CancellationException("upright check no longer wanted")
+            try { work() } finally {
+                if (times != null) {
+                    val spent = System.nanoTime() - began
+                    times.waitedNs += began - asked
+                    if (reading) times.readNs += spent else times.linesNs += spent
+                }
+            }
+        }
+    }
+
+    /**
      * The text lines of [page] in reading order (see [ReadingOrder]). An [urgent] call (one the person
      * is waiting for) goes ahead of background reads still waiting. Blocks: call off the main thread.
      */
-    fun recognize(page: Bitmap, urgent: Boolean = false): List<OcrLine> = gate.withTurn(urgent) {
-        val boxes = detect(page)
+    fun recognize(page: Bitmap, urgent: Boolean = false): List<OcrLine> {
+        val boxes = step(urgent, null, false, NEVER) { detect(page) }
         val lines = boxes.mapNotNull { box ->
-            val text = recognizeLine(page, box).text.trim()
+            val text = step(urgent, null, true, NEVER) { recognizeLine(page, box) }.text.trim()
             if (text.isEmpty()) null
             else OcrLine(
                 text,
@@ -170,7 +202,7 @@ class OcrEngine private constructor(context: Context) {
                 (box.right - box.left) / page.width, (box.bottom - box.top) / page.height,
             )
         }
-        ReadingOrder.sort(lines)
+        return ReadingOrder.sort(lines)
     }
 
     /**
@@ -178,11 +210,10 @@ class OcrEngine private constructor(context: Context) {
      *
      * No extra model: the text boxes show whether lines run across or down the page, and the
      * reader is more confident on letters the right way up than upside down (see [Upright]).
-     * [urgent] as in [recognize].
+     * [urgent] as in [recognize]. [stop] is checked before each model step: true ends the check with a
+     * CancellationException (the answer is no longer wanted). [times] adds up where the time went.
      */
-    fun uprightTurns(page: Bitmap, urgent: Boolean = false): Int = gate.withTurn(urgent) { uprightTurnsNow(page) }
-
-    private fun uprightTurnsNow(page: Bitmap): Int {
+    fun uprightTurns(page: Bitmap, urgent: Boolean = false, stop: () -> Boolean = NEVER, times: OcrTimes? = null): Int {
         // Lines are found at 960 px: four turned copies of a 4096 px page would be ~190 MB.
         val scale = min(1f, 2048f / max(page.width, page.height))
         val base = if (scale < 1f) Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true) else page
@@ -191,14 +222,14 @@ class OcrEngine private constructor(context: Context) {
             if (t == 0) base else Bitmap.createBitmap(base, 0, 0, base.width, base.height, Matrix().apply { postRotate(90f * t) }, true)
         }
         try { return Upright.turns(
-            boxesAt = { t -> detect(at(t)) },
+            boxesAt = { t -> step(urgent, times, false, stop) { detect(at(t)) } },
             confidence = { t, boxes, flipped ->
                 val img = at(if (flipped) (t + 2) % 4 else t)
                 // The same lines on the page turned half round: the boxes mirror through the centre.
                 val lines = if (!flipped) boxes else boxes.map {
                     Box(img.width - it.right, img.height - it.bottom, img.width - it.left, img.height - it.top)
                 }
-                lines.map { recognizeLine(img, it).confidence }.average().toFloat()
+                lines.map { line -> step(urgent, times, true, stop) { recognizeLine(img, line) }.confidence }.average().toFloat()
             },
         ) } finally { turned.values.forEach { if (it !== page) it.recycle() }; if (base !== page) base.recycle() }
     }
@@ -342,6 +373,7 @@ class OcrEngine private constructor(context: Context) {
     }
 
     companion object {
+        private val NEVER: () -> Boolean = { false }
         private val ARABIC = Regex("[\\u0600-\\u06FF]")
         private val LTR_RUN = Regex("[a-zA-Z0-9\\u0660-\\u0669\\u066B\\u066C\\u06F0-\\u06F9 :*./%+-]")
         /** Brackets face the other way once the line is turned around. */

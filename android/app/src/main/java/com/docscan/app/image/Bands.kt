@@ -28,4 +28,10 @@ internal object Bands {
     }
 
     fun rows(height: Int, work: (IntRange) -> Unit) = run(split(height)) { _, r -> work(r) }
+
+    /** Runs [count] separate jobs side by side (one after the other when [limit] is 1). Each job must only write its own data. */
+    fun each(count: Int, work: (Int) -> Unit) {
+        if (count <= 1 || limit <= 1) for (i in 0 until count) work(i)
+        else IntStream.range(0, count).parallel().forEach { work(it) }
+    }
 }

@@ -1,6 +1,7 @@
 package com.docscan.app
 
 import android.graphics.Bitmap
+import com.docscan.app.image.Bands
 import com.docscan.app.image.Cleanup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -297,6 +298,57 @@ class CleanupTest {
             }
             assertEquals("pixel $x,$y of ${w}x$h", exp, out[y * w + x])
         }
+    }
+
+    // ---- Speed-ups that must not change the page
+
+    /**
+     * The clean-up as it was: every step making its own small copy, one band, the screen-pattern tiles one
+     * after the other. The quicker way (small copy kept while the page is unchanged, bands, tiles side by side)
+     * must give the same page, pixel for pixel, and the same report.
+     */
+    private fun assertCleansAsBefore(b: Bitmap) {
+        val before = try {
+            Cleanup.reuseSmall = false
+            Bands.limit = 1
+            Cleanup.clean(b)
+        } finally {
+            Cleanup.reuseSmall = true
+            Bands.limit = Int.MAX_VALUE
+        }
+        val now = Cleanup.clean(b)
+        assertEquals(before.report, now.report)
+        assertTrue("pages differ (${now.report})", pixels(before.bitmap).contentEquals(pixels(now.bitmap)))
+    }
+
+    /** Larger than the 512 px small copy, so the copy is a real one. */
+    private fun bigPage(paper: Int = rgb(245, 245, 242)) = page(w = 900, h = 1260, x0 = 60, x1 = 780, paper = paper, seed = 5)
+
+    @Test fun quickerCleanUpGivesTheSamePage() {
+        // Nothing to clean.
+        assertCleansAsBefore(bigPage().bitmap())
+
+        // A desk strip, loose specks and a finger: each step paints, and the next must see its paint.
+        val p = bigPage()
+        val rnd = Random(9)
+        for (y in 0 until p.h) for (x in 830 until p.w) { val n = rnd.nextInt(-8, 9); p.px[y * p.w + x] = rgb(120 + n, 82 + n, 50 + n) }
+        fun dot(x0: Int, y0: Int, size: Int) { for (y in y0 until y0 + size) for (x in x0 until x0 + size) p.px[y * p.w + x] = rgb(30, 30, 30) }
+        dot(12, 400, 7); dot(300, p.h - 20, 7)
+        val skin = rgb(224, 172, 140)
+        for (y in 0 until p.h) for (x in 0 until 200) { val dx = x / 160.0; val dy = (y - 700) / 50.0; if (dx * dx + dy * dy <= 1.0) p.px[y * p.w + x] = skin }
+        assertCleansAsBefore(p.bitmap())
+
+        // A screen pattern over the whole page.
+        val s = bigPage(paper = rgb(215, 215, 215))
+        for (y in 0 until s.h) for (x in 0 until s.w) {
+            val d = (30 * cos(2 * PI * (x * fx + y * fy))).roundToInt()
+            val c = s.px[y * s.w + x]
+            s.px[y * s.w + x] = rgb((c shr 16 and 0xFF) + d, (c shr 8 and 0xFF) + d, (c and 0xFF) + d)
+        }
+        val striped = s.bitmap()
+        assertCleansAsBefore(striped)
+        val one = try { Bands.limit = 1; Cleanup.peakFrequency(striped) } finally { Bands.limit = Int.MAX_VALUE }
+        assertEquals(one, Cleanup.peakFrequency(striped))
     }
 
     @Test fun optionsRoundTrip() {

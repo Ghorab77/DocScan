@@ -349,7 +349,9 @@ jobs:
         if: always()
         run: |
           [ -d results ] || exit 0
-          for dir in results/*/*/; do
+          # GitHub shows only 10 notices per step: the Galaxy A05s (a05s) and Pixel 8a (akita) come first.
+          dirs=$( { ls -d results/*/*/ 2>/dev/null | grep -E '/(a05s|akita)[^/]*/$'; ls -d results/*/*/ 2>/dev/null | grep -vE '/(a05s|akita)[^/]*/$'; } )
+          for dir in $dirs; do
             ms=$(grep -rhaoE "edges: editor opened [0-9]+ ms" "$dir" 2>/dev/null | grep -oE "[0-9]+" | tr '\n' ' ')
             [ -n "$ms" ] && echo "::notice::Edges on $(basename "$dir"): $ms"
             # Where that time went, step by step ("shot: <step> N ms" lines): each step with its times in order.

@@ -11,6 +11,8 @@ import kotlin.concurrent.withLock
  * new photo) could wait behind the whole queue. Here every caller takes a ticket and is let in in
  * ticket order; an [urgent] ticket goes ahead of every ordinary one that is still waiting (never
  * ahead of the read already running). The same thread may enter again while it holds its turn.
+ * OcrEngine takes one turn per model step (finding the lines, reading one line), so the read already
+ * running is never longer than one step.
  *
  * Callers block while they wait, so call from a worker thread, never the main thread.
  */

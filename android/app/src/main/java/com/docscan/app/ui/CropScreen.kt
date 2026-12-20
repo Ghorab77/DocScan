@@ -114,6 +114,22 @@ fun CropScreen(page: PageEntity, vm: AppViewModel) {
  */
 internal class Edges(val quad: Quad?, val turns: Int, val view: Quad, val photo: Bitmap, val place: Rect)
 
+/**
+ * The [Edges.quad] the editor gives back when Next is tapped with nothing changed, for [corners] shown
+ * unturned: the same corners (and edge middles when curved), or null for the whole photo. Must follow
+ * CornerEditor's apply().
+ */
+internal fun untouched(corners: Quad?): Quad? {
+    val start = corners ?: Quad.FULL
+    if (start.m == null && start.c.contentEquals(Quad.FULL.c)) return null
+    return Quad(start.c.copyOf(), start.m?.copyOf())
+}
+
+/** The same edges, number for number (null = the whole photo). */
+internal fun sameEdges(a: Quad?, b: Quad?): Boolean =
+    if (a == null || b == null) a == null && b == null
+    else a.c.contentEquals(b.c) && (a.m?.let { m -> b.m?.contentEquals(m) == true } ?: (b.m == null))
+
 /** Corners and edge middles after a quarter turn clockwise of the photo under them, again from the top left. */
 internal fun turnedClockwise(p: FloatArray): FloatArray {
     val out = FloatArray(16)

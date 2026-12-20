@@ -2,6 +2,10 @@ package com.docscan.app
 
 import com.docscan.app.ui.turnedClockwise
 import com.docscan.app.ui.Edges
+import com.docscan.app.ui.CornerEditor
+import com.docscan.app.ui.sameEdges
+import com.docscan.app.ui.untouched
+import androidx.compose.runtime.key
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -189,6 +193,50 @@ class CaptureStageTest {
         var p = start
         repeat(4) { p = turnedClockwise(p) }
         for (i in 0 until 16) assertEquals(start[i], p[i], 0.0001f)
+    }
+
+    // ---- Work done while the edges editor is open (CameraScreen.shoot): kept only for the edges it was made for
+
+    @Test fun sameEdgesComparesNumberForNumber() {
+        val q = Quad(floatArrayOf(0.1f, 0.2f, 0.9f, 0.25f, 0.8f, 0.7f, 0.15f, 0.75f))
+        val mids = floatArrayOf(0.5f, 0.18f, 0.88f, 0.5f, 0.5f, 0.76f, 0.1f, 0.5f)
+        assertTrue(sameEdges(null, null))
+        assertTrue(sameEdges(q, Quad(q.c.copyOf())))
+        assertTrue(sameEdges(Quad(q.c, mids), Quad(q.c.copyOf(), mids.copyOf())))
+        assertFalse(sameEdges(q, null))
+        assertFalse(sameEdges(null, Quad.FULL))
+        assertFalse(sameEdges(q, Quad(q.c, mids)))
+        assertFalse(sameEdges(Quad(q.c, mids), q))
+        assertFalse(sameEdges(q, Quad(q.c.copyOf().also { it[5] += 0.001f })))
+        assertFalse(sameEdges(Quad(q.c, mids), Quad(q.c, mids.copyOf().also { it[0] += 0.001f })))
+        // The whole photo is no corners at all, as the editor gives it back.
+        assertNull(untouched(null))
+        assertNull(untouched(Quad.FULL))
+        assertTrue(sameEdges(q, untouched(q)))
+    }
+
+    @Test fun nextWithNothingChangedGivesBackTheUntouchedEdges() {
+        val straight = Quad(floatArrayOf(0.1f, 0.2f, 0.9f, 0.25f, 0.8f, 0.7f, 0.15f, 0.75f))
+        val curved = Quad(straight.c.copyOf(), floatArrayOf(0.5f, 0.18f, 0.88f, 0.5f, 0.5f, 0.76f, 0.1f, 0.5f))
+        val cases = listOf(straight, curved, null, Quad.FULL)
+        val got = mutableListOf<Edges>()
+        var case by mutableStateOf(0)
+        rule.setContent {
+            DocScanTheme {
+                val i = case
+                key(i) {
+                    CornerEditor(i, cases[i], 0, load = { bitmap(300, 400) }, first = true, onCancel = {}, onApply = { got += it })
+                }
+            }
+        }
+        for (i in cases.indices) {
+            if (i > 0) { case = i; rule.waitForIdle() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithTag("edges_next").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("edges_next").performClick()
+            rule.waitUntil(10_000) { got.size == i + 1 }
+            assertEquals(0, got[i].turns)
+            assertTrue("case $i", sameEdges(got[i].quad, untouched(cases[i])))
+        }
     }
 
     // ---- The result screen

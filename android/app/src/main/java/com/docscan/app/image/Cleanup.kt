@@ -47,6 +47,9 @@ object Cleanup {
 
     data class Result(val bitmap: Bitmap, val report: Report)
 
+    /** [clean] keeps its small copy while the page is unchanged. Off only in the test that compares both ways. */
+    @Volatile internal var reuseSmall = true
+
     /** Pixels of a picture, packed ARGB. */
     private class Px(val w: Int, val h: Int, val p: IntArray) {
         fun toBitmap(): Bitmap = Bitmap.createBitmap(p, w, h, Bitmap.Config.ARGB_8888)
@@ -64,7 +67,8 @@ object Cleanup {
         val sw = max(1, src.w * maxSide / longest)
         val sh = max(1, src.h * maxSide / longest)
         val out = IntArray(sw * sh)
-        for (y in 0 until sh) {
+        // Each band of rows writes only its own rows: the same copy as one pass, on all cores.
+        Bands.rows(sh) { band -> for (y in band) {
             val y0 = y * src.h / sh; val y1 = max(y0 + 1, (y + 1) * src.h / sh)
             for (x in 0 until sw) {
                 val x0 = x * src.w / sw; val x1 = max(x0 + 1, (x + 1) * src.w / sw)
@@ -78,7 +82,7 @@ object Cleanup {
                 }
                 out[y * sw + x] = rgb(r / n, g / n, b / n)
             }
-        }
+        } }
         return Px(sw, sh, out)
     }
 
@@ -179,8 +183,9 @@ object Cleanup {
         return IntArray(lines) { if (closed[it] > 0) min(closed[it], cap) + 1 else 0 }   // +1: the blended boundary pixel
     }
 
-    private fun edgesOn(full: Px, paperIn: Int?): Px? {
-        val s = small(full)
+    /** [smallIn]: the small copy of [full] as it is now, when the caller has it already. */
+    private fun edgesOn(full: Px, paperIn: Int?, smallIn: Px? = null): Px? {
+        val s = smallIn ?: small(full)
         val paper = paperIn ?: paperOf(s)
         val depths = edgeDepths(s, paper)
         if (depths.all { it == null }) return null
@@ -279,8 +284,8 @@ object Cleanup {
     }
 
     /** Paints the loose specks near the border with the paper around them, in place. True when any were found. */
-    private fun specksOn(full: Px, paper: Int): Boolean {
-        val s = small(full)
+    private fun specksOn(full: Px, paper: Int, smallIn: Px? = null): Boolean {
+        val s = smallIn ?: small(full)
         val specks = findSpecks(s, paper) ?: return false
         val kx = full.w.toDouble() / s.w; val ky = full.h.toDouble() / s.h
         for (i in 0 until specks.count) {
@@ -362,8 +367,8 @@ object Cleanup {
         return grown
     }
 
-    private fun fingersOn(full: Px, paperIn: Int?): Px? {
-        val s = small(full)
+    private fun fingersOn(full: Px, paperIn: Int?, smallIn: Px? = null): Px? {
+        val s = smallIn ?: small(full)
         val paper = paperIn ?: paperOf(s)
         val mask = fingerMask(s, paper) ?: return null
         val out = full.p // in place, as in edgesOn
@@ -396,10 +401,14 @@ object Cleanup {
         while (n * 2 <= min(256, min(full.w, full.h))) n *= 2
         if (n < 64) return null
         val power = DoubleArray(n * n)
-        val re = DoubleArray(n * n); val im = DoubleArray(n * n)
         val hann = DoubleArray(n) { 0.5 - 0.5 * cos(2 * Math.PI * it / (n - 1)) }
         val centres = listOf(0.5 to 0.5, 0.25 to 0.25, 0.75 to 0.25, 0.25 to 0.75, 0.75 to 0.75)
-        for ((cxF, cyF) in centres) {
+        // The five tiles are transformed side by side, each in its own arrays (about 1 MB a tile), then
+        // added up in the same order as one after the other: the same sums to the last bit.
+        val tiles = arrayOfNulls<DoubleArray>(centres.size)
+        Bands.each(centres.size) { k ->
+            val (cxF, cyF) = centres[k]
+            val re = DoubleArray(n * n); val im = DoubleArray(n * n)
             val x0 = ((full.w * cxF).toInt() - n / 2).coerceIn(0, full.w - n)
             val y0 = ((full.h * cyF).toInt() - n / 2).coerceIn(0, full.h - n)
             var mean = 0.0
@@ -407,8 +416,10 @@ object Cleanup {
             mean /= n * n
             for (y in 0 until n) for (x in 0 until n) { re[y * n + x] = (re[y * n + x] - mean) * hann[x] * hann[y]; im[y * n + x] = 0.0 }
             fft2(re, im, n)
-            for (i in power.indices) power[i] += re[i] * re[i] + im[i] * im[i]
+            for (i in re.indices) re[i] = re[i] * re[i] + im[i] * im[i]
+            tiles[k] = re
         }
+        for (tile in tiles) { val t = tile!!; for (i in power.indices) power[i] += t[i] }
         fun k(i: Int) = if (i <= n / 2) i else i - n
         var best = -1; var bestP = 0.0; var total = 0.0
         val minR = n / 32.0
@@ -656,14 +667,17 @@ object Cleanup {
     fun clean(bmp: Bitmap, options: Options = Options.ALL): Result {
         if (!options.any) return Result(bmp, Report())
         var cur = pixels(bmp)
-        val paper = paperOf(small(cur))
+        // One small copy for the steps while the page is unchanged; once a step has painted on it, the next
+        // steps make their own (null), so each sees the page as it is then, as when every step made its own.
+        var s: Px? = if (reuseSmall) small(cur) else null
+        val paper = paperOf(s ?: small(cur))
         var edges = false; var fingers = false; var moire = false
         if (options.edges) {
-            edgesOn(cur, paper)?.let { cur = it; edges = true }
+            edgesOn(cur, paper, s)?.let { cur = it; edges = true; s = null }
             // cur is this call's own pixel copy, so the specks are painted in place.
-            if (specksOn(cur, paper)) edges = true
+            if (specksOn(cur, paper, s)) { edges = true; s = null }
         }
-        if (options.fingers) fingersOn(cur, paper)?.let { cur = it; fingers = true }
+        if (options.fingers) fingersOn(cur, paper, s)?.let { cur = it; fingers = true }
         if (options.moire) moireOn(cur)?.let { cur = it; moire = true }
         val report = Report(fingers, edges, moire)
         return Result(if (report.any) cur.toBitmap() else bmp, report)
