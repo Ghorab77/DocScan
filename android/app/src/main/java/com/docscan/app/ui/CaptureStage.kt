@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.image.Quad
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -167,13 +168,23 @@ internal class CaptureStage(private val still: Boolean) {
     private val grey = Animatable(0f)
     private val fades: CoroutineContext = if (still) Motion.RealTime else EmptyCoroutineContext
 
-    /** The photo is taken: a flash, then the light passes for as long as [work] takes. */
-    suspend fun read(work: Deferred<*>, text: Int) = coroutineScope {
+    /**
+     * The photo is taken: a flash, then the light passes for as long as [work] takes. [quick]: something else
+     * takes the whole screen as soon as [work] is done (the edges editor), so after the first pass the light
+     * stops there instead of finishing its sweep, which kept the editor waiting up to a second.
+     */
+    suspend fun read(work: Deferred<*>, text: Int, quick: Boolean = false) = coroutineScope {
         launch(fades) { flash.snapTo(if (still) 0.2f else 0.85f); flash.animateTo(0f, tween(Motion.MEDIUM)) }
         delay(200)
         status = text
         pass(Motion.SCAN)
-        while (!work.isCompleted) pass(Motion.SLOW)
+        if (!quick) {
+            while (!work.isCompleted) pass(Motion.SLOW)
+        } else if (!work.isCompleted) {
+            val sweeps = launch { while (true) pass(Motion.SLOW) }
+            work.join()
+            sweeps.cancelAndJoin()
+        }
     }
 
     /** Plays the whole sequence, or the rest of it once the person has [set] the edges. False when the photo could not be read. */
@@ -231,11 +242,15 @@ internal class CaptureStage(private val still: Boolean) {
         if (still) { delay(60); return }
         light.snapTo(0f)
         lit = true
-        coroutineScope {
-            launch { light.animateTo(1f, tween(ms, easing = Motion.Sweep)) }
-            if (revealing) launch { reveal.animateTo(1f, tween(ms, easing = Motion.Sweep)) }
+        try {
+            coroutineScope {
+                launch { light.animateTo(1f, tween(ms, easing = Motion.Sweep)) }
+                if (revealing) launch { reveal.animateTo(1f, tween(ms, easing = Motion.Sweep)) }
+            }
+        } finally {
+            // Also when a sweep is stopped halfway: no light is left lying on the page.
+            lit = false
         }
-        lit = false
     }
 
     private suspend fun turnTo(degrees: Float) {

@@ -84,6 +84,41 @@ class CaptureStageTest {
         assertNull(stage.status)
     }
 
+    private var readOver by mutableStateOf(false)
+
+    private fun read(stage: CaptureStage, work: CompletableDeferred<Unit>, quick: Boolean) = rule.setContent {
+        LaunchedEffect(Unit) { stage.read(work, R.string.edges_finding, quick); readOver = true }
+        StagePicture(stage, Rect(20f, 80f, 380f, 600f), null, Modifier.fillMaxSize())
+    }
+
+    /** The edges editor covers the screen, so it opens as soon as the edges are known, not when the light's sweep ends. */
+    @Test fun theEdgesEditorDoesNotWaitForTheLightToFinishItsSweep() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = false)
+        val work = CompletableDeferred<Unit>()
+        read(stage, work, quick = true)
+        // The flash and the first sweep (200 + 730 ms) always play; then the light keeps passing while the work goes on.
+        rule.mainClock.advanceTimeBy(1_300)
+        assertFalse(readOver)
+        work.complete(Unit)
+        // Halfway through a 975 ms sweep: before, the editor waited for the rest of it.
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(readOver)
+    }
+
+    @Test fun elsewhereTheLightStillFinishesItsSweep() {
+        rule.mainClock.autoAdvance = false
+        val stage = CaptureStage(still = false)
+        val work = CompletableDeferred<Unit>()
+        read(stage, work, quick = false)
+        rule.mainClock.advanceTimeBy(1_300)
+        work.complete(Unit)
+        rule.mainClock.advanceTimeBy(100)
+        assertFalse(readOver)
+        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(readOver)
+    }
+
     @Test fun aPhotoThatCannotBeReadEndsTheAnimation() {
         rule.mainClock.autoAdvance = false
         val stage = CaptureStage(still = false)

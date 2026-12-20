@@ -352,6 +352,12 @@ jobs:
           for dir in results/*/*/; do
             ms=$(grep -rhaoE "edges: editor opened [0-9]+ ms" "$dir" 2>/dev/null | grep -oE "[0-9]+" | tr '\n' ' ')
             [ -n "$ms" ] && echo "::notice::Edges on $(basename "$dir"): $ms"
+            # Where that time went, step by step ("shot: <step> N ms" lines): each step with its times in order.
+            steps=$(grep -rhaoE "shot: [a-z][a-z ]*[a-z] [0-9]+ ms" "$dir" 2>/dev/null \
+              | sed -E 's/^shot: //; s/ ms$//' \
+              | awk '{ n = $NF; $NF = ""; sub(/ +$/, ""); if (!($0 in t)) o[++k] = $0; t[$0] = t[$0] (t[$0] == "" ? "" : ",") n }
+                     END { for (i = 1; i <= k; i++) printf "%s %s; ", o[i], t[o[i]] }')
+            [ -n "$steps" ] && echo "::notice::Shot steps on $(basename "$dir"): $steps"
           done
           true
 

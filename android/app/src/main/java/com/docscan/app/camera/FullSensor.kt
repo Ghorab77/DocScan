@@ -20,6 +20,7 @@ import android.hardware.camera2.params.SessionConfiguration
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.docscan.app.image.ImageProcessor
@@ -68,7 +69,11 @@ object FullSensor {
             }
         }
 
+    /** One step of the photo and how long it took, for the device tests' logs. */
+    private fun step(name: String, since: Long) = Log.i("DocScan", "shot: full sensor $name ${SystemClock.uptimeMillis() - since} ms")
+
     private suspend fun shoot(context: Context, size: PhotoSize, display: Int, torch: Boolean, focus: Pair<Float, Float>?, file: File) {
+        var t = SystemClock.uptimeMillis()
         val manager = context.getSystemService(CameraManager::class.java)
         val id = size.camera ?: PhotoSizes.backCamera(manager) ?: error("no back camera")
         val about = manager.getCameraCharacteristics(id)
@@ -94,6 +99,7 @@ object FullSensor {
 
             val camera = open(manager, id, executor) { written.completeExceptionally(IllegalStateException("the camera was taken away")) }
             device = camera
+            step("open", t); t = SystemClock.uptimeMillis()
             val ready = CompletableDeferred<CameraCaptureSession>()
             val outputs = listOf(
                 OutputConfiguration(frames.surface),
@@ -104,6 +110,7 @@ object FullSensor {
                 override fun onConfigureFailed(session: CameraCaptureSession) { ready.completeExceptionally(IllegalStateException("the camera refused ${size.key}")) }
             }))
             val session = ready.await()
+            step("session", t); t = SystemClock.uptimeMillis()
 
             val orientation = ((about.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90) - display + 360) % 360
             val canFocus = about.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.contains(CameraMetadata.CONTROL_AF_MODE_AUTO) == true
@@ -132,11 +139,13 @@ object FullSensor {
             }
             session.setRepeatingRequest(look.build(), watch, handler)
             withTimeoutOrNull(LIGHT_MS) { state.first { ThreeA.settled(it) } }
+            step("light", t); t = SystemClock.uptimeMillis()
             if (canFocus) {
                 look.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
                 session.capture(look.build(), watch, handler)
                 look.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
                 withTimeoutOrNull(FOCUS_MS) { state.first { ThreeA.focused(it) } }
+                step("focus", t); t = SystemClock.uptimeMillis()
             }
             // Exposure and white balance held where they settled on the small pictures. Unheld, the photo's own
             // request (another template, and on some phones the sensor's other mode) works them out again, and the
@@ -159,6 +168,7 @@ object FullSensor {
                 if (withTimeoutOrNull(LOCK_MS) { state.first { ThreeA.locked(it, lockAe, lockAwb) } } == null) {
                     Log.w("DocScan", "full sensor photo: exposure or white balance not held in time (${state.value})")
                 }
+                step("lock", t); t = SystemClock.uptimeMillis()
             }
             val still = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(stills.surface)
@@ -175,6 +185,7 @@ object FullSensor {
                 }
             }, handler)
             written.await()
+            step("still", t)
         } finally {
             // Closing the camera ends every hold as well; asked first anyway, in case closing is slow or refused.
             runCatching { unlock?.invoke() }.onFailure { Log.w("DocScan", "full sensor photo: could not let go of exposure", it) }

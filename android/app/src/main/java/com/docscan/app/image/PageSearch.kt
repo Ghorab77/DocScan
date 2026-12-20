@@ -24,19 +24,55 @@ object PageSearch {
     /** Room left around the first guess when zooming in, as a share of its size. */
     private const val ZOOM_PAD = 0.25f
 
+    /**
+     * Turned looks start from a copy halved down to about this long side. The model sees 256 pixels whatever it
+     * is given, and this still leaves two halvings of averaging before that; turning a 2400 pixel photo instead
+     * costs four times the work for the same picture in the model. The zoomed look keeps using the whole photo.
+     */
+    internal const val TURN_SIDE = 1024
+
+    /** How many looks (turns) the last [search] took, for the timing log. */
+    @Volatile var lastLooks = 0
+        private set
+
     /** Every look, until one is sure: for the taken photo, where a second of work is fine. */
     fun search(model: PageModel, photo: Bitmap): PageModel.Found? {
+        var looks = 1
         var best = look(model, photo, 0, null)
-        for (a in TURNS) {
-            if (best != null && best.confidence >= SURE) break
-            best = look(model, photo, a, best)
+        if (best == null || best.confidence < SURE) {
+            val base = turnBase(photo)
+            try {
+                for (a in TURNS) {
+                    if (best != null && best.confidence >= SURE) break
+                    looks++
+                    best = look(model, photo, a, best, base)
+                }
+            } finally {
+                if (base !== photo) base.recycle()
+            }
         }
+        lastLooks = looks
         return best
     }
 
-    /** One look at [angle] degrees (plus a zoom when unsure); returns the better of it and [best]. */
-    private fun look(model: PageModel, bmp: Bitmap, angle: Int, best: PageModel.Found?): PageModel.Found? {
-        val found = (if (angle == 0) model.find(bmp) else turned(model, bmp, angle)) ?: return best
+    /** [photo] halved (2 x 2 pixels averaged each time) while half of it is still at least [TURN_SIDE] long. */
+    internal fun turnBase(photo: Bitmap): Bitmap {
+        var b = photo
+        while (max(b.width, b.height) / 2 >= TURN_SIDE && min(b.width, b.height) / 2 >= 1) {
+            val half = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+            if (b !== photo) b.recycle()
+            b = half
+        }
+        return b
+    }
+
+    /**
+     * One look at [angle] degrees (plus a zoom when unsure); returns the better of it and [best]. A turned look
+     * is made from [turnFrom], the same picture as [bmp] or a smaller copy of it; corners are shares of the
+     * picture (0..1), so they are the same on both. The zoom always reads [bmp].
+     */
+    private fun look(model: PageModel, bmp: Bitmap, angle: Int, best: PageModel.Found?, turnFrom: Bitmap = bmp): PageModel.Found? {
+        val found = (if (angle == 0) model.find(bmp) else turned(model, turnFrom, angle)) ?: return best
         if (best != null && best.confidence >= found.confidence) return best
         if (found.confidence >= SURE || found.confidence < 0.1f) return found
         val zoomed = zoomed(model, bmp, found.quad)
