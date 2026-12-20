@@ -93,13 +93,29 @@ class CameraTest {
 
     /** A page taken by hand: its edges are shown first; goes on with them as they are. Not for a book, card or long page. */
     private fun setEdges(over: () -> Boolean = { false }) {
-        runCatching { compose.waitUntil(60_000) { over() || tagged("edges_next") || tagged("review") } }
+        runCatching { compose.waitUntil(60_000) { over() || edgesOpen() || tagged("review") } }
         val end = System.currentTimeMillis() + 60_000
         // Not taken while the photo is still being read into the editor.
-        while (tagged("edges_next") && System.currentTimeMillis() < end) {
-            runCatching { compose.onAllNodesWithTag("edges_next").onFirst().performClick() }
+        while (edgesOpen() && System.currentTimeMillis() < end) {
+            tapNext()
             runCatching { compose.waitUntil(2_000) { !tagged("edges_next") } }
         }
+    }
+
+    /** For failure messages: when the edges editor was first seen in this test, and the taps on its Next. */
+    private var edgesSeenAt = 0L
+    private var nextTaps = 0
+    private var lastNextTap = 0L
+    private fun edgesOpen() = tagged("edges_next").also { if (it && edgesSeenAt == 0L) edgesSeenAt = System.currentTimeMillis() }
+    private fun tapNext() {
+        nextTaps++
+        lastNextTap = System.currentTimeMillis()
+        runCatching { compose.onAllNodesWithTag("edges_next").onFirst().performClick() }
+    }
+    /** The editor's times, counted from [start]: tells an editor that came late from a Next that did nothing. */
+    private fun edgesSaid(start: Long): String {
+        fun at(t: Long) = if (t == 0L) "never" else "${(t - start) / 1000} s"
+        return "edges first seen at ${at(edgesSeenAt)}, Next tapped $nextTaps times, last at ${at(lastNextTap)}"
     }
 
     /** Manual shots open the straightened page first; keep it to go on scanning.
@@ -212,13 +228,19 @@ class CameraTest {
         clickTag("shutter")
         setEdges()
         val edgesLeft = System.currentTimeMillis()
-        // Said in full when it fails: whether the photo, the edges or the result is what never came.
-        runCatching { compose.waitUntil(90_000) { tagged("review_gallery") } }.onFailure {
-            org.junit.Assert.fail(
+        // setEdges stops waiting after 60 s: an editor that opens later is gone on with here, as in text mode.
+        // A Next that does nothing still fails, and the message says which of the two it was.
+        val end = edgesLeft + 90_000
+        while (!tagged("review_gallery")) {
+            // Said in full when it fails: whether the photo, the edges or the result is what never came.
+            if (System.currentTimeMillis() >= end) org.junit.Assert.fail(
                 "No result: edges waited for until ${(edgesLeft - start) / 1000} s, failed at ${(System.currentTimeMillis() - start) / 1000} s; " +
-                    "edges still open: ${tagged("edges_next")}; ${screen()}"
+                    "${edgesSaid(start)}; edges still open: ${tagged("edges_next")}; ${screen()}"
             )
+            if (edgesOpen()) tapNext()
+            runCatching { compose.waitUntil(3_000) { tagged("review_gallery") } }
         }
+        android.util.Log.i("DocScan", "edges: gallery test result at ${(System.currentTimeMillis() - start) / 1000} s; ${edgesSaid(start)}")
         val before = inGallery()
         tapUntil("review_gallery", 120) { inGallery() > before }
         compose.waitUntil(30_000) { tagged("review_save") }

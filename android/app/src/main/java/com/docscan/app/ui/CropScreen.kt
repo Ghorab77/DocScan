@@ -211,7 +211,11 @@ internal fun CornerEditor(
     var wanted by remember { mutableStateOf(false) }
     fun apply() {
         val image = photo?.asAndroidBitmap()
-        if (image == null || busy || queued != 0) { wanted = true; return }
+        if (image == null || busy || queued != 0) {
+            // For the device tests' logs: a Next that waits says what it waits for.
+            if (!wanted) android.util.Log.i("DocScan", "edges: Next kept until the photo is free (shown ${image != null}, turning $busy, turns waiting $queued)")
+            wanted = true; return
+        }
         wanted = false
         var p = pts
         repeat((4 - turned) % 4) { p = turnedClockwise(p) }

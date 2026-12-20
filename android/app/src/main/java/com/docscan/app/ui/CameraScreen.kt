@@ -703,6 +703,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 }
                 var set: Edges? = null
                 val cut = if (byHand) {
+                    // Timings for the device tests' logs: whether the edges came late or Next was not taken.
+                    val shotAt = SystemClock.uptimeMillis()
                     val finding = async { taken()?.let { f -> attempt { findPage(f, liveQuad) } } }
                     s.read(finding, R.string.edges_finding)
                     val found = finding.await() ?: run { failed(); return@launch }
@@ -710,7 +712,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     scan.unset = NewPage(found.file, found.quad)
                     if (screen.sample) scan.sampled = true
                     setting = found to answer
+                    android.util.Log.i("DocScan", "edges: editor opened ${SystemClock.uptimeMillis() - shotAt} ms after the shutter, on ${Thread.currentThread().name}")
                     set = answer.await()
+                    android.util.Log.i("DocScan", "edges: ${if (set == null) "retake" else "Next"} taken ${SystemClock.uptimeMillis() - shotAt} ms after the shutter, on ${Thread.currentThread().name}")
                     scan.unset = null
                     setting = null
                     val chosen = set ?: run { stage = null; return@launch }
