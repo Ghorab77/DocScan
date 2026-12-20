@@ -19,10 +19,7 @@ import org.junit.runner.RunWith
 /** The first start on a phone: the slides, then the made-up page through the whole scan, without a camera. */
 @RunWith(AndroidJUnit4::class)
 class WelcomeTest {
-    // The screens' coroutines come back on the main thread, as in the real app. The rule's own dispatcher lets them
-    // go on from a background thread, where Compose's records can be damaged (a crash seen once on a test phone).
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val rule = createAndroidComposeRule<MainActivity>(effectContext = kotlinx.coroutines.test.StandardTestDispatcher())
+    private val rule = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(Welcome(seen = false)).around(rule)
 
     private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
