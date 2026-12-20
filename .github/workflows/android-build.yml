@@ -344,6 +344,17 @@ jobs:
           done
           if [ "${{ steps.tests.outcome }}" != "success" ] || [ "${{ steps.robo.outcome }}" != "success" ]; then exit 1; fi
 
+      - name: Edges editor waits
+        # One line per device, from its log: milliseconds from the shutter until the edges editor opened.
+        if: always()
+        run: |
+          [ -d results ] || exit 0
+          for dir in results/*/*/; do
+            ms=$(grep -rhaoE "edges: editor opened [0-9]+ ms" "$dir" 2>/dev/null | grep -oE "[0-9]+" | tr '\n' ' ')
+            [ -n "$ms" ] && echo "::notice::Edges on $(basename "$dir"): $ms"
+          done
+          true
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
