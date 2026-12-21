@@ -128,7 +128,7 @@ private enum class Tool(val group: Section, val label: Int, val icon: ImageVecto
 /** Every tool in five groups on one page; a tab goes to its group. */
 @Composable
 internal fun ToolsTab(documents: List<DocumentWithPages>?, vm: AppViewModel, act: HomeActions) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     val scroll = rememberScrollState()
     val print = rememberPrint(vm)
     val places = remember { IntArray(Section.entries.size) }

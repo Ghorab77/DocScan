@@ -152,7 +152,7 @@ internal fun CornerEditor(
     onCancel: () -> Unit, onApply: (Edges) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     var turned by remember { mutableIntStateOf(turns.mod(4)) }
     val start = remember { corners ?: Quad.FULL }
@@ -171,7 +171,7 @@ internal fun CornerEditor(
     /** Quarter turns tapped while the photo was loading or turning: carried out once it is free. */
     var queued by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(key) {
+    MainEffect(key) {
         val read = withContext(Dispatchers.IO) {
             runCatching { load()?.let { if (turned == 0) it else ImageProcessor.rotate(it, turned * 90f) } }.getOrNull()
         }?.asImageBitmap()

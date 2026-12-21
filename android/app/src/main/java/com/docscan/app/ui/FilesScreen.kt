@@ -129,7 +129,7 @@ internal fun FilesTab(documents: List<DocumentWithPages>?, files: Files, vm: App
     val folders = vm.folders(all)
     val q = files.query.trim()
     // Every document's name and text, made comparable away from the screen's thread.
-    val index by produceState(emptyMap<Long, String>(), all, vm.searching) {
+    val index by produceMainState(emptyMap<Long, String>(), all, vm.searching) {
         if (vm.searching) value = withContext(Dispatchers.Default) {
             all.associate { it.document.id to SearchText.fold(it.document.title + "\n" + it.allText) }
         }

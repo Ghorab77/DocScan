@@ -416,7 +416,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     val docId = screen.docId
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val locale = LocalConfiguration.current.locales[0]
     val repo = vm.repo
@@ -433,7 +433,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
     // Load the page corner model while the camera starts, so the first shot does not wait for it.
     // The reader too: it tells which way up the page is, and takes a moment to load.
-    LaunchedEffect(Unit) {
+    MainEffect(Unit) {
         withContext(Dispatchers.IO) {
             PageModel.get(context)
             if (repo.settings.autoRotate) runCatching { OcrEngine.get(context) }
@@ -455,7 +455,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
     // Noted on the phone after every change, so the pages are offered back when Android ends the app.
-    LaunchedEffect(scan) {
+    MainEffect(scan) {
         snapshotFlow {
             val r = scan.review
             KeptScan(docId, (scan.usedModes + listOfNotNull(r?.mode)).distinct().map { it.name }, scan.pages + listOfNotNull(scan.unset) + r?.pages.orEmpty())
@@ -1055,11 +1055,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(mode) { shotWanted = false }
 
     // The made-up page in place of a photo: no camera needed.
-    LaunchedEffect(card == null) {
-        if (!screen.sample || scan.sampled || card == null || stage != null) return@LaunchedEffect
+    MainEffect(card == null) {
+        if (!screen.sample || scan.sampled || card == null || stage != null) return@MainEffect
         capturing = true
         val picture = attempt { SamplePage.photo(context) }
-        if (picture == null) { capturing = false; vm.back(); return@LaunchedEffect }
+        if (picture == null) { capturing = false; vm.back(); return@MainEffect }
         frameAspect = picture.width.toFloat() / picture.height
         val file = shotFile()
         val photo = CompletableDeferred<File?>()
@@ -1651,7 +1651,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
         val r = review
         if (r != null && shot.settled && !cropping && !naming) {
-            val looks by produceState(emptyList<Pair<ScanFilter, ImageBitmap>>(), r.clean) {
+            val looks by produceMainState(emptyList<Pair<ScanFilter, ImageBitmap>>(), r.clean) {
                 value = attempt {
                     val small = ImageProcessor.capSize(r.clean, 280)
                     ScanFilter.entries.map { it to dressed(it, small, false).asImageBitmap() }

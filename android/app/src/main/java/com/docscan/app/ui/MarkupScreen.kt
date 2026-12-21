@@ -114,15 +114,15 @@ fun MarkupScreen(doc: DocumentWithPages, startIndex: Int, sign: Boolean, firstSi
     var whiteout by remember { mutableStateOf(startWhite) }
     // Marks added by each action on each page, newest last, for Undo.
     val actions = remember { mutableStateMapOf<String, SnapshotStateList<Int>>() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
 
     val list = marks.getOrPut(page.id) { mutableStateListOf(*Mark.listFromJson(page.markup).toTypedArray()) }
     val pageActions = actions.getOrPut(page.id) { mutableStateListOf() }
-    LaunchedEffect(page.id) {
+    MainEffect(page.id) {
         selected = -1
         if (page.id !in bases) withContext(Dispatchers.Default) { ImageProcessor.renderBase(store, page, clean = vm.repo.settings.autoClean) }?.let { bases[page.id] = it.asImageBitmap() }
     }
-    LaunchedEffect(list.size, pendingSignature, bases[page.id]) {
+    MainEffect(list.size, pendingSignature, bases[page.id]) {
         val ids = list.mapNotNull { it.signature } + listOfNotNull(pendingSignature)
         for (id in ids) if (id !in sigImages) withContext(Dispatchers.IO) { BitmapFactory.decodeFile(store.signature(id).path) }?.let { sigImages[id] = it.asImageBitmap() }
         // Place a newly chosen signature in the middle of the page.
