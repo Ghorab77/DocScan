@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TextScreen(doc: DocumentWithPages, index: Int?, ocrQueue: Set<String>, vm: AppViewModel) {
     val context = LocalContext.current
-    val scope = rememberMainScope()
+    val scope = rememberCoroutineScope()
     val pages = if (index == null) doc.orderedPages else listOfNotNull(doc.orderedPages.getOrNull(index))
     var tableTab by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }

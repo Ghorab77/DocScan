@@ -47,7 +47,7 @@ class PdfPrintAdapter(private val file: File, private val name: String) : PrintD
 @Composable
 fun rememberPrint(vm: AppViewModel): (DocumentWithPages) -> Unit {
     val context = LocalContext.current
-    val scope = rememberMainScope()
+    val scope = rememberCoroutineScope()
     return remember(vm) {
         val start: (DocumentWithPages) -> Unit = { doc ->
             scope.launch {

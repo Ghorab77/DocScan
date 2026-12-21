@@ -77,7 +77,7 @@ private val formats = listOf(
 @Composable
 fun ExportScreen(doc: DocumentWithPages, vm: AppViewModel, start: ExportStart? = null) {
     val context = LocalContext.current
-    val scope = rememberMainScope()
+    val scope = rememberCoroutineScope()
     var picked by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     var quality by rememberSaveable { mutableStateOf(if (start == ExportStart.SMALLER) Quality.SMALL else Quality.BEST) }
     var paper by rememberSaveable { mutableStateOf(PageSize.FIT) }

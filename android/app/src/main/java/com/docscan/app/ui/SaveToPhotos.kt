@@ -55,7 +55,7 @@ class SaveToPhotos(val run: (DocumentWithPages, Quality) -> Unit, val working: (
 @Composable
 fun rememberSaveToPhotos(vm: AppViewModel): SaveToPhotos {
     val context = LocalContext.current
-    val scope = rememberMainScope()
+    val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
 
     fun save(doc: DocumentWithPages, quality: Quality) {

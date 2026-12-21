@@ -401,7 +401,7 @@ fun DocumentScreen(
 /** The page itself, sharp: the small picture first at the same size, then the full one. */
 @Composable
 private fun LargePage(store: PageStore, page: String, version: Int, label: String) {
-    val picture by produceMainState<ImageBitmap?>(null, page, version) {
+    val picture by produceState<ImageBitmap?>(null, page, version) {
         suspend fun read(file: java.io.File) = withContext(Dispatchers.IO) { runCatching { ImageProcessor.decodeFile(file, 1600) }.getOrNull()?.asImageBitmap() }
         if (value == null) value = read(store.thumb(page))
         read(store.rendered(page))?.let { value = it }

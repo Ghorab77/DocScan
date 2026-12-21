@@ -77,48 +77,7 @@ import com.docscan.app.data.ScanFilter
 import com.docscan.app.data.Tags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.plus
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.NonRestartableComposable
-import androidx.compose.runtime.ProduceStateScope
-import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
-
-/*
- * A screen's own coroutines on the main thread. In the app Compose already runs them there, so for the app these
- * change nothing. The device tests' rule (ui-test 1.7, createAndroidComposeRule) runs them on an unconfined test
- * dispatcher instead: after withContext(Dispatchers.IO/Default) or an await of work done there, the rest went on
- * on that worker thread, and its state writes could make the screen recompose there while the main thread did too.
- * That breaks the slot table, seen only later as ArrayIndexOutOfBoundsException in SlotWriter.moveSlotGapTo when
- * the activity is destroyed at the end of the test. With the main thread as their own dispatcher every resumption
- * goes back to it. Use these, not rememberCoroutineScope, LaunchedEffect or produceState, for work that waits on
- * other threads.
- */
-
-/** rememberCoroutineScope whose coroutines run on the main thread (see above). */
-@Composable
-internal fun rememberMainScope(): CoroutineScope {
-    val scope = rememberCoroutineScope()
-    return remember(scope) { scope + Dispatchers.Main.immediate }
-}
-
-/** LaunchedEffect whose block runs on the main thread (see above). */
-@Composable
-@NonRestartableComposable
-internal fun MainEffect(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) {
-    LaunchedEffect(*keys) { withContext(Dispatchers.Main.immediate, block) }
-}
-
-/** produceState whose producer runs on the main thread (see above). */
-@Composable
-internal fun <T> produceMainState(initialValue: T, vararg keys: Any?, producer: suspend ProduceStateScope<T>.() -> Unit): State<T> =
-    produceState(initialValue, *keys) {
-        val scope = this
-        withContext(Dispatchers.Main.immediate) { scope.producer() }
-    }
 
 // Design tokens: Astryx core theme (light and dark sets), as written in DESIGN.md.
 val Accent = Color(0xFF0064E0)         // --color-accent
@@ -240,7 +199,7 @@ fun FileImage(
     colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
 ) {
     val key = "${file.path}#$version"
-    val bitmap by produceMainState(cache.get(key), key) {
+    val bitmap by produceState(cache.get(key), key) {
         if (value == null) value = withContext(Dispatchers.IO) {
             com.docscan.app.image.ImageProcessor.decodeFinished(file)?.also { cache.put(key, it) }
         }

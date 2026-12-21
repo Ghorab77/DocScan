@@ -174,8 +174,8 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
     }
     val choice = remember(page.id, cleaning, cleanStart) { CleanChoice(cleanStart) }
     var marks by remember(page.id) { mutableStateOf<CleanMarks?>(null) }
-    MainEffect(cleaning, page.id, page.quad, page.rotation) {
-        if (!cleaning) { marks = null; return@MainEffect }
+    LaunchedEffect(cleaning, page.id, page.quad, page.rotation) {
+        if (!cleaning) { marks = null; return@LaunchedEffect }
         val found = withContext(Dispatchers.Default) { runCatching { CleanMarks.find(store, page) }.getOrNull() }
             ?: CleanMarks(Cleanup.Report(), emptyList(), emptyList(), 0f)
         // Nothing to remove: the screen-pattern switch starts off (design 4.6).
@@ -280,7 +280,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
                     more = false; vm.open(Screen.Text(id, pager.currentPage))
                 }
                 // Uncurl can be undone any time while its curved photo is kept, not only from the bar.
-                val canUndo by produceMainState(false, page.id, page.version) { value = vm.canUndoUncurl(page) }
+                val canUndo by produceState(false, page.id, page.version) { value = vm.canUndoUncurl(page) }
                 if (canUndo) MoreRow(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo_uncurl), OnDark) {
                     more = false; vm.undoUncurl(page)
                 }
@@ -338,7 +338,7 @@ fun PageViewerScreen(doc: DocumentWithPages, startIndex: Int, ocrQueue: Set<Stri
 /** The kept curved photo of [before] (design 4.5), or null while it loads or once it is gone. */
 @Composable
 private fun curvedBefore(vm: AppViewModel, before: PageEntity, rotation: Int): Bitmap? {
-    val bitmap by produceMainState<Bitmap?>(null, before, rotation) { value = vm.curvedPreview(before, rotation) }
+    val bitmap by produceState<Bitmap?>(null, before, rotation) { value = vm.curvedPreview(before, rotation) }
     return bitmap
 }
 

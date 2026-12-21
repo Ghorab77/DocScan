@@ -233,8 +233,7 @@ class CaptureStageTest {
             if (i > 0) { case = i; rule.waitForIdle() }
             rule.waitUntil(10_000) { rule.onAllNodesWithTag("edges_next").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("edges_next").performClick()
-            // The photo arrives on the main thread (MainEffect): let Robolectric's paused main looper run meanwhile.
-            rule.waitUntil(10_000) { rule.waitForIdle(); got.size == i + 1 }
+            rule.waitUntil(10_000) { got.size == i + 1 }
             assertEquals(0, got[i].turns)
             assertTrue("case $i", sameEdges(got[i].quad, untouched(cases[i])))
         }

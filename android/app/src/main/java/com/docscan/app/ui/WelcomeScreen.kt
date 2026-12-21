@@ -85,7 +85,7 @@ private val slides = listOf(
 @Composable
 fun WelcomeScreen(onSkip: () -> Unit, onCamera: () -> Unit, onSample: () -> Unit) {
     val pager = rememberPagerState { slides.size }
-    val scope = rememberMainScope()
+    val scope = rememberCoroutineScope()
     val last = pager.currentPage == slides.lastIndex
     Column(Modifier.fillMaxSize().background(Night).testTag("welcome")) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
