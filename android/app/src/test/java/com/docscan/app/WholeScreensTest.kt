@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.docscan.app.data.AppDatabase
@@ -27,6 +28,7 @@ import com.docscan.app.data.Repository
 import com.docscan.app.data.ScanFilter
 import com.docscan.app.ocr.OcrLine
 import com.docscan.app.ocr.toJson
+import com.docscan.app.ui.AppViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -67,6 +69,9 @@ class WholeScreensTest {
 
     @After fun leave() = forget()
 
+    /** The screen being driven, so a failure can say which screens the app had open. */
+    private var scenario: ActivityScenario<MainActivity>? = null
+
     private fun page(lines: List<String>): Bitmap = Bitmap.createBitmap(900, 1270, Bitmap.Config.ARGB_8888).also { b ->
         val canvas = Canvas(b)
         canvas.drawColor(Color.WHITE)
@@ -94,7 +99,13 @@ class WholeScreensTest {
             // What the background threads are busy with: a stuck one shows here.
             val busy = Thread.getAllStackTraces().filterKeys { k -> k.name.startsWith("DefaultDispatcher") }.values
                 .mapNotNull { st -> st.firstOrNull { f -> "docscan" in f.className }?.let { f -> "${st.first().methodName} < ${f.fileName}:${f.lineNumber}" } }
-            throw AssertionError("$tag did not show (${it.javaClass.simpleName}: ${it.message?.take(120)}); log: $log; busy: $busy; on screen: ${texts.take(200)}")
+            // The app's own screen stack: tells a Back that was lost from a screen that was opened twice.
+            val screens = runCatching {
+                var said = ""
+                scenario?.onActivity { a -> ViewModelProvider(a)[AppViewModel::class.java].let { vm -> said = "${vm.stack.toList()}, tab ${vm.tab}, searching ${vm.searching}" } }
+                said
+            }.getOrElse { e -> "unknown (${e.javaClass.simpleName})" }
+            throw AssertionError("$tag did not show (${it.javaClass.simpleName}: ${it.message?.take(120)}); screens: $screens; log: $log; busy: $busy; on screen: ${texts.take(200)}")
         }
     }
     /** The one page of a document is read from its file a moment after the screen shows. */
@@ -121,6 +132,7 @@ class WholeScreensTest {
     }
 
     private fun walk(lang: String): Unit = ActivityScenario.launch(MainActivity::class.java).use { s ->
+        scenario = s
         fun text(id: Int): String { var t = ""; s.onActivity { t = it.getString(id) }; return t }
         wait("Electricity bill")
         picture(s, "$lang-1-home")
@@ -153,7 +165,10 @@ class WholeScreensTest {
         rule.onAllNodesWithText(text(R.string.page_size)).onFirst().performScrollTo()
         tap("A4")
         picture(s, "$lang-6-export")
-        back(s); back(s)
+        // One step at a time: Back from the options is the document again, and Back from there is Home.
+        back(s)
+        waitTag("doc_share")
+        back(s)
 
         tapTag("tab_FILES")
         waitTag("files_tags")
@@ -174,6 +189,7 @@ class WholeScreensTest {
     private fun firstTime(lang: String): Unit {
         repo.settings.welcomeSeen = false
         ActivityScenario.launch(MainActivity::class.java).use { s ->
+            scenario = s
             waitTag("welcome")
             picture(s, "$lang-w1")
             for (n in 2..4) { tapTag("welcome_next"); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); picture(s, "$lang-w$n") }
