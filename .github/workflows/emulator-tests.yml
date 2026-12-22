@@ -1,4 +1,5 @@
 name: Emulator tests
+# Second run of upgrade step 1, 22 Dec 2026.
 
 # The phone tests (android/app/src/androidTest) on Android emulators on GitHub's own machines: free and
 # without a daily limit, so Firebase's few runs are kept for real phones. Started by hand, or when the
