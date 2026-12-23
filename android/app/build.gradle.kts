@@ -8,7 +8,10 @@ plugins {
 
 android {
     namespace = "com.docscan.app"
-    compileSdk = 35
+    // Platform 37.2, the level Compose 1.14 asks for. It only changes what the code compiles against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.docscan.app"
