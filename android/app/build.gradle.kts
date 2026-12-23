@@ -102,11 +102,19 @@ kotlin {
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
-    implementation("androidx.compose.ui:ui")
+    // Compose 1.14 alpha beside the stable BOM: 1.14 is the first with the test teardown fix (AOSP 035ce8f)
+    // for the rare SlotTable crash. A plain higher version wins over the BOM. All ui, foundation, animation
+    // and runtime artifacts move together; material3 and the icons stay with the BOM. Go back to the BOM
+    // alone once 1.14 is stable.
+    val composeAlpha = "1.14.0-alpha03"
+    implementation("androidx.compose.ui:ui:$composeAlpha")
+    implementation("androidx.compose.foundation:foundation:$composeAlpha")
+    implementation("androidx.compose.animation:animation:$composeAlpha")
+    implementation("androidx.compose.runtime:runtime:$composeAlpha")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.compose.ui:ui-tooling-preview:$composeAlpha")
+    debugImplementation("androidx.compose.ui:ui-tooling:$composeAlpha")
 
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.activity:activity-compose:1.13.1")
@@ -149,18 +157,18 @@ dependencies {
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
     testImplementation("androidx.test:core-ktx:1.7.0")
     testImplementation("androidx.test.ext:junit-ktx:1.3.0")
-    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-test-junit4:$composeAlpha")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 
     // Screenshot tests of composable previews (src/screenshotTest), compared on every GitHub build.
     screenshotTestImplementation(composeBom)
     screenshotTestImplementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
-    screenshotTestImplementation("androidx.compose.ui:ui-tooling")
+    screenshotTestImplementation("androidx.compose.ui:ui-tooling:$composeAlpha")
 
     // Instrumented tests, run on Firebase Test Lab devices.
     androidTestImplementation(composeBom)
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4:$composeAlpha")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:$composeAlpha")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:rules:1.7.0")
     androidTestImplementation("androidx.test:core-ktx:1.7.0")
