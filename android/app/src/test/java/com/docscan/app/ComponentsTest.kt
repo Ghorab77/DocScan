@@ -1,10 +1,14 @@
 package com.docscan.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalSoundEffect
+import androidx.compose.ui.platform.SoundEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +19,7 @@ import com.docscan.app.ui.PickerSheet
 import com.docscan.app.ui.PrimaryButton
 import com.docscan.app.ui.Segmented
 import com.docscan.app.ui.SheetButton
+import com.docscan.app.ui.SheetDialog
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -75,5 +80,29 @@ class ComponentsTest {
         rule.setContent { DocScanTheme { Row { SheetButton("Save", primary = true, enabled = false) { taps++ } } } }
         rule.onNodeWithText("Save").performClick()
         assertEquals(0, taps)
+    }
+
+    /** A sheet is its own window: the theme's silence has to reach it as well as the screen. */
+    @Test fun tapsMakeNoClickSoundOnScreenOrInASheet() {
+        var sounds = 0
+        var taps = 0
+        val counter = object : SoundEffect { override fun playClickSound() { sounds++ } }
+        rule.setContent {
+            CompositionLocalProvider(LocalSoundEffect provides counter) {
+                Column {
+                    PrimaryButton("Outside the theme") { taps++ }
+                    DocScanTheme {
+                        PrimaryButton("On screen") { taps++ }
+                        SheetDialog(onDismissRequest = {}, confirmButton = { PrimaryButton("In a sheet") { taps++ } })
+                    }
+                }
+            }
+        }
+        // The first tap proves that the counter hears a click that nothing silences.
+        rule.onNodeWithText("Outside the theme").performClick()
+        rule.runOnIdle { assertEquals(1, taps); assertEquals(1, sounds) }
+        rule.onNodeWithText("On screen").performClick()
+        rule.onNodeWithText("In a sheet").performClick()
+        rule.runOnIdle { assertEquals(3, taps); assertEquals(1, sounds) }
     }
 }

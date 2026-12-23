@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.SoundEffectOnInteraction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -159,7 +160,11 @@ fun DocScanTheme(content: @Composable () -> Unit) {
         surfaceContainer = Card, surfaceContainerLow = Card, surfaceContainerHigh = Card, surfaceContainerLowest = Card,
         outline = Control, outlineVariant = Divider, error = ErrorText,
     )
-    MaterialTheme(colorScheme = colors, typography = type, content = content)
+    // Compose 1.13 plays the system click sound on every tap; DocScan stays silent. Said once here:
+    // dialogs, sheets and menus inherit it. A separate ComposeView would need the theme again.
+    SoundEffectOnInteraction(enabled = false) {
+        MaterialTheme(colorScheme = colors, typography = type, content = content)
+    }
 }
 
 /** Text in the interface font: Cairo in Arabic, Inter (in a 1.5 em line) otherwise. */
