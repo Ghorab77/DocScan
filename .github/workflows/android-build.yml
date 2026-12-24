@@ -256,7 +256,7 @@ jobs:
   # Firebase Test Lab (free Spark plan, quota resets daily): the instrumented tests (every function and screen, see android/app/src/androidTest)
   # on virtual and real devices in English and Arabic, then a Robo crawl. Runs when started from the
   # Actions tab (Run workflow) or when the commit message contains [test], to stay inside the free
-  # daily quota. Needs the GCP_SA_KEY secret and the FIREBASE_PROJECT_ID variable (see README).
+  # daily quota (it resets at 08:00 UTC). Needs the GCP_SA_KEY secret and the FIREBASE_PROJECT_ID variable (see README).
   test-lab:
     needs: build
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[test]')
