@@ -347,13 +347,25 @@ class CameraTest {
         click(s(R.string.mode_batch))
         shoot(1); shoot(2)
         clickTag("camera_review")
-        compose.waitUntil(60_000) { tagged("review_previous") }
+        waitFor("the last page, 2/2", 60_000) { has(place(2, 2)) }
         assertEquals(0, documents())
         clickTag("review_previous")
-        compose.waitUntil(30_000) { !tagged("progress") && tagged("review_keep") }
-        clickTag("review_keep")
-        compose.waitUntil(30_000) { tagged("shutter") && has(count(2)) }
+        // The page before it is worked out first, and taps are ignored meanwhile. The Working cover shows nothing
+        // for its first moment, so its absence says nothing: the number changes when the other page is there.
+        waitFor("the page before it, 1/2", 60_000) { has(place(1, 2)) && tagged("review_keep") }
         assertEquals(0, documents())
+        clickTag("review_keep")
+        waitFor("the camera with both pages", 30_000) { tagged("shutter") && has(count(2)) }
+        assertEquals(0, documents())
+    }
+
+    /** The pager's text on the result screen, "1/2" in this language's digits. */
+    private fun place(n: Int, of: Int) = "${count(n)}/${count(of)}"
+
+    /** Waits for [done]; the failure says what was waited for and what was on the screen instead. */
+    private fun waitFor(what: String, millis: Long, done: () -> Boolean) {
+        runCatching { compose.waitUntil(millis) { done() } }
+            .onFailure { throw AssertionError("Did not come within ${millis / 1000} s: $what; ${screen()}", it) }
     }
 
     @Test fun cancelDropsTheShots() {
