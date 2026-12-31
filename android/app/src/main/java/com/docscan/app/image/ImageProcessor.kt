@@ -250,6 +250,37 @@ object ImageProcessor {
     }
 
     /**
+     * A new page as [renderFiles] would save it, longest side [side], only held: [file] is read and nothing
+     * is written. [check] runs between the steps and ends the work by throwing.
+     */
+    @Synchronized // never beside a save's full-size render: that one would run short of memory and save smaller
+    fun renderForView(
+        file: File, quad: Quad?, rotation: Int, look: ScanFilter, soft: Boolean, clean: Boolean, side: Int, check: () -> Unit = {},
+    ): Bitmap? {
+        val made = java.util.IdentityHashMap<Bitmap, Boolean>()
+        fun <T : Bitmap> T.kept(): T { made[this] = true; return this }
+        fun Bitmap.after(previous: Bitmap): Bitmap { if (previous !== this) previous.recycle(); return this }
+        var out: Bitmap? = null
+        try {
+            check()
+            val (source, on) = decodePage(file, quad, side) ?: return null
+            source.kept()
+            check()
+            val warped = Geometry.warp(source, on, side).kept().after(source)
+            check()
+            val options = if (clean) Cleanup.Options.ALL else Cleanup.Options.NONE
+            val cropped = Cleanup.clean(warped, options).bitmap.kept().after(warped)
+            check()
+            val rotated = rotate(cropped, rotation * 90f).kept().after(cropped)
+            check()
+            out = apply(look, rotated, soft)
+            return out
+        } finally {
+            made.keys.forEach { if (it !== out && !it.isRecycled) it.recycle() }
+        }
+    }
+
+    /**
      * The finished page without redactions and signatures (for editing them), longest side capped.
      * A page without its own clean-up choice is cleaned when [clean] is on, as in [renderFiles].
      */

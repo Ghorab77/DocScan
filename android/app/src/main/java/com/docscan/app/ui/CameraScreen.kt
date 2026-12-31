@@ -1182,8 +1182,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     /** The shot [item] as the result screen shows one. Nothing is written: it is worked out from what is held. */
     suspend fun reviewOf(item: CapturedItem, group: List<NewPage>, bitmap: Bitmap?): Review? {
         if (bitmap != null) {
-            val shot = ImageProcessor.capSize(bitmap, VIEW_SIDE)
+            // Shown about as large as it is held (a very tall one is shrunk, to stay drawable): that is all the detail there is.
             val shotMode = if (item.kind == Held.ID) ScanMode.ID else ScanMode.LONG
+            val shot = ImageProcessor.capSize(bitmap, 4096)
             return Review(emptyList(), shot, shot, Quad.FULL, 0, ScanFilter.ORIGINAL, false, shotMode, placed = true)
         }
         val p = group.first()
@@ -1419,6 +1420,20 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(idShots.size) { if (idShots.isNotEmpty() && idShots.size % 2 == 0 && mode == ScanMode.ID && !scan.looked) finish() }
     // Text mode: one shot, then straight to its text.
     LaunchedEffect(usedModes.size, pages.size, stage == null) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty() && stage == null && !scan.looked) finish(After.TEXT) }
+
+    // ---- Full detail on the result screen, for looking closer
+
+    val closeUp = stage
+    val closeUpOf = closeUp?.takeIf { it.settled && !finishing && !cropping }?.page
+    // Made once the result is up; another page or look, or leaving, stops it.
+    LaunchedEffect(closeUp, closeUpOf, review?.quad, review?.turns, review?.look) {
+        closeUp?.dropDetail()
+        val r = review ?: return@LaunchedEffect
+        if (closeUp == null || closeUpOf == null) return@LaunchedEffect
+        // Add page tapped at once: not begun at all.
+        delay(300)
+        sharpPage(r, repo.settings.autoClean)?.let { closeUp.sharpen(it, closeUpOf) }
+    }
 
     // ---- Live analysis: page outline + auto capture, or QR codes
 

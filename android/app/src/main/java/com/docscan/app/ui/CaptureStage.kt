@@ -157,6 +157,23 @@ internal class CaptureStage(private val still: Boolean) {
         private set
     /** The result page seen closer. */
     val zoom = PageZoom()
+    /** [page] in full detail ([sharpPage]), drawn only while looked at closer; and the page it was made for. */
+    private var sharp by mutableStateOf<Bitmap?>(null)
+    private var sharpOf: Bitmap? = null
+    /** The full detail held for the page as it is now. */
+    val detail: Bitmap? get() = sharp?.takeIf { sharpOf === page }
+
+    /** [full] is [of] in full detail; dropped when the page has changed meanwhile. */
+    fun sharpen(full: Bitmap, of: Bitmap) {
+        if (of !== page) return
+        sharpOf = of
+        sharp = full
+    }
+
+    fun dropDetail() {
+        sharp = null
+        sharpOf = null
+    }
     private var outlined by mutableStateOf(true)
     private var lit by mutableStateOf(false)
 
@@ -304,6 +321,7 @@ internal class CaptureStage(private val still: Boolean) {
     suspend fun flyAway() {
         settled = false
         zoom.reset()
+        dropDetail()
         if (still) { withContext(fades) { fade.animateTo(0f, tween(Motion.FAST)) }; return }
         coroutineScope {
             launch { night.animateTo(0f, tween(Motion.MEDIUM)) }
@@ -349,7 +367,8 @@ internal class CaptureStage(private val still: Boolean) {
         // With animations off the page fades in where it belongs while the photo fades away.
         if (before != null && reveal.value < 1f) mapped(before, pts, fade.value * if (still) 1f - world.value else 1f, dark = grey.value)
         clipRect(room.left, room.top, room.right, room.bottom) {
-            if (after != null) mapped(after, pts, fade.value, reveal.value)
+            // At 1x the preview reads better: a much larger picture shimmers when drawn small.
+            if (after != null) mapped(detail?.takeIf { zoom.scale > 1.2f && reveal.value >= 1f } ?: after, pts, fade.value, reveal.value)
             next?.let { mapped(it, pts, mix.value * fade.value) }
             compare?.let { mapped(it, pts, fade.value) }
         }
