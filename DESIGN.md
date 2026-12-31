@@ -132,7 +132,7 @@ Android code: `android/app/src/main/java/com/docscan/app/ui/Common.kt` holds the
 **`bottom-bar`**: Home, Files, camera, Tools, Settings. The camera is a raised accent circle with
 `elevation.scan-button`; it is the only accent fill in the bar. The open tab is accent icon and label.
 
-**`edges-screen`**: after every photo taken by hand. The photo, its edges in `live-edge`, round handles on
+**`edges-screen`**: after every Single or Text photo, taken by hand or by automatic capture. The photo, its edges in `live-edge`, round handles on
 the corners (one corner) and bars on the sides (the whole side); Left, Right, Auto, Whole, Curve; then
 Retake and Next. Next is the accent button.
 
@@ -173,8 +173,9 @@ desk colour; round white handles with an accent ring.
 page. It runs over the frozen photo, then over the straightened page, and repeats until the page is
 ready; the last pass uncovers the clean page. A short status line sits under the page.
 
-**`result-screen`**: page as large as it fits, the name on top, then looks, tools (Rotate, Crop, Text, Sign; Retake
-when the photo has a problem), then Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
+**`result-screen`**: every Single, Text and Batch page stops here until it is kept or dropped (a Book
+spread only when taken by hand). The page as large as it fits, the name on top, then looks, tools (Rotate, Crop, Text, Sign; Retake
+for a Batch page or when the photo has a problem), then Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
 edges (Set corners) or in text mode (Show text); Save then moves to the tools. The accent button is
 wider in English and equal in Arabic and in large text. The lower part takes at most half the
 screen: above that it scrolls and the two buttons stay. On a phone held sideways it stands beside

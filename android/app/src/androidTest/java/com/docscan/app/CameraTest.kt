@@ -281,12 +281,20 @@ class CameraTest {
         for (p in doc.pages) assertTrue("Page ${p.position} not rendered", repo.store.rendered(p.id).length() > 0)
     }
 
-    /** Batch goes on by itself: no edges, no result in between. Done opens the document. */
+    /** Batch has no edges step, and every page waits on the result until Add page. Done opens the document. */
     @Test fun batchTakesPageAfterPage() {
         openCamera()
         click(s(R.string.mode_batch))
+        clickTag("shutter")
+        compose.waitUntil(90_000) { tagged("review_keep") }
+        assertTrue("Batch stopped for the edges", !tagged("edges"))
+        Thread.sleep(3000)
+        assertTrue("The page left the result by itself; ${screen()}", tagged("review_keep"))
+        // Retake drops this page only and goes back to the camera.
+        clickTag("review_retake")
+        compose.waitUntil(30_000) { tagged("shutter") }
+        assertTrue("Retaken page was counted", !has(count(1)))
         shoot(1); shoot(2)
-        assertTrue("Batch stopped for the edges", !tagged("edges") && !tagged("review"))
         tapUntil("camera_done") { tagged("doc_share") }
         assertEquals(2, TestData.document(latestId())!!.pages.size)
     }
@@ -345,6 +353,19 @@ class CameraTest {
         click(s(R.string.cap_discard))
         compose.waitUntil(10_000) { tagged("home_scan") }
         assertEquals(0, compose.onAllNodesWithTag("doc_card").fetchSemanticsNodes().size)
+    }
+
+    /** With Auto on, a Single page still stops at its edges and then at the result. */
+    @Test fun aSinglePageWithAutoOnShowsEdgesAndResult() {
+        repo.settings.autoCapture = true
+        clickTag("scan")
+        // Auto may have pressed the shutter itself by the time the camera is up.
+        compose.waitUntil(30_000) { tagged("shutter") || tagged("edges_next") }
+        if (tagged("shutter")) runCatching { compose.onAllNodesWithTag("shutter").onFirst().performClick() }
+        compose.waitUntil(60_000) { tagged("edges_next") }
+        setEdges()
+        compose.waitUntil(90_000) { tagged("review_keep") }
+        assertEquals(0, documents())
     }
 
     @Test fun autoCaptureSettingCanBeTurnedOn() {

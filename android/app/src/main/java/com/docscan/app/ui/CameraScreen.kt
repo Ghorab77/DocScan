@@ -1,6 +1,7 @@
 package com.docscan.app.ui
 
 import com.docscan.app.image.SamplePage
+import com.docscan.app.camera.AutoShutter
 import com.docscan.app.camera.CameraFallback
 import com.docscan.app.camera.DetailSwitch
 import com.docscan.app.camera.FullSensor
@@ -123,7 +124,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -195,6 +195,7 @@ import java.text.NumberFormat
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -271,6 +272,12 @@ internal class CameraScan(val screen: Screen) {
     var name by mutableStateOf<String?>(null)
     /** The made-up page was scanned already. */
     var sampled = false
+    /** The scan mode in use. */
+    var mode by mutableStateOf((screen as? Screen.Camera)?.mode ?: ScanMode.DOCUMENT)
+    /** What was decided for the shot under way when the shutter was pressed. */
+    var plan: ShotPlan? = null
+    /** What auto-capture remembers, among it the page shot last. */
+    var shutter: AutoShutter? = null
     /** The look picked on one page is used for the next ones too. */
     var chosenLook by mutableStateOf<ScanFilter?>(null)
     /** The pages are on their way into the open document, or to their text. */
@@ -282,9 +289,28 @@ internal class CameraScan(val screen: Screen) {
         review = null
         pages += r.pages
         used(r.mode)
+        shutter?.shotKept()
     }
 
     fun used(mode: ScanMode) { if (mode !in usedModes) usedModes += mode }
+}
+
+/**
+ * What one shot leads to, settled when the shutter is pressed: a later tap on Auto or a mode is for the
+ * next one. [edges]: the person checks the edges first. [result]: the page then waits on the result screen,
+ * else it lands on the stack by itself after [landMs].
+ */
+internal data class ShotPlan(val mode: ScanMode, val edges: Boolean, val result: Boolean, val landMs: Long)
+
+/**
+ * A Single or Text page: the person checks the edges, then sees the result, also when auto-capture pressed
+ * the shutter. A Batch page waits on the result. A Book spread waits there only when taken by hand. The
+ * sides of an ID card or long page go on by themselves.
+ */
+internal fun planShot(mode: ScanMode, autoOn: Boolean, sample: Boolean): ShotPlan {
+    val edges = sample || mode == ScanMode.DOCUMENT || mode == ScanMode.TEXT
+    val result = edges || mode == ScanMode.BATCH || !autoOn && mode == ScanMode.BOOK
+    return ShotPlan(mode, edges, result, if (autoOn) 650L else 250L)
 }
 
 /** The page cut out of the photo [file], the camera's own file. The photo itself is not held: it can be 50 MB. */
@@ -326,36 +352,22 @@ internal const val PHONE_CAMERA = "phone"
 /** Behind the controls on the camera picture: white text stays readable (7:1) even over white paper. */
 private val CameraPill = Color(0xA6000000)
 
-/**
- * What the live analyser remembers between frames (main thread only), and what a shot resets.
- * Thresholds are for the small grey frame (about 240 px on the long side), grey levels 0..255.
- */
+/** What the live analyser remembers about focus and exposure (main thread only). */
 private class AutoWatch {
-    var last: Quad? = null
-    var stable = 0
-    var lost = 0
-    var armed = true
-    var lastShot: Quad? = null
-    /** Sharpness of the scene: the best recent Laplacian variance, decaying so a new scene takes over. */
-    var best = 0.0
-    // Book page turns: motion (a hand turning the page), then stillness, then a page different from the last shot.
-    var motionSeen = false
-    var still = 0
-    var sig: IntArray? = null
-    var shotSig: IntArray? = null
-    var mode: ScanMode? = null
-    // Focus and exposure on the page.
     var focusQuad: Quad? = null
     var focusTime = 0L
     var focusHoldUntil = 0L
     /** Where the person tapped to focus, for as long as it holds. */
     var tapped: Offset? = null
+    /** The latest focus run: its number, when it began, and whether it is over. */
+    var focusRun = 0
+    var focusStarted = 0L
+    var focusDone = true
+    /** The last page difference written to the log. */
+    var logged = -1.0
 
-    /** A shot was taken (by hand or by itself): remember this page so a book spread is never shot twice. */
-    fun shot(q: Quad?, m: ScanMode) {
-        armed = false; lastShot = q; stable = 0; motionSeen = false; still = 0
-        if (m == ScanMode.BOOK) shotSig = sig
-    }
+    /** Auto-capture waits for the focus, but no longer than the shutter does. */
+    fun focused(now: Long) = focusDone || now - focusStarted >= REFOCUS_MS
 
     companion object {
         /** Outline settled enough to aim focus at it. */
@@ -365,17 +377,6 @@ private class AutoWatch {
         const val FOCUS_GAP_MS = 1000L
         /** A tap on the preview keeps its focus point this long before the page takes over again. */
         const val TAP_HOLD_MS = 3000L
-        /** Frames of a still outline before auto-capture (the model runs a few frames a second). */
-        const val STABLE_FRAMES = 4
-        /** Per-frame decay of the scene's best sharpness (about half in 1.5 s at 15 frames a second). */
-        const val BEST_DECAY = 0.97
-        /** Auto-capture with "wait for sharp": this share of the scene's best sharpness, or more. */
-        const val SHARP_ENOUGH = 0.8
-        /** Mean grey change between frames: above this something moved (a page turning). */
-        const val MOTION_DIFF = 16.0
-        /** Below this the picture is still; [STILL_FRAMES] such frames in a row before a book shot. */
-        const val STILL_DIFF = 7.0
-        const val STILL_FRAMES = 4
     }
 }
 
@@ -442,12 +443,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
     val scan = remember {
         val old = vm.scan?.takeIf { it.screen === vm.screen }
-        if (old == null) CameraScan(vm.screen).also { vm.scan = it }
-        else old.also {
-            it.review?.let { r -> it.lastThumb = ImageProcessor.capSize(r.clean, 200).asImageBitmap() }
-            it.keepReview()
-            it.unset?.let { p -> it.pages += p; it.used(ScanMode.DOCUMENT); it.unset = null }
-        }
+        old ?: CameraScan(vm.screen).also { vm.scan = it }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -458,11 +454,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(scan) {
         snapshotFlow {
             val r = scan.review
-            KeptScan(docId, (scan.usedModes + listOfNotNull(r?.mode)).distinct().map { it.name }, scan.pages + listOfNotNull(scan.unset) + r?.pages.orEmpty())
+            KeptScan(
+                docId, (scan.usedModes + listOfNotNull(r?.mode)).distinct().map { it.name },
+                scan.pages + listOfNotNull(scan.unset) + r?.pages.orEmpty(), scan.mode.name,
+            )
         }.collect { kept -> withContext(Dispatchers.IO) { runCatching { KeptScan.write(repo.captureDir(), kept) } } }
     }
 
-    var mode by rememberSaveable { mutableStateOf(screen.mode) }
+    var mode by scan::mode
     var auto by remember { mutableStateOf(repo.settings.autoCapture) }
     // The photo size, the HD button: the largest one the phone has unless the person picked another.
     var photoKey by remember { mutableStateOf(repo.settings.photoSize?.takeIf { it != PHONE_CAMERA }) }
@@ -475,11 +474,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var torch by remember { mutableStateOf(false) }
     var quad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf(0.75f) }
-    var capturing by remember { mutableStateOf(false) }
+    // A page whose edges were being set when the screen was built again: they are shown again.
+    val reopen = remember { scan.unset }
+    var capturing by remember { mutableStateOf(reopen != null) }
     var finishing by scan::finishing
     // The shot on screen: its animation, then its result (CaptureStage, CaptureResult).
     val still = remember { Motion.reduced(context) }
-    var stage by remember { mutableStateOf<CaptureStage?>(null) }
+    // A result that was open when the screen was built again opens again.
+    var stage by remember { mutableStateOf(scan.review?.let { CaptureStage(still) }) }
     var shotJob by remember { mutableStateOf<Job?>(null) }
     var lookJob by remember { mutableStateOf<Job?>(null) }
     var cropping by remember { mutableStateOf(false) }
@@ -489,6 +491,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var naming by remember { mutableStateOf(false) }
     var askDrop by remember { mutableStateOf(false) }
     var allModes by remember { mutableStateOf(false) }
+    var askDiscard by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf<Rect?>(null) }
     val autoName = remember { repo.defaultTitle() }
     var chosenLook by scan::chosenLook
@@ -512,7 +515,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     val waitSharp = remember { repo.settings.waitForSharp }
     val bookTurn = remember { repo.settings.bookAutoTurn }
     val watch = remember { AutoWatch() }
+    val shutter = remember { scan.shutter ?: AutoShutter(waitSharp, bookTurn).also { scan.shutter = it } }
     var steady by remember { mutableIntStateOf(0) }
+    /** The page in view was shot already. */
+    var nextPage by remember { mutableStateOf(false) }
     var bookWaiting by remember { mutableStateOf(false) }
     var focusRing by remember { mutableStateOf<Offset?>(null) }
     var focusTick by remember { mutableIntStateOf(0) }
@@ -765,11 +771,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
      * One shot, from the frozen picture to the result or the stack. [photo] brings the photo, written to [file].
      * [tappedAt]: when the shutter was pressed, before any focusing (for the timing log).
      */
-    fun shoot(shotMode: ScanMode, liveQuad: Quad?, frozen: Bitmap?, file: File, photo: CompletableDeferred<File?>, tappedAt: Long = SystemClock.uptimeMillis()) {
-        // A page taken by hand: the person checks the edges, then sees the result. Auto-capture, Batch and the
-        // sides of an ID card or long page go on by themselves.
-        val byHand = screen.sample || !autoOn() && (shotMode == ScanMode.DOCUMENT || shotMode == ScanMode.TEXT)
-        val stays = byHand || !autoOn() && shotMode == ScanMode.BOOK
+    fun shoot(plan: ShotPlan, liveQuad: Quad?, frozen: Bitmap?, file: File, photo: CompletableDeferred<File?>, tappedAt: Long = SystemClock.uptimeMillis()) {
+        val shotMode = plan.mode
+        scan.plan = plan
         val s = CaptureStage(still).also { it.frozen = frozen; it.live = liveQuad; it.frameAspect = frameAspect; it.card = card }
         stage = s
         shotJob = scope.launch {
@@ -780,6 +784,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 suspend fun taken(): File? = if (screen.sample) photo.await() else withTimeoutOrNull(PHOTO_WAIT_MS) { photo.await() }.also { if (it == null) photo.complete(null) }
                 fun failed() {
                     if (scan.unset?.photo == file) scan.unset = null
+                    shutter.shotDropped()
                     tick(ok = false)
                     Toast.makeText(context, R.string.camera_error, Toast.LENGTH_SHORT).show()
                     stage = null
@@ -792,7 +797,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 var earlyDone: Deferred<Finished?>? = null
                 /** When Next was taken (for the timing log); 0 for shots without the editor. */
                 var nextAt = 0L
-                val cut = if (byHand) {
+                val cut = if (plan.edges) {
                     // Timings for the device tests' logs: whether the edges came late or Next was not taken.
                     val shotAt = SystemClock.uptimeMillis()
                     var foundAt = 0L
@@ -833,9 +838,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     set = answer.await()
                     android.util.Log.i("DocScan", "edges: ${if (set == null) "retake" else "Next"} taken ${SystemClock.uptimeMillis() - shotAt} ms after the shutter, on ${Thread.currentThread().name}")
                     nextAt = SystemClock.uptimeMillis()
-                    scan.unset = null
                     setting = null
-                    val chosen = set ?: run { earlyDone?.cancel(); earlyCut?.cancel(); stage = null; return@launch }
+                    // Kept after Next until the result is there, so a screen built again meanwhile still has the photo.
+                    val chosen = set ?: run { scan.unset = null; shutter.shotDropped(); earlyDone?.cancel(); earlyCut?.cancel(); stage = null; return@launch }
                     val same = chosen.turns == 0 && sameEdges(chosen.quad, untouched(found.quad))
                     val ec = earlyCut?.takeIf { same }
                     if (ec == null) {
@@ -868,16 +873,17 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 made = result
                 if (scan.unset?.photo == file) scan.unset = null
                 val r = result.review
-                if (stays && r != null) {
+                if (plan.result && r != null) {
                     kept = true
                     review = r
                     s.settle()
                 } else {
                     // It lands on the stack by itself and the camera goes on.
-                    delay(if (autoOn()) 650 else 250)
+                    delay(plan.landMs)
                     s.flyAway()
                     kept = true
                     scan.used(shotMode)
+                    shutter.shotKept()
                     lastThumb = result.thumb.asImageBitmap()
                     if (r != null) pages += r.pages
                     result.single?.let { if (shotMode == ScanMode.ID) idShots.add(it) else longShots.add(it) }
@@ -910,7 +916,12 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
         val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
             .setAutoCancelDuration(5, TimeUnit.SECONDS).build()
-        runCatching { cam.cameraControl.startFocusAndMetering(action).addListener({ done() }, mainExecutor) }.onFailure { done() }
+        val run = ++watch.focusRun
+        watch.focusStarted = SystemClock.uptimeMillis()
+        watch.focusDone = false
+        // A run cut short by a newer one ends too: only the newest counts.
+        val over = { if (run == watch.focusRun) watch.focusDone = true; done() }
+        runCatching { cam.cameraControl.startFocusAndMetering(action).addListener({ over() }, mainExecutor) }.onFailure { over() }
         focusRing = p
         focusTick++
     }
@@ -954,7 +965,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             scan.arrived = false
             scan.awaiting = null
             // Part of the scan from here on, so nothing that closes this screen loses it.
-            if (there) scan.unset = NewPage(file, null)
+            if (there) { scan.unset = NewPage(file, null); scan.plan = null }
             there
         }
         val picture = if (there) attempt { ImageProcessor.decodeFile(file, VIEW_PHOTO_SIDE) } else null
@@ -968,7 +979,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             return
         }
         frameAspect = picture.width.toFloat() / picture.height
-        shoot(shotMode, null, picture, file, CompletableDeferred(file))
+        shoot(planShot(shotMode, autoOn(), screen.sample), null, picture, file, CompletableDeferred(file))
     }
     // Back from the phone's camera, also when the app had to be unlocked in between. The work runs in the
     // screen's own scope: it changes what this effect watches, which would call the effect off halfway.
@@ -983,12 +994,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var shotWanted by remember { mutableStateOf(false) }
     /** [byItself]: auto-capture, which waited for a sharp picture already. */
     fun capture(byItself: Boolean = false) {
-        if (capturing || finishing || stage != null || mode == ScanMode.QR) return
+        if (capturing || finishing || stage != null || review != null || mode == ScanMode.QR) return
         if (phoneCamera()) { openPhoneCamera(); return }
         if (camera == null) { if (!byItself) shotWanted = true; return }
         capturing = true
         val tappedAt = SystemClock.uptimeMillis()
-        watch.shot(quad, mode)
+        val plan = planShot(mode, autoOn(), screen.sample)
+        shutter.shotTaken()
         val file = shotFile()
         val photo = CompletableDeferred<File?>()
         fun usualPhoto() = imageCapture.takePicture(
@@ -1002,22 +1014,24 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         // A book, card or long page is joined or shrunk anyway: the quicker photo has all it needs.
         val full = android.os.Build.VERSION.SDK_INT >= 31 && size?.full == true && (mode == ScanMode.DOCUMENT || mode == ScanMode.BATCH || mode == ScanMode.TEXT)
         if (!full) {
-            val shotMode = mode
             fun now() {
                 tick()
                 usualPhoto()
-                shoot(shotMode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo, tappedAt)
+                shoot(plan, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo, tappedAt)
             }
             if (byItself) { now(); return }
             scope.launch(Dispatchers.Main) {
                 refocus()
                 shotStep("refocus", tappedAt)
-                // Left, or another mode picked, in that moment.
-                if (stage != null || finishing || camera == null || mode != shotMode) capturing = false else now()
+                // Left, asked whether to discard, or another mode picked, in that moment.
+                if (stage != null || finishing || askDiscard || camera == null || mode != plan.mode) {
+                    shutter.shotDropped()
+                    capturing = false
+                } else now()
             }
             return
         }
-        shoot(mode, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo, tappedAt)
+        shoot(plan, quad, runCatching { previewView.bitmap }.getOrNull(), file, photo, tappedAt)
         val s = stage
         s?.note = R.string.cap_hold_still
         val middle = quad?.c?.let { (it[0] + it[2] + it[4] + it[6]) / 4f to (it[1] + it[3] + it[5] + it[7]) / 4f }
@@ -1063,8 +1077,36 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         frameAspect = picture.width.toFloat() / picture.height
         val file = shotFile()
         val photo = CompletableDeferred<File?>()
-        shoot(ScanMode.DOCUMENT, SamplePage.QUAD, picture, file, photo)
+        shoot(planShot(ScanMode.DOCUMENT, autoOn(), sample = true), SamplePage.QUAD, picture, file, photo)
         photo.complete(attempt { file.takeIf { ImageProcessor.save(picture, it, 95) } })
+    }
+
+    // The edges that were open when the screen was built again, found once more on the same photo.
+    var reopened by remember { mutableStateOf(false) }
+    LaunchedEffect(card == null) {
+        val p = reopen ?: return@LaunchedEffect
+        if (reopened || card == null) return@LaunchedEffect
+        reopened = true
+        // A book, card or long page replaces its photo while it is finished: then there is nothing to show again.
+        if (!p.photo.isFile) { scan.unset = null; capturing = false; return@LaunchedEffect }
+        // In the screen's own scope: the card moving must not call this off halfway.
+        scope.launch(Dispatchers.Main) {
+            val picture = attempt { ImageProcessor.decodeFile(p.photo, VIEW_PHOTO_SIDE) }
+            if (picture == null) {
+                // Not to be shown now: kept as it is.
+                scan.pages += p; scan.used(mode); scan.unset = null
+                capturing = false
+                return@launch
+            }
+            frameAspect = picture.width.toFloat() / picture.height
+            shoot(scan.plan ?: planShot(mode, autoOn(), screen.sample), p.quad, picture, p.photo, CompletableDeferred(p.photo))
+        }
+    }
+    LaunchedEffect(Unit) {
+        val s = stage ?: return@LaunchedEffect
+        val r = review ?: return@LaunchedEffect
+        s.card = card
+        s.restore(attempt { dressed(r.look, r.clean, r.blurry) } ?: r.clean)
     }
 
     /** [mode] was used for a kept page or the one on the result screen. */
@@ -1105,6 +1147,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         review?.pages?.map { it.photo }?.distinct()?.forEach { it.delete() }
         review = null
         stage = null
+        shutter.shotDropped()
         // Nothing to go back to: the sample needs no camera.
         if (screen.sample && total == 0) vm.back()
     }
@@ -1201,7 +1244,6 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         }
     }
 
-    var askDiscard by remember { mutableStateOf(false) }
     /** Rotate taps made while the page was still being worked on: carried out one by one after it. */
     var turnsWanted by remember { mutableIntStateOf(0) }
     LaunchedEffect(turnsWanted, editing, finishing) {
@@ -1226,7 +1268,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             cropping -> cropping = false
             review != null -> askDrop = true
             setting != null -> setting?.second?.complete(null)
-            stage != null -> { scan.unset = null; shotJob?.cancel(); stage = null; if (screen.sample && total == 0) vm.back() }
+            stage != null -> { scan.unset = null; shotJob?.cancel(); shutter.shotDropped(); stage = null; if (screen.sample && total == 0) vm.back() }
             else -> cancel()
         }
     }
@@ -1240,20 +1282,26 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     // ---- Live analysis: page outline + auto capture, or QR codes
 
     val modeNow by rememberUpdatedState(mode)
-    val autoNow by rememberUpdatedState(autoOn())
     val qrShowing by rememberUpdatedState(qrValue != null)
     val captureNow by rememberUpdatedState({ capture(byItself = true) })
-    val reviewing by rememberUpdatedState(stage != null || finishing || askDiscard || allModes)
-    // While a shot is being processed the analyser stands aside: the photo's own work (decode, corner model,
-    // clean-up) needs the memory and the model, and a frame analysed meanwhile is never used.
-    val busyShooting by rememberUpdatedState(capturing)
+    // While a shot is taken or processed, or something covers the camera, the analyser stands aside: the photo's
+    // own work (decode, corner model, clean-up) needs the memory and the model, and a frame analysed meanwhile is
+    // never used. Read live, so a frame that was under way is turned away too.
+    fun blocked() = capturing || stage != null || review != null || finishing || askDiscard || allModes || sizesShown
+    val isBlocked = blocked()
+    LaunchedEffect(isBlocked) { if (!isBlocked) shutter.resumed() }
+    LifecycleResumeEffect(Unit) {
+        shutter.resumed()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(autoOn()) { shutter.autoChanged(autoOn()); nextPage = false; steady = 0 }
     DisposableEffect(granted, imageCapture, starts) {
         if (!granted) return@DisposableEffect onDispose { }
         var prevLuma: IntArray? = null // analyser thread only
         var finder: PageSearch.Live? = null // analyser thread only
         analysis.setAnalyzer(executor) { proxy ->
             val m = modeNow
-            if (reviewing || busyShooting) { proxy.close(); return@setAnalyzer }
+            if (blocked()) { proxy.close(); return@setAnalyzer }
             if (m == ScanMode.QR) {
                 val media = proxy.image
                 if (media == null || qrShowing) { proxy.close(); return@setAnalyzer }
@@ -1290,56 +1338,39 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             val prev = prevLuma
             val motion = if (prev != null && prev.size == frame.luma.size) Sharpness.meanAbsDiff(prev, frame.luma, 2) else 0.0
             prevLuma = frame.luma
-            val sig = if (q != null && m == ScanMode.BOOK) Sharpness.pageSignature(frame.luma, frame.w, frame.h, q) else null
+            val signs = q?.let { AutoShutter.signatures(frame.luma, frame.w, frame.h, it) }
             mainExecutor.execute {
+                // The mode was changed or something covered the camera while this frame was looked at.
+                if (blocked() || mode != m) return@execute
                 val w = watch
                 quad = q
                 frameAspect = frame.w.toFloat() / frame.h
-                if (w.mode != m) { w.mode = m; w.shotSig = null; w.motionSeen = false; w.best = 0.0 }
-                w.still = if (motion < AutoWatch.STILL_DIFF) w.still + 1 else 0
-                if (motion > AutoWatch.MOTION_DIFF) w.motionSeen = true
-                w.sig = sig
-                if (q == null) {
-                    w.stable = 0
-                    if (++w.lost >= 2) w.motionSeen = true
-                    if (w.lost >= 3) { w.armed = true; w.best = 0.0 }
-                    steady = 0
-                } else {
-                    w.lost = 0
-                    val prevQ = w.last
-                    // A held outline is not a new look, so it does not count towards auto-capture.
-                    w.stable = if (prevQ != null && maxDelta(q, prevQ) < 0.03f) w.stable + (if (held) 0 else 1) else 0
-                    val shotQ = w.lastShot
-                    if (shotQ != null && maxDelta(q, shotQ) > 0.12f) w.armed = true
-                    // Sharpness against this scene's recent best, so it compares across phones and pages.
-                    w.best = if (prevQ == null || maxDelta(q, prevQ) > 0.10f) sharp else max(sharp, w.best * AutoWatch.BEST_DECAY)
-                    val ratio = if (w.best > 0) sharp / w.best else 0.0
-                    val sharpOk = !waitSharp || ratio >= AutoWatch.SHARP_ENOUGH
-                    val stableLevel = min(5, w.stable * 5 / AutoWatch.STABLE_FRAMES)
-                    val sharpLevel = if (waitSharp) ((ratio - 0.4) / 0.4 * 5).toInt().coerceIn(0, 5) else 5
-                    steady = min(stableLevel, sharpLevel)
-                    // Focus and exposure on the page's centre once the outline settles; again when it moves.
-                    val now = SystemClock.uptimeMillis()
-                    val fq = w.focusQuad
-                    if (w.stable >= AutoWatch.FOCUS_STABLE && now >= w.focusHoldUntil &&
-                        now - w.focusTime >= AutoWatch.FOCUS_GAP_MS && (fq == null || maxDelta(q, fq) > AutoWatch.FOCUS_MOVE)
-                    ) {
-                        val cx = (q.c[0] + q.c[2] + q.c[4] + q.c[6]) / 4f
-                        val cy = (q.c[1] + q.c[3] + q.c[5] + q.c[7]) / 4f
-                        w.focusQuad = q; w.focusTime = now
-                        focusAt(frameToView(cx, cy))
-                    }
-                    // Book with page turns: after a shot, wait for motion, then stillness, then a different spread.
-                    val bookAuto = m == ScanMode.BOOK && bookTurn
-                    val ready = if (bookAuto && w.shotSig != null) {
-                        sig != null && w.motionSeen && w.still >= AutoWatch.STILL_FRAMES && Sharpness.pageChanged(w.shotSig, sig)
-                    } else w.armed
-                    if (autoNow && ready && w.stable >= AutoWatch.STABLE_FRAMES && sharpOk && m != ScanMode.LONG && !capturing) {
-                        captureNow()
+                shutter.autoChanged(autoOn())
+                shutter.modeChanged(m)
+                val now = SystemClock.uptimeMillis()
+                val out = shutter.frame(AutoShutter.Seen(q, held, sharp, motion, signs, m, now, w.focused(now)))
+                steady = out.level
+                nextPage = out.hint == AutoShutter.Hint.NEXT_PAGE
+                out.difference?.let {
+                    if (abs(it - w.logged) >= 1.0) {
+                        w.logged = it
+                        android.util.Log.i("DocScan", "auto: page differs from the one shot by $it (new above ${Sharpness.PAGE_CHANGED})")
                     }
                 }
-                bookWaiting = autoNow && m == ScanMode.BOOK && bookTurn && w.shotSig != null
-                w.last = q
+                // Focus and exposure on the page's centre once the outline settles; again when it moves.
+                var aiming = false
+                val fq = w.focusQuad
+                if (q != null && shutter.stable >= AutoWatch.FOCUS_STABLE && now >= w.focusHoldUntil &&
+                    now - w.focusTime >= AutoWatch.FOCUS_GAP_MS && (fq == null || maxDelta(q, fq) > AutoWatch.FOCUS_MOVE)
+                ) {
+                    val cx = (q.c[0] + q.c[2] + q.c[4] + q.c[6]) / 4f
+                    val cy = (q.c[1] + q.c[3] + q.c[5] + q.c[7]) / 4f
+                    w.focusQuad = q; w.focusTime = now
+                    aiming = true
+                    focusAt(frameToView(cx, cy))
+                }
+                if (out.fire && !aiming && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) captureNow()
+                bookWaiting = autoOn() && shutter.waitingForTurn
             }
         }
         val future = ProcessCameraProvider.getInstance(context)
@@ -1414,7 +1445,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         onDispose { displays.unregisterDisplayListener(listener) }
     }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
-    LaunchedEffect(mode) { quad = null; steady = 0 }
+    LaunchedEffect(mode) { shutter.modeChanged(mode); quad = null; steady = 0; nextPage = false }
     // The focus ring shows briefly where focus was set.
     LaunchedEffect(focusTick) { if (focusTick > 0) { delay(1200); focusRing = null } }
 
@@ -1435,12 +1466,13 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             Spacer(Modifier.width(4.dp))
             if (photoSize != null || phoneCamera()) {
                 val now = if (phoneCamera() || photoSize == null) stringResource(R.string.photo_phone_now) else stringResource(R.string.photo_size_now, localMegapixels(photoSize))
-                TouchTarget(CircleShape, Modifier.testTag("camera_hd"), onClick = { sizesShown = true }) { Icon(Icons.Outlined.Hd, now, Modifier.size(28.dp), tint = Color.White) }
+                TouchTarget(CircleShape, Modifier.testTag("camera_hd"), enabled = !capturing, onClick = { sizesShown = true }) { Icon(Icons.Outlined.Hd, now, Modifier.size(28.dp), tint = Color.White) }
                 Spacer(Modifier.width(4.dp))
             }
             val autoLabel = stringResource(R.string.auto_capture)
             // Read out as an on/off switch for automatic capture, not as the word on the pill.
-            if (!phoneCamera()) TouchTarget(
+            // Long page shots are taken by hand, and a code is read without a shot.
+            if (!phoneCamera() && mode != ScanMode.LONG && mode != ScanMode.QR) TouchTarget(
                 RoundedCornerShape(50),
                 Modifier.testTag("camera_auto").semantics { contentDescription = autoLabel; toggleableState = ToggleableState(auto) },
                 onClick = { auto = !auto; repo.settings.autoCapture = auto },
@@ -1452,7 +1484,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 ) { Text(stringResource(if (auto) R.string.auto else R.string.manual), style = txt(14, FontWeight.SemiBold, if (auto) Ink else Color.White)) }
             }
             Spacer(Modifier.width(4.dp))
-            TouchTarget(CircleShape, Modifier.testTag("camera_modes"), onClick = { allModes = true }) { Icon(Icons.Outlined.Apps, stringResource(R.string.cam_all_modes), tint = Color.White) }
+            TouchTarget(CircleShape, Modifier.testTag("camera_modes"), enabled = !capturing, onClick = { allModes = true }) { Icon(Icons.Outlined.Apps, stringResource(R.string.cam_all_modes), tint = Color.White) }
         }
     }
 
@@ -1517,7 +1549,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
 
             // What the camera sees; with a page in view, the steadiness meter (design 4.3) or the page-turn hint (4.4).
             if (granted) {
-                val pageModes = mode != ScanMode.QR && mode != ScanMode.ID && mode != ScanMode.LONG
+                val pageModes = mode != ScanMode.QR && mode != ScanMode.LONG
                 val turnHint = bookWaiting && mode == ScanMode.BOOK
                 val meter = pageModes && autoOn() && (quad != null || turnHint)
                 val hint = when {
@@ -1526,7 +1558,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     mode == ScanMode.LONG -> stringResource(R.string.hint_long, longShots.size + 1)
                     turnHint -> stringResource(R.string.cam_turn_page)
                     quad == null -> stringResource(R.string.hint_searching)
-                    auto -> stringResource(R.string.cam_hold_steady)
+                    autoOn() && nextPage -> stringResource(R.string.cam_next_page)
+                    autoOn() -> stringResource(R.string.cam_hold_steady)
                     else -> stringResource(R.string.cam_found)
                 }
                 // Said aloud only after the page has stayed in view a second, so a flicker does not repeat it.
@@ -1536,7 +1569,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 Box(Modifier.size(1.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite; if (announce.isNotEmpty()) contentDescription = announce })
                 val hintSub = when {
                     turnHint -> stringResource(R.string.cam_turn_page_sub)
-                    meter && waitSharp -> stringResource(R.string.cam_steady_sub)
+                    meter && waitSharp && !nextPage -> stringResource(R.string.cam_steady_sub)
                     quad == null && mode != ScanMode.DOCUMENT -> stringResource(mode.help)
                     else -> null
                 }
@@ -1566,7 +1599,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 Box(
                     Modifier.size(60.dp, 76.dp).onGloballyPositioned { stackPlace = it.boundsInRoot() }
-                        .clickable(enabled = shots > 0 && stage == null, role = Role.Button) { finish() },
+                        .clickable(enabled = shots > 0 && stage == null && !capturing, role = Role.Button) { finish() },
                 ) {
                     // Like a stack of photos: a new page flies onto it.
                     if (shots > 0) {
@@ -1613,14 +1646,14 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             picture(Modifier.weight(1f).fillMaxHeight().padding(8.dp))
             Column(Modifier.width(SidePanel).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 topBar(Modifier.fillMaxWidth())
-                ModeRow(mode) { mode = it }
+                ModeRow(mode, enabled = !capturing) { mode = it }
                 shutterRow()
             }
         } else Column(covered.fillMaxSize().navigationBarsPadding()) {
             topBar(Modifier.fillMaxWidth().statusBarsPadding())
             picture(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp))
             Spacer(Modifier.height(8.dp))
-            ModeRow(mode) { mode = it }
+            ModeRow(mode, enabled = !capturing) { mode = it }
             Spacer(Modifier.height(10.dp))
             shutterRow()
             Spacer(Modifier.height(20.dp))
@@ -1671,7 +1704,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                         else -> ShotProblem.NONE
                     },
                     look = r.look, looks = looks, editable = r.mode != ScanMode.BOOK, textMode = r.mode == ScanMode.TEXT,
-                    comparing = shot.compare != null,
+                    comparing = shot.compare != null, batch = r.mode == ScanMode.BATCH,
                     saveLabel = if (docId != null) stringResource(R.string.save)
                     else pluralStringResource(R.plurals.cap_save_pages, total, NumberFormat.getIntegerInstance(locale).format(total)),
                 ),
@@ -1833,7 +1866,7 @@ private fun PhotoSizeLine(name: String, about: String?, on: Boolean, modifier: M
 
 /** The modes in a row, the chosen one in the middle: a tap or a swipe along the row changes it. */
 @Composable
-internal fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
+internal fun ModeRow(mode: ScanMode, enabled: Boolean = true, onMode: (ScanMode) -> Unit) {
     val context = LocalContext.current
     val scroll = rememberScrollState()
     val widths = remember { mutableStateMapOf<ScanMode, Int>() }
@@ -1857,7 +1890,7 @@ internal fun ModeRow(mode: ScanMode, onMode: (ScanMode) -> Unit) {
                 Box(
                     Modifier.height(48.dp).clip(RoundedCornerShape(50)).testTag("mode_${m.name}")
                         .onSizeChanged { widths[m] = it.width }
-                        .selectable(selected = on, role = Role.Tab) { onMode(m) },
+                        .selectable(selected = on, enabled = enabled, role = Role.Tab) { onMode(m) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

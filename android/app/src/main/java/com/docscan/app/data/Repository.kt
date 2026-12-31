@@ -202,7 +202,7 @@ class Repository private constructor(private val context: Context) {
         val file = File(captureDir(), UUID.randomUUID().toString() + "-raw.jpg")
         if (!takePhonePhoto(file)) return
         val kept = KeptScan.read(captureDir())
-        KeptScan.write(captureDir(), KeptScan(kept?.docId, kept?.modes ?: listOf("DOCUMENT"), kept?.pages.orEmpty() + NewPage(file, null)))
+        KeptScan.write(captureDir(), KeptScan(kept?.docId, kept?.modes ?: listOf("DOCUMENT"), kept?.pages.orEmpty() + NewPage(file, null), kept?.mode))
     }
 
     /** The photo itself when it is a large one, so none of its detail is lost; null: decode and save it instead. */

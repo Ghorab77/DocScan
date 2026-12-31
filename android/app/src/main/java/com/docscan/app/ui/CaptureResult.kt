@@ -101,6 +101,8 @@ class ResultInfo(
     val saveLabel: String,
     /** The page before cleaning is shown. */
     val comparing: Boolean = false,
+    /** Batch mode: a good page can be taken again too, as one with a problem can. */
+    val batch: Boolean = false,
 )
 
 /** What the buttons of the result screen do. */
@@ -209,6 +211,8 @@ private fun Tools(info: ResultInfo, act: ResultActions) {
             if (noEdges) Tool(Icons.Outlined.Add, stringResource(R.string.cap_add_page), "review_keep", act.add)
             if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Check, stringResource(R.string.save), "review_save", act.save)
         }
+        // With a problem, Retake is one of the two buttons below.
+        if (info.batch && info.problem == ShotProblem.NONE) Tool(Icons.Outlined.PhotoCamera, stringResource(R.string.cap_retake_short), "review_retake", act.retake)
         if (!largeText()) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.gallery_short), "review_gallery", act.gallery)
     }
 }

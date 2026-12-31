@@ -237,6 +237,17 @@ internal class CaptureStage(private val still: Boolean) {
 
     fun settle() { settled = true }
 
+    /** The result as it was, with nothing to play: [shown] lies flat with its tools (the screen was built again). */
+    suspend fun restore(shown: Bitmap) {
+        outlined = false
+        world.snapTo(0f)
+        flat.snapTo(1f)
+        aspect.snapTo(shown.width.toFloat() / shown.height)
+        reveal.snapTo(1f)
+        page = shown
+        settled = true
+    }
+
     /** One sweep of the light down the page. With animations removed the spinner stands in for it. */
     private suspend fun pass(ms: Int, revealing: Boolean = false) {
         if (still) { delay(60); return }

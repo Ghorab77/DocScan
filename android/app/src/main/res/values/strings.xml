@@ -59,6 +59,7 @@
     <string name="delete_document_q">Delete this document?</string>
     <!-- capture-camera: strings for this part go here -->
     <string name="cam_hold_steady">Hold steady</string>
+    <string name="cam_next_page">Next page</string>
     <string name="cam_steady_sub">Focused on the page · shoots when sharp</string>
     <string name="cam_turn_page">Turn the page</string>
     <string name="cam_turn_page_sub">It takes the next spread by itself</string>

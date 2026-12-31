@@ -259,7 +259,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         leftover = null
         work {
             val docId = kept.docId?.takeIf { repo.document(it) != null }
-            val camera = Screen.Camera(docId)
+            // Not in Text mode: it saves and shows the text as soon as it has a page, before the person has seen them.
+            val mode = ScanMode.entries.find { it.name == kept.mode }.takeIf { it != ScanMode.TEXT } ?: ScanMode.DOCUMENT
+            val camera = Screen.Camera(docId, mode)
             val thumb = withContext(Dispatchers.Default) {
                 runCatching {
                     val last = kept.pages.last()

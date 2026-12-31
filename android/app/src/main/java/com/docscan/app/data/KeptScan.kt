@@ -9,16 +9,16 @@ import java.io.File
  * The scan being made, noted next to its photos after every change. When Android ends the app in the middle,
  * the pages are offered back on the next start. The two sides of an ID card and the shots of a long page are
  * only in memory until they are joined, so those are not in it.
- * [docId]: the open document the pages were for, or null. [modes]: the scan modes used.
+ * [docId]: the open document the pages were for, or null. [modes]: the scan modes used. [mode]: the one in use.
  */
-class KeptScan(val docId: Long?, val modes: List<String>, val pages: List<NewPage>) {
+class KeptScan(val docId: Long?, val modes: List<String>, val pages: List<NewPage>, val mode: String? = null) {
     companion object {
         private const val NOTE = "scan.json"
 
         /** Notes the scan; one without pages removes the note. */
         @Synchronized fun write(dir: File, scan: KeptScan) {
             if (scan.pages.isEmpty()) { clear(dir); return }
-            val json = JSONObject().put("doc", scan.docId ?: JSONObject.NULL).put("modes", JSONArray(scan.modes))
+            val json = JSONObject().put("doc", scan.docId ?: JSONObject.NULL).put("modes", JSONArray(scan.modes)).put("mode", scan.mode ?: JSONObject.NULL)
                 .put("pages", JSONArray().apply {
                     for (p in scan.pages) put(
                         JSONObject().put("photo", p.photo.name).put("quad", p.quad?.toJson() ?: JSONObject.NULL)
@@ -51,7 +51,8 @@ class KeptScan(val docId: Long?, val modes: List<String>, val pages: List<NewPag
                     look = ScanFilter.entries.find { it.name == p.optString("look") }, placed = p.getBoolean("placed"),
                 )
             }
-            if (pages.isEmpty()) null else KeptScan(if (json.isNull("doc")) null else json.getLong("doc"), modes, pages)
+            val mode = if (json.isNull("mode")) null else json.getString("mode")
+            if (pages.isEmpty()) null else KeptScan(if (json.isNull("doc")) null else json.getLong("doc"), modes, pages, mode)
         }.getOrNull()
 
         /** Deletes every photo in [dir] older than [before] that no noted scan needs. */

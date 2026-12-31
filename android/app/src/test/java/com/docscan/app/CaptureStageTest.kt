@@ -243,10 +243,10 @@ class CaptureStageTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true) = rule.setContent {
+    private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true, batch: Boolean = false) = rule.setContent {
         DocScanTheme {
             ResultControls(
-                ResultInfo("Lease", "Straightened", true, problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save"),
+                ResultInfo("Lease", "Straightened", true, problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save", batch = batch),
                 ResultActions(
                     { calls += "close" }, { calls += "retake" }, { calls += "crop" }, { calls += "rotate" },
                     { calls += "text" }, { calls += "sign" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
@@ -263,6 +263,12 @@ class CaptureStageTest {
         result(ShotProblem.NONE)
         for (t in listOf("review_name", "review_compare", "review_rotate", "review_crop", "review_text", "review_sign", "review_gallery", "review_keep", "review_save")) click(t)
         assertEquals(listOf("rename", "compare", "rotate", "crop", "text", "sign", "gallery", "add", "save"), calls)
+    }
+
+    @Test fun aGoodBatchPageCanBeTakenAgain() {
+        result(ShotProblem.NONE, batch = true)
+        click("review_retake"); click("review_keep"); click("review_save")
+        assertEquals(listOf("retake", "add", "save"), calls)
     }
 
     @Test fun aBlurryShotCanStillBeSaved() {
