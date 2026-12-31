@@ -71,6 +71,10 @@
     <string name="drop_page_q">Discard this page?</string>
     <string name="drop_page_body">It isn’t saved yet.</string>
     <string name="drop_page_keep">Keep it</string>
+    <string name="pager_prev">Previous page</string>
+    <string name="pager_next">Next page</string>
+    <string name="pager_remove">Remove page</string>
+    <string name="pager_place">Page %1$s of %2$s</string>
     <string name="saved_in_app">Saved in DocScan</string>
     <string name="doc_add">Add</string>
     <string name="doc_edit">Edit</string>

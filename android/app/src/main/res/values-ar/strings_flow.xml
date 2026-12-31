@@ -71,6 +71,10 @@
     <string name="drop_page_q">هل تريد تجاهل هذه الصفحة؟</string>
     <string name="drop_page_body">لم تُحفظ بعد.</string>
     <string name="drop_page_keep">الاحتفاظ بها</string>
+    <string name="pager_prev">الصفحة السابقة</string>
+    <string name="pager_next">الصفحة التالية</string>
+    <string name="pager_remove">إزالة الصفحة</string>
+    <string name="pager_place">الصفحة %1$s من %2$s</string>
     <string name="saved_in_app">حُفظ في DocScan</string>
     <string name="doc_add">إضافة</string>
     <string name="doc_edit">تعديل</string>

@@ -238,9 +238,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete android-latest --cleanup-tag -y || true
-          # GitHub can take a moment to drop the old tag: try again, and say why if it still fails.
+          # GitHub can fail to delete the old release, or take a moment to drop its tag: delete again before
+          # each try, and say why if it still fails.
           for i in 1 2 3 4 5; do
+            gh release delete android-latest --cleanup-tag -y || echo "No old release deleted"
             if gh release create android-latest DocScan.apk DocScan-64bit.apk DocScan-screens.zip \
               --title "DocScan for Android (build ${{ github.run_number }})" \
               --target "${{ github.sha }}" \

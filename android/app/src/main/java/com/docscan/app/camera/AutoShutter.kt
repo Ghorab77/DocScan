@@ -89,6 +89,12 @@ class AutoShutter(private val waitSharp: Boolean, private val bookTurn: Boolean)
         settleAgain()
     }
 
+    /** A kept page was taken out to be shot again: the page in view counts as new. */
+    fun forget() {
+        kept = null; adopt = false; spread = null; before = null
+        settleAgain()
+    }
+
     /** The last shot's page stays: nothing to go back to. */
     fun shotKept() { before = null }
 

@@ -16,6 +16,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -151,6 +155,8 @@ internal class CaptureStage(private val still: Boolean) {
     /** The animation is over and the page is shown with its tools. */
     var settled by mutableStateOf(false)
         private set
+    /** The result page seen closer. */
+    val zoom = PageZoom()
     private var outlined by mutableStateOf(true)
     private var lit by mutableStateOf(false)
 
@@ -270,6 +276,7 @@ internal class CaptureStage(private val still: Boolean) {
 
     /** Turns the shown page a quarter clockwise, then shows [turned] (the same page, already turned). */
     suspend fun turn(turned: Bitmap) {
+        zoom.reset()
         turnTo(90f)
         angle.snapTo(0f)
         aspect.snapTo(turned.width.toFloat() / turned.height)
@@ -279,6 +286,7 @@ internal class CaptureStage(private val still: Boolean) {
 
     /** Fades to the same page in another look, or cropped differently. */
     suspend fun show(other: Bitmap) {
+        zoom.reset()
         mix.snapTo(0f)
         next = other
         try {
@@ -295,6 +303,7 @@ internal class CaptureStage(private val still: Boolean) {
     /** The page lands on the stack of captured pages while the camera comes back behind it. */
     suspend fun flyAway() {
         settled = false
+        zoom.reset()
         if (still) { withContext(fades) { fade.animateTo(0f, tween(Motion.FAST)) }; return }
         coroutineScope {
             launch { night.animateTo(0f, tween(Motion.MEDIUM)) }
@@ -329,11 +338,21 @@ internal class CaptureStage(private val still: Boolean) {
             // Only over the desk or the camera: on the dark ground behind the result it cannot be seen.
             if (lift > 0f && (world.value > 0f || night.value < 1f)) shadow(FloatArray(8) { pts[it] + if (it % 2 == 0) lift * 0.4f else lift }, fade.value)
         }
+        // Closer only as a finished page; it then stays inside its own room, clear of the title and the buttons.
+        zoom.area = area
+        zoom.half = Size(
+            (maxOf(pts[0], pts[2], pts[4], pts[6]) - minOf(pts[0], pts[2], pts[4], pts[6])) / 2,
+            (maxOf(pts[1], pts[3], pts[5], pts[7]) - minOf(pts[1], pts[3], pts[5], pts[7])) / 2,
+        )
+        pts = zoom.seen(pts)
+        val room = if (zoom.scale > 1f) area else Rect(Offset.Zero, size)
         // With animations off the page fades in where it belongs while the photo fades away.
         if (before != null && reveal.value < 1f) mapped(before, pts, fade.value * if (still) 1f - world.value else 1f, dark = grey.value)
-        if (after != null) mapped(after, pts, fade.value, reveal.value)
-        next?.let { mapped(it, pts, mix.value * fade.value) }
-        compare?.let { mapped(it, pts, fade.value) }
+        clipRect(room.left, room.top, room.right, room.bottom) {
+            if (after != null) mapped(after, pts, fade.value, reveal.value)
+            next?.let { mapped(it, pts, mix.value * fade.value) }
+            compare?.let { mapped(it, pts, fade.value) }
+        }
 
         val seen = live
         if (lit) {
@@ -480,7 +499,12 @@ internal fun DrawScope.handles(pts: FloatArray, radius: Float = 6.dp.toPx()) {
 internal fun StagePicture(stage: CaptureStage, area: Rect, stack: Rect?, modifier: Modifier) {
     val short = shortWindow()
     val insets = sideInsets
-    Canvas(modifier) { with(stage) { draw(pageArea(area, short, insets), stack) } }
+    Canvas(
+        modifier
+            // To check the quality: two fingers look closer and move about, a double tap goes closer or back.
+            .pointerInput(stage) { detectTransformGestures { at, pan, by, _ -> if (stage.settled) stage.zoom.transform(at, pan, by) } }
+            .pointerInput(stage) { detectTapGestures(onDoubleTap = { if (stage.settled) stage.zoom.toggle(it) }) },
+    ) { with(stage) { draw(pageArea(area, short, insets), stack) } }
 }
 
 /** [area], beside the controls instead of under them in a [short] window. The caller leaves room for the title. */

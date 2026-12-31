@@ -173,7 +173,9 @@ desk colour; round white handles with an accent ring.
 page. It runs over the frozen photo, then over the straightened page, and repeats until the page is
 ready; the last pass uncovers the clean page. A short status line sits under the page.
 
-**`result-screen`**: every Single, Text and Batch page stops here until it is kept or dropped (a Book
+**`result-screen`**: the thumbnail on the camera opens the captured shots here, on the last one, with
+previous and next around "2/5" and Remove at the end of that row; it never saves. Two fingers or a double tap
+look closer (1x to 5x), only to check the page. Every Single, Text and Batch page stops here until it is kept or dropped (a Book
 spread only when taken by hand). The page as large as it fits, the name on top, then looks, tools (Rotate, Crop, Text, Sign; Retake
 for a Batch page or when the photo has a problem), then Add page and Save. Save is the only accent button, except on a blurry photo (Retake), with no
 edges (Set corners) or in text mode (Show text); Save then moves to the tools. The accent button is

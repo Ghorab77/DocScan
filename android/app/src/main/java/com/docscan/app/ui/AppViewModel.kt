@@ -154,7 +154,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * cannot be saved the camera stays open with its pages, and [onFailed] is called.
      */
     fun addCaptured(
-        docId: Long?, tags: List<String>, after: After = After.DOCUMENT, title: String? = null, onFailed: () -> Unit = {}, pages: suspend () -> List<NewPage>,
+        docId: Long?, tags: List<String>, after: After = After.DOCUMENT, title: String? = null,
+        /** Sign: which of [pages] is signed; the last one when null. */
+        signAt: Int? = null, onFailed: () -> Unit = {}, pages: suspend () -> List<NewPage>,
     ) {
         val camera = screen
         work {
@@ -168,8 +170,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             back()
             justSaved = true
             if (after == After.SIGN) {
-                // The page just taken, the last one.
-                val last = ((repo.document(id)?.pages?.size ?: 1) - 1).coerceAtLeast(0)
+                // The page just taken, the last one, unless another was asked for.
+                val last = (signAt?.let { before + it } ?: ((repo.document(id)?.pages?.size ?: 1) - 1)).coerceAtLeast(0)
                 if (docId == null) openFor(id, DocStart.SIGN, last) else { docStart = DocStart.SIGN; signPage = last }
             } else if (after == After.TEXT) {
                 // Text mode: read the new pages now (even when automatic reading is off) and show their text.

@@ -243,14 +243,17 @@ class CaptureStageTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true, batch: Boolean = false) = rule.setContent {
+    private fun result(problem: ShotProblem, textMode: Boolean = false, editable: Boolean = true, batch: Boolean = false,
+        held: Boolean = false, pager: Pair<Int, Int>? = null,
+    ) = rule.setContent {
         DocScanTheme {
             ResultControls(
-                ResultInfo("Lease", "Straightened", true, problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save", batch = batch),
+                ResultInfo("Lease", "Straightened", true, problem, ScanFilter.MAGIC, emptyList(), editable, textMode, "Save", batch = batch, held = held, pager = pager),
                 ResultActions(
                     { calls += "close" }, { calls += "retake" }, { calls += "crop" }, { calls += "rotate" },
                     { calls += "text" }, { calls += "sign" }, { calls += "add" }, { calls += "save" }, { calls += it.name },
                     { calls += "rename" }, { calls += "compare" }, { calls += "gallery" },
+                    { calls += "previous" }, { calls += "next" }, { calls += "remove" },
                 ),
             ) {}
         }
@@ -269,6 +272,19 @@ class CaptureStageTest {
         result(ShotProblem.NONE, batch = true)
         click("review_retake"); click("review_keep"); click("review_save")
         assertEquals(listOf("retake", "add", "save"), calls)
+    }
+
+    @Test fun theCapturedShotsArePagedThrough() {
+        result(ShotProblem.NONE, batch = true, pager = 2 to 3)
+        click("review_previous"); click("review_next"); click("review_remove"); click("review_retake")
+        assertEquals(listOf("previous", "next", "remove", "retake"), calls)
+    }
+
+    @Test fun aCardSideCanOnlyBeTakenAgainOrRemoved() {
+        result(ShotProblem.NONE, editable = false, held = true, pager = 1 to 1)
+        assertFalse(has("review_crop") || has("review_text") || has("review_sign") || has("review_gallery") || has("review_compare"))
+        click("review_retake"); click("review_remove"); click("review_keep"); click("review_save")
+        assertEquals(listOf("retake", "remove", "add", "save"), calls)
     }
 
     @Test fun aBlurryShotCanStillBeSaved() {

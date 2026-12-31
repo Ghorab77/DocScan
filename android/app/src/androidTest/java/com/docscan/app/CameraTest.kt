@@ -341,6 +341,21 @@ class CameraTest {
         }
     }
 
+    /** The thumbnail shows the captured pages; nothing is saved by it. */
+    @Test fun theThumbnailShowsThePagesAndSavesNothing() {
+        openCamera()
+        click(s(R.string.mode_batch))
+        shoot(1); shoot(2)
+        clickTag("camera_review")
+        compose.waitUntil(60_000) { tagged("review_previous") }
+        assertEquals(0, documents())
+        clickTag("review_previous")
+        compose.waitUntil(30_000) { !tagged("progress") && tagged("review_keep") }
+        clickTag("review_keep")
+        compose.waitUntil(30_000) { tagged("shutter") && has(count(2)) }
+        assertEquals(0, documents())
+    }
+
     @Test fun cancelDropsTheShots() {
         openCamera()
         shoot(1)

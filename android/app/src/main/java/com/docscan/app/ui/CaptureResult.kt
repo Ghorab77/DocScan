@@ -7,6 +7,9 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -71,15 +74,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.docscan.app.R
 import com.docscan.app.data.ScanFilter
+import java.text.NumberFormat
 
 /** What went wrong with a shot, if anything. It changes which button leads. */
 enum class ShotProblem { NONE, BLURRY, NO_EDGES }
@@ -103,6 +109,10 @@ class ResultInfo(
     val comparing: Boolean = false,
     /** Batch mode: a good page can be taken again too, as one with a problem can. */
     val batch: Boolean = false,
+    /** A card side or long page shot looked at again: it is joined at Save, so it can only be taken again or removed. */
+    val held: Boolean = false,
+    /** The captured shots looked at again: this one's number and how many there are. */
+    val pager: Pair<Int, Int>? = null,
 )
 
 /** What the buttons of the result screen do. */
@@ -110,6 +120,7 @@ class ResultActions(
     val close: () -> Unit, val retake: () -> Unit, val crop: () -> Unit, val rotate: () -> Unit,
     val text: () -> Unit, val sign: () -> Unit, val add: () -> Unit, val save: () -> Unit, val look: (ScanFilter) -> Unit,
     val rename: () -> Unit, val compare: () -> Unit, val gallery: () -> Unit,
+    val previous: () -> Unit = {}, val next: () -> Unit = {}, val remove: () -> Unit = {},
 )
 
 /**
@@ -156,7 +167,7 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onTopHeight: (Int) -> U
                         textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
+                if (info.held) Spacer(Modifier.size(48.dp)) else Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (info.comparing) Color.White else Color.Transparent)
                         .toggleable(info.comparing, role = Role.Switch) { act.compare() }.testTag("review_compare"),
                     contentAlignment = Alignment.Center,
@@ -172,10 +183,11 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onTopHeight: (Int) -> U
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                info.pager?.let { PagerRow(it.first, it.second, act) }
                 // With very large text this part scrolls, so the page keeps its room and the two buttons stay in view.
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (info.problem) {
-                        ShotProblem.NONE -> Looks(info, act.look)
+                        ShotProblem.NONE -> if (!info.held) Looks(info, act.look)
                         ShotProblem.BLURRY -> Warning(R.string.cam_blurry_title, R.string.cam_blurry_body, "review_blurry")
                         // A book spread has no corners to set here.
                         ShotProblem.NO_EDGES -> Warning(
@@ -184,13 +196,42 @@ fun ResultControls(info: ResultInfo, act: ResultActions, onTopHeight: (Int) -> U
                     }
                     Tools(info, act)
                     // Five names do not fit side by side in large text.
-                    if (largeText()) ResultButton(stringResource(R.string.save_to_photos), false, Modifier.fillMaxWidth().testTag("review_gallery"), Icons.Outlined.SaveAlt, onClick = act.gallery)
+                    if (largeText() && !info.held) ResultButton(stringResource(R.string.save_to_photos), false, Modifier.fillMaxWidth().testTag("review_gallery"), Icons.Outlined.SaveAlt, onClick = act.gallery)
                 }
                 // Both as tall as the taller one, when a label needs two lines.
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Buttons(info, act) }
             }
         }
     }
+}
+
+/** Previous and next among the captured shots, "2/5" between them, and Remove at the end. */
+@Composable
+private fun PagerRow(number: Int, count: Int, act: ResultActions) {
+    val locale = LocalConfiguration.current.locales[0]
+    val digits = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val place = stringResource(R.string.pager_place, digits.format(number), digits.format(count))
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            // Mirrored in Arabic with the row, so previous points back there too.
+            PagerButton(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, R.string.pager_prev, "review_previous", number > 1, act.previous)
+            Text(
+                "${digits.format(number)}/${digits.format(count)}", style = txt(14, FontWeight.SemiBold, Color.White).copy(textDirection = TextDirection.Ltr),
+                modifier = Modifier.widthIn(min = 48.dp).testTag("review_place").semantics { contentDescription = place; liveRegion = LiveRegionMode.Polite },
+                textAlign = TextAlign.Center,
+            )
+            PagerButton(Icons.AutoMirrored.Outlined.KeyboardArrowRight, R.string.pager_next, "review_next", number < count, act.next)
+        }
+        Box(Modifier.align(Alignment.CenterEnd)) { PagerButton(Icons.Outlined.Delete, R.string.pager_remove, "review_remove", true, act.remove) }
+    }
+}
+
+@Composable
+private fun PagerButton(icon: ImageVector, label: Int, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, stringResource(label), tint = if (enabled) Color.White else Color(0x4DFFFFFF)) }
 }
 
 @Composable
@@ -205,15 +246,15 @@ private fun Tools(info: ResultInfo, act: ResultActions) {
         if (info.editable && !noEdges) Tool(Icons.Outlined.Crop, stringResource(R.string.crop), "review_crop", act.crop)
         // Text mode's main button goes on to the text, so the corners are set from here.
         if (info.editable && noEdges && info.textMode) Tool(Icons.Outlined.Crop, stringResource(R.string.cap_set_corners), "review_corners", act.crop)
-        if (!info.textMode) {
+        if (!info.textMode && !info.held) {
             Tool(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.text), "review_text", act.text)
             if (!noEdges && !blurry) Tool(Icons.Outlined.Draw, stringResource(R.string.sign), "review_sign", act.sign)
             if (noEdges) Tool(Icons.Outlined.Add, stringResource(R.string.cap_add_page), "review_keep", act.add)
             if (blurry || (noEdges && info.editable)) Tool(Icons.Outlined.Check, stringResource(R.string.save), "review_save", act.save)
         }
         // With a problem, Retake is one of the two buttons below.
-        if (info.batch && info.problem == ShotProblem.NONE) Tool(Icons.Outlined.PhotoCamera, stringResource(R.string.cap_retake_short), "review_retake", act.retake)
-        if (!largeText()) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.gallery_short), "review_gallery", act.gallery)
+        if ((info.batch || info.held) && info.problem == ShotProblem.NONE) Tool(Icons.Outlined.PhotoCamera, stringResource(R.string.cap_retake_short), "review_retake", act.retake)
+        if (!largeText() && !info.held) Tool(Icons.Outlined.SaveAlt, stringResource(R.string.gallery_short), "review_gallery", act.gallery)
     }
 }
 

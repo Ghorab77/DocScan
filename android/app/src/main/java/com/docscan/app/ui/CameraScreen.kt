@@ -276,6 +276,12 @@ internal class CameraScan(val screen: Screen) {
     var mode by mutableStateOf((screen as? Screen.Camera)?.mode ?: ScanMode.DOCUMENT)
     /** What was decided for the shot under way when the shutter was pressed. */
     var plan: ShotPlan? = null
+    /** The captured shot looked at again, its number in [items]; [review] is that shot then, still in its list. */
+    var viewing by mutableStateOf<Int?>(null)
+    /** Where the shot being taken again goes. */
+    var slot: Slot? = null
+    /** The shots were looked at since the last new one: nothing is saved by itself for that. */
+    var looked = false
     /** What auto-capture remembers, among it the page shot last. */
     var shutter: AutoShutter? = null
     /** The look picked on one page is used for the next ones too. */
@@ -287,9 +293,35 @@ internal class CameraScan(val screen: Screen) {
     fun keepReview() {
         val r = review ?: return
         review = null
-        pages += r.pages
+        // Looked at again: it is in its list already.
+        if (viewing != null) { viewing = null; return }
+        put(pages, Held.PAGES, r.pages)
         used(r.mode)
         shutter?.shotKept()
+    }
+
+    fun items() = capturedItems(pages.map { it.photo }, idShots.size, longShots.size)
+
+    /** A new shot joins its list, at the place kept for it when it was taken again. */
+    fun <T> put(list: MutableList<T>, kind: Held, added: List<T>) {
+        val next = inPlace(list.toList(), added, slot, kind)
+        list.clear()
+        list.addAll(next)
+        if (slot?.kind == kind) slot = null
+        looked = false
+    }
+
+    /** The pages not in [pages] yet: waiting for their edges, or on the result screen. */
+    private fun waiting() = unset?.let { listOf(it) } ?: review?.takeIf { viewing == null }?.pages.orEmpty()
+
+    /** Every finished page, in order. */
+    fun allSoFar() = inPlace(pages.toList(), waiting(), slot, Held.PAGES)
+
+    /** The shot on screen was changed (look, turn, corners). One looked at again changes in its list at once. */
+    fun revise(r: Review) {
+        review = r
+        val item = viewing?.let { items().getOrNull(it) } ?: return
+        if (item.kind == Held.PAGES) r.pages.forEachIndexed { k, p -> pages[item.from + k] = p }
     }
 
     fun used(mode: ScanMode) { if (mode !in usedModes) usedModes += mode }
@@ -455,8 +487,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         snapshotFlow {
             val r = scan.review
             KeptScan(
-                docId, (scan.usedModes + listOfNotNull(r?.mode)).distinct().map { it.name },
-                scan.pages + listOfNotNull(scan.unset) + r?.pages.orEmpty(), scan.mode.name,
+                docId, (scan.usedModes + listOfNotNull(r?.mode?.takeIf { scan.viewing == null })).distinct().map { it.name },
+                scan.allSoFar(), scan.mode.name,
             )
         }.collect { kept -> withContext(Dispatchers.IO) { runCatching { KeptScan.write(repo.captureDir(), kept) } } }
     }
@@ -510,7 +542,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var review by scan::review
     val shots = pages.size + idShots.size + longShots.size
     /** Pages the save makes: an ID card's two sides share one, long-page shots are joined. */
-    val total = pages.size + (review?.pages?.size ?: 0) + (idShots.size + 1) / 2 + (if (longShots.isEmpty()) 0 else 1)
+    val total = pages.size + (if (scan.viewing == null) review?.pages?.size ?: 0 else 0) + (idShots.size + 1) / 2 + (if (longShots.isEmpty()) 0 else 1)
     // Capture quality (design 4.3, 4.4): steadiness meter, focus ring, book page-turn hint.
     val waitSharp = remember { repo.settings.waitForSharp }
     val bookTurn = remember { repo.settings.bookAutoTurn }
@@ -885,8 +917,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     scan.used(shotMode)
                     shutter.shotKept()
                     lastThumb = result.thumb.asImageBitmap()
-                    if (r != null) pages += r.pages
-                    result.single?.let { if (shotMode == ScanMode.ID) idShots.add(it) else longShots.add(it) }
+                    if (r != null) scan.put(pages, Held.PAGES, r.pages)
+                    result.single?.let { if (shotMode == ScanMode.ID) scan.put(idShots, Held.ID, listOf(it)) else scan.put(longShots, Held.LONG, listOf(it)) }
                     stage = null
                     added++
                 }
@@ -994,7 +1026,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     var shotWanted by remember { mutableStateOf(false) }
     /** [byItself]: auto-capture, which waited for a sharp picture already. */
     fun capture(byItself: Boolean = false) {
-        if (capturing || finishing || stage != null || review != null || mode == ScanMode.QR) return
+        if (capturing || finishing || editing || stage != null || review != null || mode == ScanMode.QR) return
         if (phoneCamera()) { openPhoneCamera(); return }
         if (camera == null) { if (!byItself) shotWanted = true; return }
         capturing = true
@@ -1106,11 +1138,12 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val s = stage ?: return@LaunchedEffect
         val r = review ?: return@LaunchedEffect
         s.card = card
-        s.restore(attempt { dressed(r.look, r.clean, r.blurry) } ?: r.clean)
+        // A card side or long page shot is shown as it is held.
+        s.restore(if (r.mode == ScanMode.ID || r.mode == ScanMode.LONG) r.clean else attempt { dressed(r.look, r.clean, r.blurry) } ?: r.clean)
     }
 
     /** [mode] was used for a kept page or the one on the result screen. */
-    fun used(mode: ScanMode) = mode in usedModes || review?.mode == mode
+    fun used(mode: ScanMode) = mode in usedModes || scan.viewing == null && review?.mode == mode
 
     fun capturedTags() = buildList {
         if (used(ScanMode.BOOK)) add(Tags.BOOKS)
@@ -1127,14 +1160,16 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     }
 
     /** Everything captured, as pages. */
-    suspend fun allPages(): List<NewPage> = pages.toList() + review?.pages.orEmpty() + joined()
+    suspend fun allPages(): List<NewPage> = scan.allSoFar() + joined()
 
     /** Leaves the camera with everything captured, saved in a document. A failed save stays here. */
     fun finish(after: After = if (used(ScanMode.TEXT)) After.TEXT else After.DOCUMENT) {
         if (finishing || total == 0) return
         finishing = true
+        // Sign from a page looked at again signs that page, else the last one.
+        val signAt = scan.viewing?.let { scan.items().getOrNull(it) }?.takeIf { it.kind == Held.PAGES }?.from
         vm.addCaptured(
-            docId, capturedTags(), after, scan.name ?: autoName,
+            docId, capturedTags(), after, scan.name ?: autoName, signAt,
             onFailed = { scan.finishing = false; Toast.makeText(context, R.string.save_sheet_failed, Toast.LENGTH_LONG).show() },
         ) { allPages() }
     }
@@ -1142,7 +1177,110 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     /** False while the page is worked on or saved: its photo and corners must not change or go away then. */
     fun idle() = !editing && !finishing
 
+    // ---- The captured shots looked at again (the thumbnail)
+
+    /** The shot [item] as the result screen shows one. Nothing is written: it is worked out from what is held. */
+    suspend fun reviewOf(item: CapturedItem, group: List<NewPage>, bitmap: Bitmap?): Review? {
+        if (bitmap != null) {
+            val shot = ImageProcessor.capSize(bitmap, VIEW_SIDE)
+            val shotMode = if (item.kind == Held.ID) ScanMode.ID else ScanMode.LONG
+            return Review(emptyList(), shot, shot, Quad.FULL, 0, ScanFilter.ORIGINAL, false, shotMode, placed = true)
+        }
+        val p = group.first()
+        // Two pages from one photo: a book spread, shown whole.
+        val spread = group.size > 1
+        val photo = ImageProcessor.decodeUpright(context, Uri.fromFile(p.photo), if (spread) VIEW_SIDE else VIEW_PHOTO_SIDE) ?: return null
+        val cut = ImageProcessor.capSize(if (spread) photo else Geometry.warp(photo, p.quad, VIEW_SIDE), VIEW_SIDE)
+        val raw = if (spread || p.rotation == 0) cut else ImageProcessor.rotate(cut, p.rotation * 90f)
+        val clean = cleaned(raw)
+        return Review(
+            group, clean, raw, if (spread) Quad.FULL else p.quad, if (spread) 0 else p.rotation, p.look ?: startLook(clean), p.soft,
+            if (spread) ScanMode.BOOK else ScanMode.BATCH, placed = spread || p.placed,
+        )
+    }
+
+    suspend fun shotAt(item: CapturedItem): Review? {
+        val group = if (item.kind == Held.PAGES) pages.subList(item.from, item.from + item.count).toList() else emptyList()
+        val bitmap = when (item.kind) { Held.ID -> idShots[item.from]; Held.LONG -> longShots[item.from]; Held.PAGES -> null }
+        return attempt { reviewOf(item, group, bitmap) }
+    }
+
+    fun thumbOf(b: Bitmap) = ImageProcessor.capSize(b, 200).asImageBitmap()
+
+    /** Back to the camera; nothing is saved and nothing changes. */
+    fun closeView() {
+        lookJob?.cancel()
+        if (scan.viewing == scan.items().lastIndex) stage?.page?.let { lastThumb = thumbOf(it) }
+        scan.viewing = null
+        review = null
+        cropping = false
+        stage = null
+    }
+
+    fun openShot(index: Int) {
+        val items = scan.items()
+        val item = items.getOrNull(index) ?: return
+        if (editing || finishing) return
+        editing = true
+        scan.looked = true
+        scan.slot = null
+        scope.launch {
+            try {
+                lookJob?.cancelAndJoin()
+                val r = shotAt(item)
+                if (r == null) { tick(ok = false); Toast.makeText(context, R.string.cap_edit_failed, Toast.LENGTH_SHORT).show(); return@launch }
+                val held = item.kind != Held.PAGES
+                val shown = if (held) r.clean else attempt { dressed(r.look, r.clean, r.blurry) } ?: r.clean
+                val s = CaptureStage(still).also { it.card = card }
+                s.restore(shown)
+                scan.viewing = index
+                review = r
+                stage = s
+                if (index == items.lastIndex) lastThumb = thumbOf(shown)
+            } finally { editing = false }
+        }
+    }
+
+    /** Takes the shot on screen out. [retake]: the next shot goes where it was, in its mode. */
+    fun removeViewed(retake: Boolean) {
+        val index = scan.viewing ?: return
+        val item = scan.items().getOrNull(index) ?: return
+        lookJob?.cancel()
+        when (item.kind) {
+            Held.PAGES -> {
+                pages.subList(item.from, item.from + item.count).map { it.photo }.distinct().forEach { it.delete() }
+                pages.removeRange(item.from, item.from + item.count)
+            }
+            Held.ID -> idShots.removeAt(item.from)
+            Held.LONG -> longShots.removeAt(item.from)
+        }
+        // A shot taken out leaves no tag behind.
+        val left = scan.items()
+        if (left.isEmpty()) usedModes.clear()
+        if (left.none { it.kind == Held.PAGES && it.count > 1 }) usedModes.remove(ScanMode.BOOK)
+        if (idShots.isEmpty()) usedModes.remove(ScanMode.ID)
+        if (longShots.isEmpty()) usedModes.remove(ScanMode.LONG)
+        scan.viewing = null
+        review = null
+        stage = null
+        if (screen.sample && left.isEmpty()) { vm.back(); return }
+        if (retake) {
+            scan.slot = Slot(item.kind, item.from)
+            mode = when {
+                item.kind == Held.ID -> ScanMode.ID
+                item.kind == Held.LONG -> ScanMode.LONG
+                item.count > 1 -> ScanMode.BOOK
+                mode == ScanMode.DOCUMENT || mode == ScanMode.BATCH -> mode
+                else -> ScanMode.BATCH
+            }
+            // The same paper is wanted again.
+            shutter.forget()
+            left.lastOrNull()?.let { last -> scope.launch { shotAt(last)?.let { lastThumb = thumbOf(it.clean) } } }
+        } else if (left.isNotEmpty()) openShot(min(index, left.lastIndex))
+    }
+
     fun drop() {
+        if (scan.viewing != null) { removeViewed(retake = true); return }
         lookJob?.cancel()
         review?.pages?.map { it.photo }?.distinct()?.forEach { it.delete() }
         review = null
@@ -1155,6 +1293,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     /** Keeps the page and goes back to the camera: it flies onto the stack. */
     fun addPage() {
         if (review == null) return
+        if (scan.viewing != null) { closeView(); return }
         val s = stage
         lookJob?.cancel()
         s?.page?.let { lastThumb = ImageProcessor.capSize(it, 200).asImageBitmap() }
@@ -1167,7 +1306,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         val r = review ?: return
         if (look == r.look) return
         stage?.compare = null
-        review = r.with(look = look, pages = r.pages.map { it.copy(look = look) })
+        scan.revise(r.with(look = look, pages = r.pages.map { it.copy(look = look) }))
         chosenLook = look
         val before = lookJob
         lookJob = scope.launch {
@@ -1196,7 +1335,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 if (turned == null) { editFailed(); return@launch }
                 stage?.turn(turned.second)
                 val turns = (r.turns + 1) % 4
-                review = r.with(clean = turned.first, raw = turned.third, turns = turns, pages = r.pages.map { it.copy(rotation = turns, placed = true) })
+                scan.revise(r.with(clean = turned.first, raw = turned.third, turns = turns, pages = r.pages.map { it.copy(rotation = turns, placed = true) }))
             } finally { editing = false }
         }
     }
@@ -1216,10 +1355,10 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     Triple(clean, dressed(r.look, clean, r.blurry), raw)
                 }
                 if (next == null) { editFailed(); return@launch }
-                review = r.with(
+                scan.revise(r.with(
                     clean = next.first, raw = next.third, quad = set.quad, turns = set.turns, placed = true,
                     pages = r.pages.map { it.copy(quad = set.quad, rotation = set.turns, placed = it.placed || set.turns != r.turns) },
-                )
+                ))
                 stage?.show(next.second)
             } finally { editing = false }
         }
@@ -1236,7 +1375,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 try {
                     lookJob?.join()
                     val r = review ?: return@launch
-                    vm.shotToGallery(r.pages, scan.name ?: autoName, total - r.pages.size + 1)
+                    val number = scan.viewing?.let { scan.items().getOrNull(it) }?.let { it.from + 1 } ?: (total - r.pages.size + 1)
+                    vm.shotToGallery(r.pages, scan.name ?: autoName, number)
                         .onSuccess { Toast.makeText(context, context.resources.getQuantityString(R.plurals.saved_to_photos, it, it), Toast.LENGTH_LONG).show() }
                         .onFailure { Toast.makeText(context, context.getString(R.string.save_photos_failed, whyFailed(context, it)), Toast.LENGTH_LONG).show() }
                 } finally { editing = false }
@@ -1266,6 +1406,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
         when {
             !idle() -> Unit // the page is being worked on: Back must not delete its photo
             cropping -> cropping = false
+            scan.viewing != null -> closeView()
             review != null -> askDrop = true
             setting != null -> setting?.second?.complete(null)
             stage != null -> { scan.unset = null; shotJob?.cancel(); shutter.shotDropped(); stage = null; if (screen.sample && total == 0) vm.back() }
@@ -1275,9 +1416,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     LaunchedEffect(added) { if (added > 0) { addedShown = true; delay(1700); addedShown = false } }
 
     // ID card mode finishes by itself after the back side, of every card.
-    LaunchedEffect(idShots.size) { if (idShots.isNotEmpty() && idShots.size % 2 == 0 && mode == ScanMode.ID) finish() }
+    LaunchedEffect(idShots.size) { if (idShots.isNotEmpty() && idShots.size % 2 == 0 && mode == ScanMode.ID && !scan.looked) finish() }
     // Text mode: one shot, then straight to its text.
-    LaunchedEffect(usedModes.size, pages.size, stage == null) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty() && stage == null) finish(After.TEXT) }
+    LaunchedEffect(usedModes.size, pages.size, stage == null) { if (mode == ScanMode.TEXT && ScanMode.TEXT in usedModes && pages.isNotEmpty() && stage == null && !scan.looked) finish(After.TEXT) }
 
     // ---- Live analysis: page outline + auto capture, or QR codes
 
@@ -1287,7 +1428,7 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     // While a shot is taken or processed, or something covers the camera, the analyser stands aside: the photo's
     // own work (decode, corner model, clean-up) needs the memory and the model, and a frame analysed meanwhile is
     // never used. Read live, so a frame that was under way is turned away too.
-    fun blocked() = capturing || stage != null || review != null || finishing || askDiscard || allModes || sizesShown
+    fun blocked() = capturing || editing || stage != null || review != null || finishing || askDiscard || allModes || sizesShown
     val isBlocked = blocked()
     LaunchedEffect(isBlocked) { if (!isBlocked) shutter.resumed() }
     LifecycleResumeEffect(Unit) {
@@ -1554,8 +1695,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 val meter = pageModes && autoOn() && (quad != null || turnHint)
                 val hint = when {
                     mode == ScanMode.QR -> stringResource(R.string.hint_qr)
-                    mode == ScanMode.ID -> stringResource(if (idShots.size % 2 == 0) R.string.hint_id_front else R.string.hint_id_back)
-                    mode == ScanMode.LONG -> stringResource(R.string.hint_long, longShots.size + 1)
+                    mode == ScanMode.ID -> stringResource(if ((scan.slot?.takeIf { it.kind == Held.ID }?.at ?: idShots.size) % 2 == 0) R.string.hint_id_front else R.string.hint_id_back)
+                    mode == ScanMode.LONG -> stringResource(R.string.hint_long, (scan.slot?.takeIf { it.kind == Held.LONG }?.at ?: longShots.size) + 1)
                     turnHint -> stringResource(R.string.cam_turn_page)
                     quad == null -> stringResource(R.string.hint_searching)
                     autoOn() && nextPage -> stringResource(R.string.cam_next_page)
@@ -1599,7 +1740,8 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 Box(
                     Modifier.size(60.dp, 76.dp).onGloballyPositioned { stackPlace = it.boundsInRoot() }
-                        .clickable(enabled = shots > 0 && stage == null && !capturing, role = Role.Button) { finish() },
+                        .testTag("camera_review")
+                        .clickable(enabled = shots > 0 && stage == null && !capturing && !editing && !finishing, role = Role.Button) { openShot(scan.items().lastIndex) },
                 ) {
                     // Like a stack of photos: a new page flies onto it.
                     if (shots > 0) {
@@ -1691,7 +1833,11 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                 }.orEmpty()
             }
             val edges = r.quad != null
-            val number = remember(shots, locale) { NumberFormat.getIntegerInstance(locale).format(shots + 1) }
+            val viewed = scan.viewing
+            val item = viewed?.let { scan.items().getOrNull(it) }
+            val number = NumberFormat.getIntegerInstance(locale).format(
+                if (viewed == null || item == null) (scan.slot?.takeIf { it.kind == Held.PAGES }?.at ?: shots) + 1 else if (item.kind == Held.PAGES) item.from + 1 else viewed + 1,
+            )
             ResultControls(
                 ResultInfo(
                     title = if (docId == null) scan.name ?: autoName else stringResource(R.string.cap_page_n, number), nameable = docId == null,
@@ -1705,16 +1851,21 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
                     },
                     look = r.look, looks = looks, editable = r.mode != ScanMode.BOOK, textMode = r.mode == ScanMode.TEXT,
                     comparing = shot.compare != null, batch = r.mode == ScanMode.BATCH,
+                    held = r.mode == ScanMode.ID || r.mode == ScanMode.LONG,
+                    pager = viewed?.let { it + 1 to scan.items().size },
                     saveLabel = if (docId != null) stringResource(R.string.save)
                     else pluralStringResource(R.plurals.cap_save_pages, total, NumberFormat.getIntegerInstance(locale).format(total)),
                 ),
                 ResultActions(
-                    close = { if (idle()) askDrop = true }, retake = { if (idle()) drop() }, crop = { if (idle()) cropping = true },
+                    close = { if (idle()) { if (scan.viewing != null) closeView() else askDrop = true } }, retake = { if (idle()) drop() }, crop = { if (idle()) cropping = true },
                     rotate = { if (idle()) rotatePage() else if (!finishing) turnsWanted = (turnsWanted + 1) % 4 },
                     text = { if (idle()) finish(After.TEXT) }, sign = { if (idle()) finish(After.SIGN) }, add = { if (idle()) addPage() },
                     save = { if (idle()) finish(After.DOCUMENT) }, look = { if (idle()) setLook(it) }, rename = { if (idle()) naming = true },
                     gallery = { if (idle()) toGallery() },
                     compare = { shot.compare = if (shot.compare == null) r.raw else null },
+                    previous = { if (idle()) scan.viewing?.let { openShot(it - 1) } },
+                    next = { if (idle()) scan.viewing?.let { openShot(it + 1) } },
+                    remove = { if (idle()) askDrop = true },
                 ),
                 onTopHeight = { topHeight = it },
             ) { panelHeight = it }
@@ -1758,7 +1909,9 @@ fun CameraScreen(screen: Screen.Camera, vm: AppViewModel, onPhotos: () -> Unit) 
     if (askDrop) PickerSheet(
         stringResource(R.string.drop_page_q), onDismiss = { askDrop = false },
         buttons = {
-            SheetButton(stringResource(R.string.cap_discard)) { if (idle()) { askDrop = false; drop() } }
+            SheetButton(stringResource(R.string.cap_discard)) {
+                if (idle()) { askDrop = false; if (scan.viewing != null) removeViewed(retake = false) else drop() }
+            }
             SheetButton(stringResource(R.string.drop_page_keep), primary = true) { askDrop = false }
         },
     ) { Text(stringResource(R.string.drop_page_body), style = txt(16, color = Sub)) }
